@@ -1,0 +1,14 @@
+/**
+ * Đăng ký các trang của CMS (chạy sau requireAuth + csrfProtect).
+ */
+module.exports.register = function register(app, deps) {
+    require('./dashboard')(app, deps);
+    require('./categories')(app, deps);
+    require('./stock')(app, deps);
+    require('./products')(app, deps);
+    require('./customers')(app, deps);
+    require('./orders')(app, deps);
+    require('./transactions')(app, deps);
+    require('./staff')(app, deps);
+    require('./settings')(app, deps);
+};

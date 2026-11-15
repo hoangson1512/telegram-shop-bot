@@ -1,0 +1,60 @@
+const productService = require('../../services/productService');
+const audit = require('../../services/auditService');
+const { wrap, requireRole } = require('../middleware');
+
+function load(req, res) {
+    const id = parseInt(req.params.id, 10);
+    const product = Number.isSafeInteger(id) ? productService.getById(id) : null;
+    if (!product) {
+        res.status(404).render('error', { title: 'Không tìm thấy', message: 'Không tìm thấy sản phẩm.' });
+        return null;
+    }
+    return product;
+}
+
+function render(req, res, product, { status = 200, reveal = false, error = null, flash = null } = {}) {
+    const counts = productService.stockCounts(product.id);
+    res.status(status).render('stock', {
+        title: 'Kho: ' + product.name,
+        product,
+        available: counts.available || 0,
+        total: counts.total || 0,
+        isOwner: req.user.role === 'owner',
+        items: reveal ? productService.listStock(product.id, { reveal: true }) : null,
+        error,
+        flash,
+    });
+}
+
+module.exports = function registerStock(app) {
+    app.get('/products/:id/stock', wrap(async (req, res) => {
+        const product = load(req, res);
+        if (!product) return;
+        const added = parseInt(req.query.added, 10);
+        const skipped = parseInt(req.query.skipped, 10);
+        const flash = Number.isFinite(added)
+            ? { type: 'ok', text: `Đã thêm ${added} tài khoản, bỏ qua ${Number.isFinite(skipped) ? skipped : 0} dòng trùng.` }
+            : null;
+        render(req, res, product, { flash });
+    }));
+
+    // Chủ shop và nhân viên đều thêm hàng được
+    app.post('/products/:id/stock', wrap(async (req, res) => {
+        const product = load(req, res);
+        if (!product) return;
+        try {
+            const r = productService.addStockLines(product.id, req.body.lines, {}, req.user);
+            res.redirect(302, `/products/${product.id}/stock?added=${r.added}&skipped=${r.skipped}`);
+        } catch (err) {
+            render(req, res, product, { status: 400, error: err.message });
+        }
+    }));
+
+    // Chỉ chủ shop xem nội dung (POST để không nằm trong lịch sử trình duyệt, có ghi nhật ký)
+    app.post('/products/:id/stock/reveal', requireRole('owner'), wrap(async (req, res) => {
+        const product = load(req, res);
+        if (!product) return;
+        audit.log(req.user, 'xem-noi-dung-kho', { product_id: product.id });
+        render(req, res, product, { reveal: true });
+    }));
+};

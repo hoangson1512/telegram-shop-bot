@@ -1,0 +1,7 @@
+<%- include('partials/header', { title: title }) %>
+<div class="<%= user ? 'card' : 'auth-card' %> error-card">
+  <h1><%= title %></h1>
+  <p class="muted"><%= message %></p>
+  <a class="btn btn-ghost" href="<%= user ? '/' : '/login' %>"><%= user ? 'Về trang tổng quan' : 'Về trang đăng nhập' %></a>
+</div>
+<%- include('partials/footer') %>

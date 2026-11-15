@@ -1,0 +1,77 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">⚙️ Cài đặt</h1>
+    <p class="page-sub">Điều khiển bot — thay đổi có hiệu lực ngay</p>
+  </div>
+  <a class="btn" href="/broadcast">📣 Gửi thông báo cho khách</a>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+<div class="form-row">
+  <div class="card">
+    <h3>🛒 Bán hàng</h3>
+    <% if (maintenance) { %>
+      <p><span class="chip chip-warn">Đang tạm dừng (bảo trì)</span></p>
+      <p class="muted small">Khách mua mới thấy lời nhắn bảo trì. Đơn đã chuyển khoản vẫn được giao tự động.</p>
+      <form method="post" action="/settings/maintenance">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="on" value="0">
+        <button class="btn btn-primary" type="submit">▶️ Mở bán lại</button>
+      </form>
+    <% } else { %>
+      <p><span class="chip chip-ok">Đang mở bán</span></p>
+      <p class="muted small">Tạm dừng khi cần nhập hàng, sửa giá hàng loạt hoặc xử lý sự cố.</p>
+      <form method="post" action="/settings/maintenance" data-confirm="Tạm dừng bán? Khách sẽ không đặt được đơn mới.">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="on" value="1">
+        <button class="btn btn-danger" type="submit">⏸️ Tạm dừng bán</button>
+      </form>
+    <% } %>
+  </div>
+
+  <div class="card">
+    <h3>💾 Sao lưu</h3>
+    <% if (backupEnabled) { %>
+      <p class="muted small">Bot tự sao lưu mã hoá mỗi ngày. Bấm để sao lưu ngay (ví dụ trước khi sửa nhiều thứ).</p>
+      <form method="post" action="/settings/backup">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn" type="submit">💾 Sao lưu ngay</button>
+      </form>
+    <% } else { %>
+      <p class="muted small">Chưa bật: cần đặt <code>BACKUP_PASSPHRASE</code> trong file .env.</p>
+    <% } %>
+  </div>
+</div>
+
+<div class="card">
+  <h3>🏪 Thông tin shop</h3>
+  <form method="post" action="/settings" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <label>Tên shop<input name="shop_name" required maxlength="60" value="<%= values.shop_name || '' %>"></label>
+      <label>Liên hệ Telegram (@username)<input name="support_contact" maxlength="33" value="<%= values.support_contact || '' %>" placeholder="@ten_ho_tro"></label>
+    </div>
+    <div class="form-row">
+      <label>Link Zalo hỗ trợ (để trống nếu không dùng)<input name="zalo_url" maxlength="200" value="<%= values.zalo_url || '' %>" placeholder="https://zalo.me/0912345678"></label>
+      <label>Thời hạn đơn chờ thanh toán (phút)<input name="order_expire_minutes" inputmode="numeric" value="<%= values.order_expire_minutes %>"></label>
+    </div>
+    <div class="actions"><button class="btn btn-primary" type="submit">Lưu cài đặt</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <h3>📜 Nhật ký thao tác gần đây</h3>
+  <% if (!logs.length) { %><p class="muted">Chưa có.</p><% } else { %>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Thời gian</th><th>Người làm</th><th>Việc</th><th>Chi tiết</th></tr></thead>
+      <tbody>
+      <% logs.forEach(function (l) { %>
+        <tr><td class="nowrap"><%= dt(l.at) %></td><td><%= l.username %></td><td><code><%= l.action %></code></td><td class="cell-sub"><%= l.detail || '' %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+</div>
+<%- include('partials/footer') %>

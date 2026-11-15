@@ -1,0 +1,56 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">📁 Danh mục</h1>
+    <p class="page-sub">Nhóm sản phẩm hiển thị trong bot</p>
+  </div>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+<% if (isOwner) { %>
+<div class="card">
+  <form method="post" action="/categories" class="toolbar">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input name="emoji" maxlength="8" placeholder="Biểu tượng (vd 🤖)">
+    <input name="name" required maxlength="60" placeholder="Tên danh mục mới">
+    <button class="btn btn-primary" type="submit">＋ Thêm danh mục</button>
+  </form>
+</div>
+<% } %>
+
+<div class="table-wrap">
+  <% if (!categories.length) { %>
+    <div class="empty">Chưa có danh mục nào.</div>
+  <% } else { %>
+  <table>
+    <thead><tr><th>Danh mục</th><th>Số sản phẩm</th><% if (isOwner) { %><th>Hành động</th><% } %></tr></thead>
+    <tbody>
+    <% categories.forEach(function (c) { %>
+      <tr>
+        <td>
+          <% if (isOwner) { %>
+          <form method="post" action="/categories/<%= c.id %>" class="toolbar">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input name="emoji" maxlength="8" value="<%= c.emoji %>">
+            <input name="name" required maxlength="60" value="<%= c.name %>">
+            <button class="btn btn-sm" type="submit">Lưu</button>
+          </form>
+          <% } else { %><%= c.emoji %> <%= c.name %><% } %>
+        </td>
+        <td><%= c.products %></td>
+        <% if (isOwner) { %>
+        <td>
+          <form class="inline" method="post" action="/categories/<%= c.id %>/delete" data-confirm="Xóa danh mục này?">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="icon-btn" type="submit" title="Xóa">🗑️</button>
+          </form>
+        </td>
+        <% } %>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+<%- include('partials/footer') %>

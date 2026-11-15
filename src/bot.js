@@ -12,6 +12,12 @@ const bot = new Telegraf(config.BOT_TOKEN);
 // Enable session for admin stock input
 bot.use(session());
 
+// Cài đặt sửa từ trang quản lý (lưu trong database) có hiệu lực ngay khi khởi động
+require('./services/settingsService').applyToConfig();
+
+// Tạm dừng bán (bảo trì) — bật/tắt từ trang quản lý
+bot.use(require('./services/maintenance').middleware());
+
 // Error handler
 bot.catch((err, ctx) => {
     console.error(`❌ Error for ${ctx.updateType}:`, err.message);
@@ -64,6 +70,22 @@ bot.launch()
         console.error('💡 Kiểm tra lại BOT_TOKEN trong file .env');
         process.exit(1);
     });
+
+// Tự động chuyển đơn quá hạn sang "expired"
+require('./services/orderExpiry').start(bot);
+
+// Sao lưu database mã hoá hằng ngày
+require('./services/backupService').start(bot);
+
+// Trang quản lý web (CMS) — lỗi ở đây không làm sập bot
+try {
+    require('./cms/server').start(bot);
+} catch (err) {
+    console.error('🖥️ Không khởi động CMS:', err.message);
+}
+
+// Tự động xác nhận thanh toán qua email biến động số dư (Gmail)
+require('./services/emailPayment').start(bot);
 
 // Prevent crash on network errors
 process.on('unhandledRejection', (err) => {

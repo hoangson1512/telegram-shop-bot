@@ -1,0 +1,77 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">👔 Nhân viên</h1>
+    <p class="page-sub">Tài khoản đăng nhập trang quản lý</p>
+  </div>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+<div class="card">
+  <h3>＋ Thêm người</h3>
+  <p class="muted small">Nhân viên: xác nhận đơn, thêm hàng, xem khách. Không xem doanh thu, nội dung kho, giao dịch, cài đặt. ID Telegram (lấy bằng lệnh /myid trong bot) để nhận thông báo đơn mới.</p>
+  <form method="post" action="/staff" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <label>Tên đăng nhập<input name="username" required maxlength="32" value="<%= form.username || '' %>"></label>
+      <label>Tên hiển thị<input name="name" maxlength="60" value="<%= form.name || '' %>"></label>
+    </div>
+    <div class="form-row">
+      <label>Mật khẩu (tối thiểu 10 ký tự)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+      <label>ID Telegram (không bắt buộc)<input name="telegram_id" inputmode="numeric" value="<%= form.telegram_id || '' %>"></label>
+      <label>Cấp
+        <select name="role">
+          <option value="staff" <%= form.role !== 'owner' ? 'selected' : '' %>>Nhân viên</option>
+          <option value="owner" <%= form.role === 'owner' ? 'selected' : '' %>>Chủ shop</option>
+        </select>
+      </label>
+    </div>
+    <div class="actions"><button class="btn btn-primary" type="submit">Tạo tài khoản</button></div>
+  </form>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Tài khoản</th><th>Cấp</th><th>Trạng thái</th><th>Tên / ID Telegram</th><th>Đổi mật khẩu</th><th>Thao tác</th></tr></thead>
+    <tbody>
+    <% staff.forEach(function (s) { %>
+      <tr>
+        <td><div class="cell-title"><%= s.username %></div><div class="cell-sub">Tạo <%= dt(s.created_at) %></div></td>
+        <td>
+          <form method="post" action="/staff/<%= s.id %>/role" class="inline" data-confirm="Đổi cấp tài khoản này? Chủ shop xem được doanh thu, nội dung kho và quản lý nhân viên.">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input type="hidden" name="role" value="<%= s.role === 'owner' ? 'staff' : 'owner' %>">
+            <span class="chip <%= s.role === 'owner' ? 'chip-info' : 'chip-muted' %>"><%= s.role === 'owner' ? 'Chủ shop' : 'Nhân viên' %></span>
+            <button class="btn btn-sm btn-ghost" type="submit"><%= s.role === 'owner' ? 'Hạ xuống nhân viên' : 'Nâng lên chủ shop' %></button>
+          </form>
+        </td>
+        <td><span class="chip <%= s.active ? 'chip-ok' : 'chip-bad' %>"><%= s.active ? 'Hoạt động' : 'Đã khóa' %></span></td>
+        <td>
+          <form method="post" action="/staff/<%= s.id %>" class="toolbar">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input name="name" maxlength="60" value="<%= s.name || '' %>" placeholder="Tên">
+            <input name="telegram_id" inputmode="numeric" value="<%= s.telegram_id || '' %>" placeholder="ID Telegram">
+            <button class="btn btn-sm" type="submit">Lưu</button>
+          </form>
+        </td>
+        <td>
+          <form method="post" action="/staff/<%= s.id %>/password" class="toolbar">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input name="password" type="password" minlength="10" required placeholder="Mật khẩu mới" autocomplete="new-password">
+            <button class="btn btn-sm" type="submit">Đặt</button>
+          </form>
+        </td>
+        <td>
+          <form method="post" action="/staff/<%= s.id %>/active" class="inline" data-confirm="<%= s.active ? 'Khóa tài khoản này? Người đó bị đăng xuất ngay.' : 'Mở khóa tài khoản này?' %>">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input type="hidden" name="active" value="<%= s.active ? '0' : '1' %>">
+            <button class="btn btn-sm <%= s.active ? 'btn-danger' : '' %>" type="submit"><%= s.active ? 'Khóa' : 'Mở khóa' %></button>
+          </form>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+<%- include('partials/footer') %>

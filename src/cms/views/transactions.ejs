@@ -1,0 +1,37 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">💳 Giao dịch</h1>
+    <p class="page-sub">Tiền vào khớp từ email ngân hàng, dùng để đối soát</p>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <% if (!rows.length) { %>
+    <div class="empty">Chưa có giao dịch nào. Giao dịch xuất hiện khi bot đọc được email chuyển khoản có mã đơn.</div>
+  <% } else { %>
+  <table>
+    <thead><tr><th>Thời gian</th><th>Số tiền</th><th>Mã chuyển khoản</th><th>Đơn</th><th>Kết quả</th></tr></thead>
+    <tbody>
+    <% rows.forEach(function (t) { var r = resultOf(t.result); %>
+      <tr>
+        <td class="nowrap"><%= dt(t.created_at) %></td>
+        <td class="nowrap"><b><%= t.amount !== null ? vnd(t.amount) : '—' %></b><% if (t.total_price && t.amount !== null && t.amount !== t.total_price) { %><div class="cell-sub">Đơn cần <%= vnd(t.total_price) %></div><% } %></td>
+        <td><code><%= t.code || '—' %></code></td>
+        <td><% if (t.order_id) { %><a href="/orders/<%= t.order_id %>">#<%= t.order_id %></a><% } else { %>—<% } %></td>
+        <td><span class="chip <%= r.chip %>"><%= r.text %></span></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<% var pages = Math.ceil(total / pageSize); if (pages > 1) { %>
+<div class="pager">
+  <% if (page > 1) { %><a class="btn btn-sm" href="?page=<%= page - 1 %>">← Trước</a><% } %>
+  <span>Trang <%= page %> / <%= pages %></span>
+  <% if (page < pages) { %><a class="btn btn-sm" href="?page=<%= page + 1 %>">Sau →</a><% } %>
+</div>
+<% } %>
+<%- include('partials/footer') %>

@@ -1,0 +1,153 @@
+const orderService = require('../../services/orderService');
+const productService = require('../../services/productService');
+const audit = require('../../services/auditService');
+const { deliverOrder, sendDelivery } = require('../../handlers/paymentConfirm');
+const { toCsv } = require('../csv');
+const { dt, statusOf } = require('../viewHelpers');
+const { wrap, requireRole } = require('../middleware');
+
+const STATUSES = ['all', 'pending', 'paid', 'delivered', 'expired', 'cancelled'];
+const ACTIVE = ['pending', 'expired', 'paid'];
+
+const MESSAGES = {
+    delivered: { type: 'ok', text: 'Đã giao hàng cho khách.' },
+    unsent: { type: 'warn', text: 'Đã trừ kho nhưng CHƯA gửi được cho khách (khách có thể đã chặn bot). Bấm "Gửi lại hàng" sau khi liên hệ khách.' },
+    handled: { type: 'warn', text: 'Đơn này đã được xử lý trước đó (có thể bởi người khác).' },
+    nostock: { type: 'bad', text: 'Không đủ hàng trong kho. Thêm hàng rồi xác nhận lại.' },
+    failed: { type: 'bad', text: 'Không giao được đơn này. Hãy thử lại.' },
+    cancelled: { type: 'ok', text: 'Đã hủy đơn và báo cho khách.' },
+    notpending: { type: 'warn', text: 'Chỉ hủy được đơn đang chờ thanh toán hoặc đã hết hạn.' },
+    resent: { type: 'ok', text: 'Đã gửi lại hàng cho khách.' },
+    resendfail: { type: 'bad', text: 'Gửi lại không được (khách có thể đã chặn bot).' },
+    noaccounts: { type: 'bad', text: 'Không có dữ liệu tài khoản gắn với đơn này (đơn cũ). Hãy gửi tay cho khách.' },
+    notdelivered: { type: 'warn', text: 'Đơn chưa được giao nên chưa gửi lại được.' },
+};
+
+const canSee = (user, order) => user.role === 'owner' || ACTIVE.includes(order.status) || order.handled_by === user.id;
+
+/**
+ * forAction: khi nhân viên bấm xác nhận/hủy một đơn mà người khác vừa xử lý xong (bấm cùng lúc),
+ * báo "đã được xử lý" thay vì "không có quyền".
+ */
+function load(req, res, { forAction = false } = {}) {
+    const id = parseInt(req.params.id, 10);
+    const order = Number.isSafeInteger(id) ? orderService.getForCms(id) : null;
+    if (!order) {
+        res.status(404).render('error', { title: 'Không tìm thấy', message: 'Không tìm thấy đơn hàng.' });
+        return null;
+    }
+    if (!canSee(req.user, order) && forAction) {
+        res.redirect(302, '/orders?msg=handled');
+        return null;
+    }
+    if (!canSee(req.user, order)) {
+        res.status(403).render('error', { title: 'Không có quyền', message: 'Bạn chỉ xem được đơn đang chờ và đơn mình đã xử lý.' });
+        return null;
+    }
+    return order;
+}
+
+const back = (res, id, msg) => res.redirect(302, `/orders/${id}?msg=${msg}`);
+
+function registerOrders(app, { bot } = {}) {
+    const getBot = (req) => bot || req.app.locals.bot;
+    const filters = (req) => ({
+        status: STATUSES.includes(req.query.status) ? req.query.status : 'all',
+        q: String(req.query.q || '').slice(0, 100),
+    });
+
+    app.get('/orders', wrap(async (req, res) => {
+        const f = filters(req);
+        const result = orderService.search({
+            ...f,
+            page: req.query.page,
+            staffId: req.user.role === 'owner' ? null : req.user.id,
+        });
+        res.render('orders', { title: 'Đơn hàng', ...result, ...f, isOwner: req.user.role === 'owner', flash: MESSAGES[req.query.msg] || null });
+    }));
+
+    app.get('/orders/export.csv', requireRole('owner'), wrap(async (req, res) => {
+        const f = filters(req);
+        const max = registerOrders.limits.EXPORT_MAX;
+        const { rows, total } = orderService.search({ ...f, pageSize: max });
+        if (total > max) {
+            return res.status(400).render('error', {
+                title: 'Quá nhiều đơn để xuất',
+                message: `Có ${total.toLocaleString('vi-VN')} đơn, vượt giới hạn ${max.toLocaleString('vi-VN')} đơn mỗi lần xuất. Hãy lọc theo trạng thái hoặc tìm kiếm để xuất từng phần.`,
+            });
+        }
+        const data = rows.map((o) => ({
+            ...o,
+            created: dt(o.created_at),
+            status_text: statusOf(o.status).text,
+            username: o.customer_username || '', // không thêm @ ở đầu để Excel khỏi hiểu là công thức
+        }));
+        const csv = toCsv(data, [
+            { key: 'id', label: 'Mã đơn' },
+            { key: 'created', label: 'Thời gian' },
+            { key: 'user_id', label: 'ID khách' },
+            { key: 'customer_name', label: 'Tên khách' },
+            { key: 'username', label: 'Username' },
+            { key: 'product_name', label: 'Sản phẩm' },
+            { key: 'quantity', label: 'Số lượng' },
+            { key: 'total_price', label: 'Tiền (đ)' },
+            { key: 'status_text', label: 'Trạng thái' },
+            { key: 'payment_code', label: 'Mã chuyển khoản' },
+            { key: 'handled_by_name', label: 'Người xử lý' },
+        ]);
+        audit.log(req.user, 'xuat-csv-don', { status: f.status, rows: rows.length });
+        const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="don-hang-${day}.csv"`);
+        res.send(csv);
+    }));
+
+    app.get('/orders/:id', wrap(async (req, res) => {
+        const order = load(req, res);
+        if (!order) return;
+        res.render('order', { title: 'Đơn #' + order.id, order, flash: MESSAGES[req.query.msg] || null });
+    }));
+
+    // Xác nhận & giao hàng — dùng đúng chức năng giao hàng của bot
+    app.post('/orders/:id/confirm', wrap(async (req, res) => {
+        const order = load(req, res, { forAction: true });
+        if (!order) return;
+        const result = await deliverOrder(getBot(req), order.id);
+        if (!result.success) {
+            const msg = /Không đủ hàng/.test(result.error) ? 'nostock' : /đã được xử lý/.test(result.error) ? 'handled' : 'failed';
+            return back(res, order.id, msg);
+        }
+        orderService.setHandledBy(order.id, req.user.id);
+        audit.log(req.user, 'xac-nhan-don', { order_id: order.id, sent: result.sent });
+        back(res, order.id, result.sent === false ? 'unsent' : 'delivered');
+    }));
+
+    app.post('/orders/:id/cancel', wrap(async (req, res) => {
+        const order = load(req, res, { forAction: true });
+        if (!order) return;
+        if (!['pending', 'expired'].includes(order.status)) return back(res, order.id, 'notpending');
+        orderService.cancel(order.id);
+        orderService.setHandledBy(order.id, req.user.id);
+        audit.log(req.user, 'huy-don', { order_id: order.id });
+        try {
+            await getBot(req).telegram.sendMessage(order.user_id, `❌ Đơn hàng #${order.id} của bạn đã bị hủy. Liên hệ hỗ trợ nếu cần.`);
+        } catch (e) { /* khách có thể đã chặn bot */ }
+        back(res, order.id, 'cancelled');
+    }));
+
+    app.post('/orders/:id/resend', wrap(async (req, res) => {
+        const order = load(req, res);
+        if (!order) return;
+        if (order.status !== 'delivered') return back(res, order.id, 'notdelivered');
+        const accounts = productService.getOrderAccounts(order.id);
+        if (!accounts.length) return back(res, order.id, 'noaccounts');
+        const sent = await sendDelivery(getBot(req), order, accounts);
+        orderService.markDeliverySent(order.id, sent.ok);
+        audit.log(req.user, 'gui-lai-hang', { order_id: order.id, ok: sent.ok });
+        back(res, order.id, sent.ok ? 'resent' : 'resendfail');
+    }));
+}
+
+// Giới hạn xuất CSV (đổi được trong test)
+registerOrders.limits = { EXPORT_MAX: 50000 };
+module.exports = registerOrders;

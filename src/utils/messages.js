@@ -1,11 +1,15 @@
 const config = require('../config');
 const { formatPrice } = require('./keyboard');
 
-const SHOP = config.SHOP_NAME;
+// Tên shop đọc lúc gọi (đổi từ CMS có hiệu lực ngay, không cần khởi động lại)
+const shop = () => config.SHOP_NAME;
+
+/** Escape ký tự đặc biệt để Telegram (parse_mode HTML) không báo lỗi khi mật khẩu/hướng dẫn có < > & */
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const messages = {
     welcome: (name) =>
-        `👋 Chào mừng <b>${name}</b> đến với <b>${SHOP}</b>!\n\n` +
+        `👋 Chào mừng <b>${name}</b> đến với <b>${esc(shop())}</b>!\n\n` +
         `🛒 Chuyên cung cấp tài khoản Premium giá rẻ\n\n` +
         `📋 <b>Danh sách lệnh:</b>\n` +
         `/start — 🔄 Bắt đầu / Khởi động lại\n` +
@@ -59,11 +63,13 @@ const messages = {
             `🔑 <b>Thông tin tài khoản:</b>\n`;
 
         accounts.forEach((acc, i) => {
-            msg += `${i + 1})\n<code>${acc}</code>\n`;
+            msg += `${i + 1})\n<code>${esc(acc)}</code>\n`;
         });
 
-        msg += `\n📖 <b>Hướng dẫn:</b> maill | passmail | passchatgpt\n` +
-            `log vào outlook.com để lấy code nha các bạn`;
+        // Hướng dẫn riêng của từng sản phẩm (admin sửa bằng /setguide)
+        if (product.guide && product.guide.trim()) {
+            msg += `\n📖 <b>Hướng dẫn sử dụng:</b>\n${esc(product.guide.trim())}`;
+        }
 
         return msg;
     },
@@ -89,6 +95,7 @@ const messages = {
             pending: '⏳ Đang chờ thanh toán',
             paid: '💵 Đã thanh toán',
             delivered: '✅ Đã giao hàng',
+            expired: '⌛ Hết hạn thanh toán (nếu bạn đã chuyển khoản, hàng vẫn được giao tự động)',
             cancelled: '❌ Đã hủy',
         };
         return (
@@ -101,11 +108,25 @@ const messages = {
         );
     },
 
-    supportInfo:
-        `🆘 <b>HỖ TRỢ</b>\n\n` +
-        `Nếu bạn gặp vấn đề, liên hệ:\n` +
-        `👉 ${config.SUPPORT_CONTACT}\n\n` +
-        `⏰ Hỗ trợ 24/7`,
+    // getter: luôn đọc cấu hình mới nhất (kể cả sau khi admin đổi bằng /setshop)
+    // Liên hệ hỗ trợ chỉ hiện bằng NÚT BẤM (không in số điện thoại / link ra chữ)
+    supportLinks() {
+        const tg = String(config.SUPPORT_CONTACT || '').trim();
+        return {
+            telegram: /^@[A-Za-z0-9_]{5,}$/.test(tg) ? `https://t.me/${tg.slice(1)}` : null,
+            zalo: /^https:\/\/\S+$/.test(config.ZALO_URL || '') ? config.ZALO_URL : null,
+        };
+    },
+
+    get supportInfo() {
+        const links = this.supportLinks();
+        let msg = `🆘 <b>HỖ TRỢ</b>\n\nNếu bạn gặp vấn đề, bấm nút bên dưới để liên hệ:`;
+        // Dự phòng: không có nút nào hợp lệ thì mới in tên liên hệ Telegram ra chữ
+        if (!links.telegram && !links.zalo && config.SUPPORT_CONTACT) {
+            msg = `🆘 <b>HỖ TRỢ</b>\n\nNếu bạn gặp vấn đề, liên hệ:\n👉 ${esc(config.SUPPORT_CONTACT)}`;
+        }
+        return msg + `\n\n⏰ Hỗ trợ 24/7`;
+    },
 
     myId: (id) =>
         `🆔 <b>Telegram ID của bạn:</b>\n<code>${id}</code>`,
@@ -117,5 +138,7 @@ const messages = {
     paymentPending:
         '⏳ Chưa nhận được thanh toán. Vui lòng chờ hoặc liên hệ hỗ trợ.',
 };
+
+messages.esc = esc;
 
 module.exports = messages;

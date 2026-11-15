@@ -1,0 +1,38 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">📣 Gửi thông báo cho khách</h1>
+    <p class="page-sub">Bot gửi tin cho tất cả khách đã dùng bot (<%= count %> khách)</p>
+  </div>
+  <a class="btn btn-ghost" href="/settings">← Cài đặt</a>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+<% if (preview) { %>
+<div class="card">
+  <h3>Xem trước</h3>
+  <p>Sẽ gửi cho <b><%= count %> khách</b>, khoảng <%= Math.max(1, Math.ceil(count / 20)) %> giây. Nội dung (dạng chữ thường):</p>
+  <pre class="card"><%= preview.text %></pre>
+  <div class="actions">
+    <form method="post" action="/broadcast/send" class="inline" data-confirm="Gửi thông báo này cho tất cả khách?">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="token" value="<%= preview.token %>">
+      <button class="btn btn-primary" type="submit">📣 Xác nhận gửi</button>
+    </form>
+    <a class="btn btn-ghost" href="/broadcast">Sửa lại</a>
+  </div>
+</div>
+<% } else { %>
+<div class="card">
+  <form method="post" action="/broadcast/preview" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Nội dung (tối đa 4.000 ký tự)
+      <textarea name="text" maxlength="4000" required><%= text %></textarea>
+    </label>
+    <div class="actions"><button class="btn btn-primary" type="submit">Xem trước</button></div>
+  </form>
+  <p class="muted small">Đừng gửi quá thường xuyên: khách có thể chặn bot. Khách đã chặn bot sẽ được bỏ qua.</p>
+</div>
+<% } %>
+<%- include('partials/footer') %>

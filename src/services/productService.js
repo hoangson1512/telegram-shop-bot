@@ -83,16 +83,23 @@ const productService = {
     /**
      * Mark stock as sold
      */
-    markSold(stockIds, userId) {
+    markSold(stockIds, userId, orderId = null) {
         const update = db.prepare(
-            'UPDATE stock SET is_sold = 1, sold_to = ?, sold_at = CURRENT_TIMESTAMP WHERE id = ?'
+            'UPDATE stock SET is_sold = 1, sold_to = ?, sold_at = CURRENT_TIMESTAMP, order_id = ? WHERE id = ?'
         );
         const updateMany = db.transaction((ids) => {
             for (const id of ids) {
-                update.run(userId, id);
+                update.run(userId, orderId, id);
             }
         });
         updateMany(stockIds);
+    },
+
+    /**
+     * Lấy lại các tài khoản đã giao cho một đơn (dùng cho /resend)
+     */
+    getOrderAccounts(orderId) {
+        return db.prepare('SELECT data FROM stock WHERE order_id = ? ORDER BY id').all(orderId).map((r) => r.data);
     },
 
     /**
@@ -103,6 +110,138 @@ const productService = {
             'INSERT INTO products (category_id, name, price, emoji, promotion, contact_only) VALUES (?, ?, ?, ?, ?, ?)'
         ).run(categoryId, name, price, emoji, promotion, contactOnly ? 1 : 0);
         return result.lastInsertRowid;
+    },
+
+    // ─────────────────────────── Dành cho CMS ───────────────────────────
+
+    TYPES: ['Account', 'Key', 'Link'],
+
+    /** Tất cả sản phẩm (kể cả đang tắt) kèm danh mục và kho còn/tổng. */
+    listWithStock() {
+        return db.prepare(`
+      SELECT p.id, p.name, p.description, p.emoji, p.category_id, c.name AS category_name, c.emoji AS category_emoji,
+        p.price, COALESCE(p.type, 'Account') AS type, p.is_active, p.guide, p.contact_only,
+        (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0) AS stock_available,
+        (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id) AS stock_total
+      FROM products p LEFT JOIN categories c ON c.id = p.category_id
+      ORDER BY p.category_id, p.id
+    `).all();
+    },
+
+    /** Kiểm tra và chuẩn hóa dữ liệu form sản phẩm. Ném Error (tiếng Việt) nếu sai. */
+    normalizeCmsInput(input) {
+        const name = String(input.name || '').trim();
+        if (!name || name.length > 120) throw new Error('Tên sản phẩm không được để trống (tối đa 120 ký tự).');
+
+        const rawPrice = String(input.price ?? '').trim();
+        if (!/^(\d+|\d{1,3}([.,]\d{3})+)$/.test(rawPrice)) {
+            throw new Error('Giá phải là số nguyên không âm (ví dụ 60000 hoặc 60.000).');
+        }
+        const price = parseInt(rawPrice.replace(/[.,]/g, ''), 10);
+        if (price > 1e9) throw new Error('Giá phải là số nguyên không âm (tối đa 1 tỷ).');
+
+        const type = input.type || 'Account';
+        if (!this.TYPES.includes(type)) throw new Error('Loại sản phẩm không hợp lệ.');
+
+        let categoryId = null;
+        if (input.category_id !== undefined && String(input.category_id).trim() !== '') {
+            categoryId = parseInt(input.category_id, 10);
+            if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(categoryId)) throw new Error('Danh mục không tồn tại.');
+        }
+
+        const description = String(input.description || '').trim().slice(0, 500) || null;
+        const guide = String(input.guide || '').trim().slice(0, 2000) || null;
+        const isActive = input.is_active === '1' || input.is_active === 1 || input.is_active === true ? 1 : 0;
+        return { name, price, type, categoryId, description, guide, isActive };
+    },
+
+    createFromCms(input, actor) {
+        const v = this.normalizeCmsInput(input);
+        const id = db.prepare(`
+      INSERT INTO products (category_id, name, price, description, type, guide, is_active, emoji)
+      VALUES (?, ?, ?, ?, ?, ?, ?, '📦')
+    `).run(v.categoryId, v.name, v.price, v.description, v.type, v.guide, v.isActive).lastInsertRowid;
+        require('./auditService').log(actor, 'them-san-pham', { id, name: v.name, price: v.price });
+        return id;
+    },
+
+    updateFromCms(id, input, actor) {
+        const v = this.normalizeCmsInput(input);
+        db.prepare(`
+      UPDATE products SET name = ?, price = ?, description = ?, type = ?, guide = ?, is_active = ?, category_id = ?
+      WHERE id = ?
+    `).run(v.name, v.price, v.description, v.type, v.guide, v.isActive, v.categoryId, id);
+        require('./auditService').log(actor, 'sua-san-pham', { id, name: v.name, price: v.price, is_active: v.isActive });
+        return this.getById(id);
+    },
+
+    setGuide(id, guide, actor) {
+        const text = String(guide || '').trim().slice(0, 2000) || null;
+        db.prepare('UPDATE products SET guide = ? WHERE id = ?').run(text, id);
+        require('./auditService').log(actor, 'sua-huong-dan', { id });
+    },
+
+    toggleActive(id, actor) {
+        db.prepare('UPDATE products SET is_active = CASE WHEN is_active = 1 THEN 0 ELSE 1 END WHERE id = ?').run(id);
+        const p = this.getById(id);
+        require('./auditService').log(actor, p.is_active ? 'bat-san-pham' : 'tat-san-pham', { id });
+        return p;
+    },
+
+    /**
+     * Thêm hàng từ chữ dán/tải file: mỗi dòng một tài khoản. Bỏ dòng trống, trùng trong lần dán và
+     * trùng với hàng chưa bán. Tối đa `max` dòng (vượt thì lỗi, không thêm gì).
+     */
+    addStockLines(productId, text, { max = 5000 } = {}, actor = null) {
+        const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean);
+        if (lines.length > max) {
+            throw new Error(`Tối đa ${max.toLocaleString('vi-VN')} dòng mỗi lần (bạn dán ${lines.length.toLocaleString('vi-VN')} dòng). Hãy chia nhỏ ra.`);
+        }
+        const existing = new Set(
+            db.prepare('SELECT data FROM stock WHERE product_id = ? AND is_sold = 0').all(productId).map((r) => r.data)
+        );
+        const insert = db.prepare('INSERT INTO stock (product_id, data) VALUES (?, ?)');
+        let added = 0;
+        let skipped = 0;
+        db.transaction(() => {
+            for (const line of lines) {
+                if (existing.has(line)) { skipped++; continue; }
+                existing.add(line);
+                insert.run(productId, line);
+                added++;
+            }
+        })();
+        require('./auditService').log(actor, 'them-hang', { product_id: productId, added, skipped });
+        return { added, skipped };
+    },
+
+    /** Hàng chưa bán của một sản phẩm; reveal=false thì che toàn bộ nội dung. */
+    listStock(productId, { reveal = false, limit = 500 } = {}) {
+        return db.prepare('SELECT id, data FROM stock WHERE product_id = ? AND is_sold = 0 ORDER BY id LIMIT ?')
+            .all(productId, limit)
+            .map((r) => ({ id: r.id, preview: reveal ? r.data : '••••••••••' }));
+    },
+
+    stockCounts(productId) {
+        return db.prepare(`
+      SELECT SUM(CASE WHEN is_sold = 0 THEN 1 ELSE 0 END) AS available, COUNT(*) AS total
+      FROM stock WHERE product_id = ?
+    `).get(productId);
+    },
+
+    /** Xóa sản phẩm; nếu đã có đơn hoặc còn dữ liệu kho thì chỉ TẮT để không mất lịch sử/hàng. */
+    removeFromCms(id, actor) {
+        const hasOrders = db.prepare('SELECT 1 FROM orders WHERE product_id = ? LIMIT 1').get(id);
+        const hasStock = db.prepare('SELECT 1 FROM stock WHERE product_id = ? LIMIT 1').get(id);
+        const audit = require('./auditService');
+        if (hasOrders || hasStock) {
+            db.prepare('UPDATE products SET is_active = 0 WHERE id = ?').run(id);
+            audit.log(actor, 'tat-san-pham', { id, ly_do: 'co-don-hoac-kho' });
+            return 'deactivated';
+        }
+        db.prepare('DELETE FROM products WHERE id = ?').run(id);
+        audit.log(actor, 'xoa-san-pham', { id });
+        return 'deleted';
     },
 };
 

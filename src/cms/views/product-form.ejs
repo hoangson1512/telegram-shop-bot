@@ -1,0 +1,63 @@
+<%- include('partials/header', { title: title }) %>
+<% var v = values || {}; var owner = user.role === 'owner'; %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title"><%= product ? '✏️ ' + (owner ? 'Sửa sản phẩm' : 'Sửa hướng dẫn') : '＋ Thêm sản phẩm' %></h1>
+    <% if (product) { %><p class="page-sub"><%= product.name %></p><% } %>
+  </div>
+  <a class="btn btn-ghost" href="/products">← Danh sách</a>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+<% if (owner) { %>
+<div class="card">
+  <form method="post" action="<%= product ? '/products/' + product.id : '/products' %>" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <label>Tên sản phẩm
+        <input name="name" required maxlength="120" value="<%= v.name || '' %>">
+      </label>
+      <label>Giá (đồng)
+        <input name="price" required inputmode="numeric" value="<%= v.price !== undefined ? v.price : '' %>" placeholder="60000">
+      </label>
+    </div>
+    <label>Mô tả ngắn
+      <input name="description" maxlength="500" value="<%= v.description || '' %>">
+    </label>
+    <div class="form-row">
+      <label>Danh mục
+        <select name="category_id">
+          <option value="">— Không có —</option>
+          <% categories.forEach(function (c) { %>
+            <option value="<%= c.id %>" <%= String(v.category_id) === String(c.id) ? 'selected' : '' %>><%= c.emoji %> <%= c.name %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label>Loại
+        <select name="type">
+          <% types.forEach(function (t) { %>
+            <option value="<%= t %>" <%= (v.type || 'Account') === t ? 'selected' : '' %>><%= t %></option>
+          <% }) %>
+        </select>
+      </label>
+    </div>
+    <label>Hướng dẫn gửi cho khách sau khi mua
+      <textarea name="guide" maxlength="2000"><%= v.guide || '' %></textarea>
+    </label>
+    <label class="checkbox"><input type="checkbox" name="is_active" value="1" <%= String(v.is_active) === '1' ? 'checked' : '' %>> Đang bán</label>
+    <div class="actions"><button class="btn btn-primary" type="submit">Lưu</button></div>
+  </form>
+</div>
+<% } else { %>
+<div class="card">
+  <form method="post" action="/products/<%= product.id %>/guide" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Hướng dẫn gửi cho khách sau khi mua
+      <textarea name="guide" maxlength="2000"><%= v.guide || '' %></textarea>
+    </label>
+    <div class="actions"><button class="btn btn-primary" type="submit">Lưu hướng dẫn</button></div>
+  </form>
+</div>
+<% } %>
+<%- include('partials/footer') %>

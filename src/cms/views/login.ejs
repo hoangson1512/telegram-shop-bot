@@ -1,0 +1,26 @@
+<%- include('partials/header', { title: 'Đăng nhập' }) %>
+<div class="auth-card">
+  <div class="auth-brand"><span class="brand-logo">🛍️</span><span class="brand-name"><%= shopName %></span></div>
+  <h1>Đăng nhập trang quản lý</h1>
+
+  <% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+  <% if (!ownerExists) { %>
+    <div class="alert alert-warn">
+      Chưa có tài khoản chủ shop. Trên máy chạy bot, mở cửa sổ lệnh trong thư mục bot và chạy:
+      <code>npm run cms:tao-chu-shop</code>
+    </div>
+  <% } %>
+
+  <form method="post" action="/login" class="form" autocomplete="on">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Tên đăng nhập
+      <input name="username" required maxlength="64" autocomplete="username" autofocus>
+    </label>
+    <label>Mật khẩu
+      <input name="password" type="password" required autocomplete="current-password">
+    </label>
+    <button class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
+  </form>
+</div>
+<%- include('partials/footer') %>

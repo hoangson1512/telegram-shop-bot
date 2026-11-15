@@ -20,3 +20,9 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+
+# Bản sao lưu database
+backups/
+
+# Sổ tiến độ làm việc
+.superpowers/

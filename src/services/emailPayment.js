@@ -1,0 +1,395 @@
+/**
+ * Tự động xác nhận thanh toán qua email biến động số dư của ngân hàng (Gmail/IMAP).
+ *
+ * Luồng: bot kiểm tra hộp thư mỗi N giây -> lấy email từ ngân hàng -> tìm mã đơn
+ * (PAYxxxxxx) trong nội dung -> kiểm tra số tiền -> giao hàng cho khách.
+ * Mỗi email chỉ được xử lý một lần (lưu Message-ID trong bảng processed_emails).
+ */
+const config = require('../config');
+const db = require('../database');
+const orderService = require('./orderService');
+
+const CODE_REGEX = /\bPAY[A-Z0-9]{6}\b/;
+
+/** Biến HTML thành text thô (khi email không có phần text/plain). */
+function htmlToText(html) {
+    return String(html || '')
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/\s+/g, ' ');
+}
+
+/** Tìm mã đơn trong nội dung email. Trả về null nếu không có. */
+function extractCode(text) {
+    const match = String(text || '').toUpperCase().match(CODE_REGEX);
+    return match ? match[0] : null;
+}
+
+function toInt(numStr) {
+    const n = parseInt(String(numStr).replace(/[.,\s]/g, ''), 10);
+    return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Tìm số tiền giao dịch. Cố ý thận trọng: nếu không chắc chắn thì trả về null
+ * (khi đó bot KHÔNG tự giao hàng mà báo admin xử lý tay).
+ */
+function extractAmount(text, customRegex = '') {
+    const t = String(text || '');
+
+    // 1. Regex tự cấu hình trong .env (nhóm bắt đầu tiên là số tiền)
+    if (customRegex) {
+        try {
+            const m = t.match(new RegExp(customRegex, 'i'));
+            if (m && m[1]) return toInt(m[1]);
+        } catch (e) {
+            console.error('⚠️ EMAIL_AMOUNT_REGEX không hợp lệ:', e.message);
+        }
+    }
+
+    // 2. Mọi số đứng trước "VND / VNĐ / đ"
+    const re = /([+\-]?\s?\d{1,3}(?:[.,]\d{3})+|[+\-]?\s?\d{4,})\s*(?:VND|VNĐ|VNĐ|đ|₫)/gi;
+    const found = [];
+    let m;
+    while ((m = re.exec(t)) !== null) {
+        found.push({
+            raw: m[1].replace(/\s/g, ''),
+            before: t.slice(Math.max(0, m.index - 40), m.index).toLowerCase(),
+        });
+    }
+
+    // 2a. Ưu tiên số có dấu "+" (tiền vào)
+    const plus = found.find((f) => f.raw.startsWith('+'));
+    if (plus) return toInt(plus.raw);
+
+    // 2a'. Số đứng ngay sau chữ "tăng" (VD Timo: "Tài khoản ... vừa tăng 60.000 VND")
+    const inc = found.find((f) => /(tăng|tang|increased?|credited)\s*$/i.test(f.before));
+    if (inc) return toInt(inc.raw);
+
+    // 2b. Số đứng ngay sau từ khoá "số tiền / amount / ghi có..." (và không phải số dư)
+    const keyed = found.find(
+        (f) =>
+            /(số tiền|so tien|amount|ghi có|ghi co|credit|giá trị gd|gia tri gd)/.test(f.before) &&
+            !/(số dư|so du|balance)/.test(f.before.slice(-18))
+    );
+    if (keyed) return toInt(keyed.raw);
+
+    return null;
+}
+
+/**
+ * Chống giả mạo: Gmail ghi kết quả kiểm tra chữ ký vào header Authentication-Results.
+ * Chỉ chấp nhận khi DKIM = pass và tên miền ký thuộc tên miền ngân hàng đã khai báo.
+ */
+function isAuthentic(authResults, fromList) {
+    const header = Array.isArray(authResults) ? authResults.join(' ') : String(authResults || '');
+    const domains = fromList.map((f) => f.toLowerCase().split('@').pop());
+    const re = /dkim=pass[^;]*?header\.(?:d|i)=@?([^\s;]+)/gi;
+    let m;
+    while ((m = re.exec(header)) !== null) {
+        const signer = m[1].toLowerCase().replace(/^.*@/, '');
+        if (domains.some((d) => signer === d || signer.endsWith('.' + d))) return true;
+    }
+    return false;
+}
+
+/**
+ * Email có vẻ là TIỀN RA (chuyển đi, trừ tiền, ghi nợ...) thay vì tiền vào?
+ * Cố ý nghiêng về an toàn: nghi ngờ thì KHÔNG giao hàng, chỉ báo admin xem tay.
+ */
+function looksOutgoing(text) {
+    const t = String(text || '');
+    // Số tiền mang dấu trừ: "-50,000 VND"
+    if (/(^|[\s:(])-\s?\d[\d.,]*\s*(?:VND|VNĐ|đ|₫)/i.test(t)) return true;
+    // Từ khoá tiền ra
+    return /(số dư giảm|so du giam|ghi nợ|ghi no\b|debit|trừ tiền|tru tien|chuyển đi|chuyen di|rút tiền|rut tien|\bgiảm\b|\bgiam\b)/i.test(t);
+}
+
+async function notifyAdmin(bot, text) {
+    if (!config.ADMIN_ID) return;
+    try {
+        await bot.telegram.sendMessage(config.ADMIN_ID, text, { parse_mode: 'HTML' });
+    } catch (err) {
+        console.error('Không gửi được thông báo cho admin:', err.message);
+    }
+}
+
+const isProcessed = (messageId) =>
+    !!db.prepare('SELECT 1 FROM processed_emails WHERE message_id = ?').get(messageId);
+
+const markProcessed = (messageId, result) =>
+    db.prepare('INSERT OR IGNORE INTO processed_emails (message_id, result) VALUES (?, ?)').run(messageId, result);
+
+const fmt = (n) => new Intl.NumberFormat('vi-VN').format(n) + 'đ';
+
+/**
+ * Xử lý một email. Trả về chuỗi kết quả (dùng để ghi log / test).
+ * Các kết quả: no_code | not_found | not_pending | no_amount | underpaid | delivered | paid_no_stock
+ */
+/**
+ * Xử lý một email và ghi lại giao dịch (khi email có mã đơn) để đối soát trên CMS.
+ * Giá trị trả về giữ nguyên như handleEmailCore.
+ */
+async function handleEmail(bot, input) {
+    const result = await handleEmailCore(bot, input);
+    if (result !== 'no_code') {
+        try {
+            const body = `${input.subject || ''}\n${input.text || ''}`;
+            const code = extractCode(body);
+            const order = code ? orderService.getByPaymentCode(code) : null;
+            require('./transactionService').record({
+                messageId: input.messageId,
+                code,
+                amount: extractAmount(body, config.EMAIL.AMOUNT_REGEX),
+                result,
+                orderId: order ? order.id : null,
+            });
+        } catch (e) {
+            console.error('Không ghi được giao dịch:', e.message);
+        }
+    }
+    return result;
+}
+
+async function handleEmailCore(bot, { messageId, subject, text }) {
+    const body = `${subject || ''}\n${text || ''}`;
+    const code = extractCode(body);
+    if (!code) return 'no_code';
+
+    if (looksOutgoing(body)) {
+        await notifyAdmin(
+            bot,
+            `⚠️ <b>Email có mã đơn nhưng giống GIAO DỊCH TIỀN RA</b>\nMã: <code>${code}</code>\n` +
+                `Bot KHÔNG tự giao hàng. Hãy kiểm tra ngân hàng; nếu thật sự là tiền vào, bấm xác nhận tay bằng /confirm.`
+        );
+        return 'outgoing_suspect';
+    }
+
+    const order = orderService.getByPaymentCode(code);
+    if (!order) {
+        // Có thể là khách dùng /nap (chưa lưu đơn) hoặc nhập sai
+        await notifyAdmin(
+            bot,
+            `⚠️ <b>Nhận tiền nhưng không có đơn khớp</b>\nMã: <code>${code}</code>\n` +
+                `Hãy kiểm tra ngân hàng và xử lý tay (có thể là khách dùng /nap).`
+        );
+        return 'not_found';
+    }
+
+    if (!['pending', 'expired'].includes(order.status)) {
+        await notifyAdmin(
+            bot,
+            `⚠️ <b>Email thanh toán cho đơn không còn chờ</b>\nĐơn #${order.id} (${code}) đang ở trạng thái <b>${order.status}</b>.\n` +
+                `Có thể khách chuyển tiền hai lần. Hãy kiểm tra và hoàn tiền nếu cần.`
+        );
+        return 'not_pending';
+    }
+
+    const amount = extractAmount(body, config.EMAIL.AMOUNT_REGEX);
+    if (amount === null) {
+        await notifyAdmin(
+            bot,
+            `⚠️ <b>Không đọc được số tiền trong email</b>\nĐơn #${order.id} (${code}), cần ${fmt(order.total_price)}.\n` +
+                `Hãy kiểm tra ngân hàng và bấm xác nhận tay: /confirm ${order.id}`
+        );
+        return 'no_amount';
+    }
+
+    if (amount < order.total_price) {
+        await notifyAdmin(
+            bot,
+            `⚠️ <b>Khách chuyển THIẾU tiền</b>\nĐơn #${order.id} (${code}): nhận ${fmt(amount)}, cần ${fmt(order.total_price)}.\n` +
+                `Chưa giao hàng. Liên hệ khách để chuyển bù hoặc /cancelorder ${order.id}.`
+        );
+        return 'underpaid';
+    }
+
+    // Đủ tiền -> giao hàng (dùng chung hàm với nút ✅ của admin)
+    const { deliverOrder } = require('../handlers/paymentConfirm');
+    const result = await deliverOrder(bot, order.id);
+
+    if (result.success) {
+        const extra = amount > order.total_price ? `\n💡 Khách chuyển dư ${fmt(amount - order.total_price)}.` : '';
+        // Đã trừ kho nhưng gửi cho khách thất bại: deliverOrder đã báo admin riêng, không báo "thành công" nữa
+        if (result.sent === false) return 'delivered_send_failed';
+        await notifyAdmin(
+            bot,
+            `✅ <b>Tự động giao hàng</b>\nĐơn #${order.id} (${code}) — ${fmt(order.total_price)}${extra}`
+        );
+        return 'delivered';
+    }
+
+    // Hết hàng nhưng tiền đã vào: đánh dấu đã thanh toán, báo admin giao tay
+    orderService.markPaid(order.id);
+    try {
+        await bot.telegram.sendMessage(
+            order.user_id,
+            '✅ Shop đã nhận được thanh toán của bạn. Hàng đang được chuẩn bị, admin sẽ gửi cho bạn sớm nhất.'
+        );
+    } catch (e) {
+        /* khách có thể đã chặn bot */
+    }
+    await notifyAdmin(
+        bot,
+        `❗ <b>ĐÃ NHẬN TIỀN nhưng không giao được</b>\nĐơn #${order.id} (${code}): ${result.error}\n` +
+            `Hãy nạp thêm hàng hoặc giao tay cho khách.`
+    );
+    return 'paid_no_stock';
+}
+
+/** Lấy danh sách email gần đây từ Gmail và xử lý các email chưa xử lý. */
+async function pollOnce(bot) {
+    const { ImapFlow } = require('imapflow');
+    const { simpleParser } = require('mailparser');
+    const { USER, APP_PASSWORD, HOST, FROM } = config.EMAIL;
+
+    const client = new ImapFlow({
+        host: HOST,
+        port: 993,
+        secure: true,
+        auth: { user: USER, pass: APP_PASSWORD },
+        logger: false,
+    });
+    client.on('error', () => {}); // lỗi được bắt ở try/catch bên dưới
+
+    await client.connect();
+    try {
+        // Email ngân hàng thường bị bộ lọc Gmail đưa vào nhãn riêng (không nằm ở INBOX),
+        // nên mặc định đọc "Tất cả thư" (thư mục đặc biệt \All, tên khác nhau theo ngôn ngữ).
+        let mailbox = config.EMAIL.MAILBOX;
+        if (!mailbox) {
+            const boxes = await client.list();
+            mailbox = boxes.find((b) => b.specialUse === '\\All')?.path || 'INBOX';
+        }
+        const lock = await client.getMailboxLock(mailbox);
+        try {
+            const since = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+            const query = { since };
+            if (FROM.length === 1) query.from = FROM[0];
+
+            const uids = await client.search(query, { uid: true });
+            for (const uid of uids || []) {
+                const msg = await client.fetchOne(uid, { envelope: true, source: true }, { uid: true });
+                if (!msg) continue;
+
+                const messageId = msg.envelope.messageId || `uid-${uid}`;
+                if (isProcessed(messageId)) continue;
+
+                const parsed = await simpleParser(msg.source);
+                const fromAddr = (parsed.from?.value || []).map((a) => (a.address || '').toLowerCase());
+                if (FROM.length > 0 && !FROM.some((f) => fromAddr.some((a) => a.includes(f.toLowerCase())))) {
+                    markProcessed(messageId, 'skipped_sender');
+                    continue;
+                }
+
+                if (!config.EMAIL.SKIP_AUTH_CHECK && !isAuthentic(parsed.headers.get('authentication-results'), FROM)) {
+                    markProcessed(messageId, 'failed_auth');
+                    await notifyAdmin(
+                        bot,
+                        `🚨 <b>Email nghi giả mạo bị bỏ qua</b>\nTiêu đề: ${String(parsed.subject || '').slice(0, 80)}\n` +
+                            `Người gửi hiển thị là ngân hàng nhưng không qua được kiểm tra DKIM của Gmail.`
+                    );
+                    continue;
+                }
+
+                const text = parsed.text || htmlToText(parsed.html);
+                const result = await handleEmail(bot, { messageId, subject: parsed.subject, text });
+                markProcessed(messageId, result);
+                if (result !== 'no_code') console.log(`📧 Email ${messageId} -> ${result}`);
+            }
+        } finally {
+            lock.release();
+        }
+    } finally {
+        await client.logout().catch(() => {});
+    }
+}
+
+/**
+ * Theo dõi sức khỏe việc đọc Gmail để báo admin:
+ *  - lỗi kéo dài (3 lần liên tiếp ≈ 1,5 phút) -> báo 1 lần, nhắc lại mỗi 6 giờ nếu vẫn lỗi
+ *  - lỗi đăng nhập (mật khẩu ứng dụng sai/bị thu hồi) -> báo ngay
+ *  - hoạt động lại -> báo "đã hồi phục"
+ * Nhờ vậy mạng chập chờn thoáng qua không làm phiền, nhưng lỗi thật thì admin biết để xác nhận tay.
+ */
+function createHealthTracker(notify, now = Date.now) {
+    const FAIL_THRESHOLD = 3;
+    const REMIND_MS = 6 * 60 * 60 * 1000;
+    let fails = 0;
+    let alerted = false;
+    let lastAlert = 0;
+
+    return {
+        async ok() {
+            const wasAlerted = alerted;
+            fails = 0;
+            alerted = false;
+            if (wasAlerted) {
+                await notify('✅ <b>Đã đọc lại được Gmail</b>. Tự động giao hàng đã hoạt động trở lại.');
+            }
+        },
+        async fail(err) {
+            fails++;
+            const message = String((err && (err.responseText || err.message)) || err);
+            const isAuth = /auth|credential|invalid|login|password/i.test(message) || (err && err.authenticationFailed);
+            const threshold = isAuth ? 1 : FAIL_THRESHOLD;
+            if (fails >= threshold && (!alerted || now() - lastAlert >= REMIND_MS)) {
+                alerted = true;
+                lastAlert = now();
+                await notify(
+                    `⚠️ <b>Bot không đọc được Gmail</b> (${fails} lần liên tiếp)\n` +
+                        `Lỗi: <code>${message.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 200)}</code>\n\n` +
+                        `Trong lúc này đơn sẽ <b>KHÔNG tự giao</b>. Hãy xem /pending và xác nhận tay bằng /confirm.\n` +
+                        `Nguyên nhân thường gặp: mật khẩu ứng dụng bị đổi/thu hồi, IMAP bị tắt, hoặc mất mạng.`
+                );
+            }
+        },
+    };
+}
+
+// Tình trạng đọc Gmail cho CMS: 'off' (chưa bật) | 'ok' | 'error' (lần đọc gần nhất lỗi)
+let healthState = 'off';
+function getHealth() {
+    return healthState;
+}
+
+/** Bắt đầu vòng lặp kiểm tra email. */
+function start(bot) {
+    const { USER, APP_PASSWORD, FROM, INTERVAL } = config.EMAIL;
+    if (!USER || !APP_PASSWORD) {
+        console.log('📧 Chưa cấu hình GMAIL_USER / GMAIL_APP_PASSWORD -> tắt tự động xác nhận qua email (vẫn xác nhận tay được).');
+        return;
+    }
+    if (FROM.length === 0) {
+        console.log('📧 Chưa đặt BANK_EMAIL_FROM -> TẮT tự động xác nhận (bắt buộc khai báo email ngân hàng để chống giả mạo).');
+        return;
+    }
+
+    const health = createHealthTracker((text) => notifyAdmin(bot, text));
+    let running = false;
+    const tick = async () => {
+        if (running) return;
+        running = true;
+        try {
+            await pollOnce(bot);
+            healthState = 'ok';
+            await health.ok();
+        } catch (err) {
+            console.error('📧 Lỗi đọc email:', err.message);
+            healthState = 'error';
+            await health.fail(err);
+        } finally {
+            running = false;
+        }
+    };
+
+    healthState = 'ok';
+    console.log(`📧 Bật tự động xác nhận qua Gmail (${USER}), kiểm tra mỗi ${INTERVAL}s.`);
+    tick();
+    setInterval(tick, INTERVAL * 1000);
+}
+
+module.exports = { start, getHealth, handleEmail, extractCode, extractAmount, htmlToText, isAuthentic, looksOutgoing, createHealthTracker };

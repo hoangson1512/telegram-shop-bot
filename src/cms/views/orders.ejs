@@ -1,0 +1,66 @@
+<%- include('partials/header', { title: title }) %>
+<%
+  var tabs = [['all', 'Tất cả'], ['pending', 'Chờ thanh toán'], ['paid', 'Đã trả tiền'], ['delivered', 'Đã giao'], ['expired', 'Hết hạn'], ['cancelled', 'Đã hủy']];
+  var qs = function (over) {
+    var p = { status: status, q: q };
+    for (var k in over) p[k] = over[k];
+    return '?' + Object.keys(p).filter(function (k) { return p[k]; }).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
+  };
+%>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">🧾 Đơn hàng</h1>
+    <p class="page-sub"><%= isOwner ? 'Tất cả đơn của shop' : 'Đơn đang chờ xử lý và đơn bạn đã xử lý' %></p>
+  </div>
+  <% if (isOwner) { %><a class="btn" href="/orders/export.csv<%= qs({}) %>">⬇️ Xuất Excel (CSV)</a><% } %>
+</div>
+
+<div class="toolbar">
+  <% tabs.forEach(function (t) { %>
+    <a class="btn btn-sm <%= status === t[0] ? 'btn-primary' : 'btn-ghost' %>" href="<%= qs({ status: t[0], page: '' }) %>"><%= t[1] %></a>
+  <% }) %>
+</div>
+<form class="toolbar" method="get" action="/orders">
+  <input type="hidden" name="status" value="<%= status %>">
+  <input name="q" value="<%= q %>" placeholder="Mã đơn, ID khách, mã CK, @username">
+  <button class="btn" type="submit">Tìm</button>
+  <% if (q) { %><a class="btn btn-ghost" href="<%= qs({ q: '' }) %>">Bỏ lọc</a><% } %>
+  <span class="muted small"><%= total %> đơn</span>
+</form>
+
+<div class="table-wrap">
+  <% if (!rows.length) { %>
+    <div class="empty">Không có đơn nào.</div>
+  <% } else { %>
+  <table>
+    <thead><tr><th>Mã</th><th>Thời gian</th><th>Khách</th><th>Sản phẩm</th><th>SL</th><th>Tiền</th><th>Trạng thái</th><th>Người xử lý</th><th></th></tr></thead>
+    <tbody>
+    <% rows.forEach(function (o) { var st = statusOf(o.status); %>
+      <tr>
+        <td><a href="/orders/<%= o.id %>"><b>#<%= o.id %></b></a></td>
+        <td class="nowrap"><%= dt(o.created_at) %></td>
+        <td>
+          <div class="cell-title"><%= o.customer_name || '—' %></div>
+          <div class="cell-sub"><code><%= o.user_id %></code><%= o.customer_username ? ' · @' + o.customer_username : '' %></div>
+        </td>
+        <td><%= o.product_name %></td>
+        <td><%= o.quantity %></td>
+        <td class="nowrap"><%= vnd(o.total_price) %></td>
+        <td><span class="chip <%= st.chip %>"><%= st.text %></span></td>
+        <td><%= o.handled_by_name || '—' %></td>
+        <td><a class="btn btn-sm" href="/orders/<%= o.id %>">Xem</a></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<% var pages = Math.ceil(total / pageSize); if (pages > 1) { %>
+<div class="pager">
+  <% if (page > 1) { %><a class="btn btn-sm" href="<%= qs({ page: page - 1 }) %>">← Trước</a><% } %>
+  <span>Trang <%= page %> / <%= pages %></span>
+  <% if (page < pages) { %><a class="btn btn-sm" href="<%= qs({ page: page + 1 }) %>">Sau →</a><% } %>
+</div>
+<% } %>
+<%- include('partials/footer') %>

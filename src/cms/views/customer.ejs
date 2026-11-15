@@ -1,0 +1,51 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">👤 <%= customer.full_name || 'Khách' %></h1>
+    <p class="page-sub">ID <code><%= customer.telegram_id %></code><% if (customer.username) { %> · @<%= customer.username %><% } %></p>
+  </div>
+  <a class="btn btn-ghost" href="/customers">← Người dùng</a>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+<div class="grid">
+  <div class="stat"><div class="stat-label">Đơn đã mua</div><div class="stat-value"><%= summary ? summary.orders : 0 %></div></div>
+  <% if (isOwner) { %>
+  <div class="stat"><div class="stat-label">Tổng tiền</div><div class="stat-value"><%= vnd(summary ? summary.total_spent : 0) %></div></div>
+  <% } %>
+  <div class="stat"><div class="stat-label">Đã mua gì</div><div><%= (summary && summary.purchased) || '—' %></div></div>
+</div>
+
+<div class="table-wrap">
+  <% if (!orders.length) { %>
+    <div class="empty">Khách chưa có đơn nào.</div>
+  <% } else { %>
+  <table>
+    <thead><tr><th>Mã đơn</th><th>Thời gian</th><th>Sản phẩm</th><th>SL</th><th>Tiền</th><th>Trạng thái</th></tr></thead>
+    <tbody>
+    <% orders.forEach(function (o) { var st = statusOf(o.status); %>
+      <tr>
+        <td><a href="/orders/<%= o.id %>">#<%= o.id %></a></td>
+        <td class="nowrap"><%= dt(o.created_at) %></td>
+        <td><%= o.product_name %></td>
+        <td><%= o.quantity %></td>
+        <td class="nowrap"><%= vnd(o.total_price) %></td>
+        <td><span class="chip <%= st.chip %>"><%= st.text %></span></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<div class="card">
+  <h3>✉️ Nhắn cho khách</h3>
+  <p class="muted small">Bot gửi tin này cho khách trong Telegram (dạng chữ thường).</p>
+  <form method="post" action="/customers/<%= customer.telegram_id %>/message" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <textarea name="text" maxlength="4000" required><%= text || '' %></textarea>
+    <div class="actions"><button class="btn btn-primary" type="submit">Gửi</button></div>
+  </form>
+</div>
+<%- include('partials/footer') %>

@@ -1,0 +1,57 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">📦 Kho hàng</h1>
+    <p class="page-sub"><%= product.name %></p>
+  </div>
+  <a class="btn btn-ghost" href="/products">← Sản phẩm</a>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+<div class="grid">
+  <div class="stat"><div class="stat-label">Còn / tổng đã nhập</div>
+    <div class="stat-value"><span class="chip <%= available > 0 ? 'chip-ok' : 'chip-bad' %>"><%= available %> / <%= total %></span></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>＋ Thêm hàng</h3>
+  <p class="muted small">Mỗi dòng một tài khoản, ví dụ <code>email|matkhau|ghichu</code>. Dòng trống và dòng trùng sẽ tự bỏ qua. Tối đa 5.000 dòng mỗi lần.</p>
+  <form method="post" action="/products/<%= product.id %>/stock" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Hoặc chọn file .txt
+      <input type="file" accept=".txt,text/plain" data-fill="stock-lines">
+    </label>
+    <label>Danh sách tài khoản
+      <textarea id="stock-lines" name="lines" required placeholder="email1@mail.com|matkhau1&#10;email2@mail.com|matkhau2"></textarea>
+    </label>
+    <div class="actions"><button class="btn btn-primary" type="submit">Thêm vào kho</button></div>
+  </form>
+</div>
+
+<% if (isOwner) { %>
+<div class="card">
+  <h3>🔒 Nội dung kho (chưa bán)</h3>
+  <% if (!items) { %>
+    <p class="muted small">Nội dung được ẩn để tránh lộ tài khoản. Mỗi lần xem đều được ghi lại.</p>
+    <form method="post" action="/products/<%= product.id %>/stock/reveal">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn" type="submit">👁️ Hiện nội dung</button>
+    </form>
+  <% } else if (!items.length) { %>
+    <p class="muted">Kho trống.</p>
+  <% } else { %>
+    <% if (items.length < available) { %><p class="muted small">Đang hiện <%= items.length %> / <%= available %> tài khoản đầu tiên.</p><% } %>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Tài khoản</th></tr></thead>
+        <tbody>
+          <% items.forEach(function (it, i) { %><tr><td><%= i + 1 %></td><td><code><%= it.preview %></code></td></tr><% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+<% } %>
+<%- include('partials/footer') %>

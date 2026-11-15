@@ -1,3 +1,4 @@
+const config = require('../config');
 const orderService = require('../services/orderService');
 const productService = require('../services/productService');
 const messages = require('../utils/messages');
@@ -9,7 +10,8 @@ module.exports = (bot) => {
         const orderId = parseInt(ctx.match[1]);
         const order = orderService.getById(orderId);
 
-        if (!order) {
+        // Chỉ chủ đơn mới xem được trạng thái đơn (không lộ thông tin đơn của người khác)
+        if (!order || order.user_id !== ctx.from.id) {
             return ctx.answerCbQuery('❌ Đơn hàng không tồn tại');
         }
 
@@ -43,7 +45,60 @@ module.exports = (bot) => {
 };
 
 /**
- * Deliver order (called by admin confirm or webhook)
+ * Gửi lại một lần nếu lỗi mạng. Khách đã chặn bot (403) thì thử lại vô ích nên bỏ qua.
+ */
+async function sendWithRetry(fn) {
+    try {
+        return await fn();
+    } catch (err) {
+        const code = err.code || (err.response && err.response.error_code);
+        if (code === 403) throw err;
+        await new Promise((r) => setTimeout(r, 1500));
+        return fn();
+    }
+}
+
+/**
+ * Gửi tin giao hàng cho khách. Trả về { ok, error }.
+ */
+async function sendDelivery(bot, order, accounts) {
+    const product = productService.getById(order.product_id);
+    try {
+        await sendWithRetry(() =>
+            bot.telegram.sendMessage(order.user_id, messages.orderSuccessNotify(order.quantity), { parse_mode: 'HTML' })
+        );
+        await sendWithRetry(() =>
+            bot.telegram.sendMessage(order.user_id, messages.orderSuccess(product, order.quantity, accounts), {
+                parse_mode: 'HTML',
+                ...postDeliveryKeyboard(),
+            })
+        );
+        return { ok: true };
+    } catch (err) {
+        return { ok: false, error: err.description || err.message || String(err) };
+    }
+}
+
+/**
+ * Báo admin: đã trừ kho nhưng không gửi được hàng cho khách.
+ */
+async function alertSendFailure(bot, orderId, error) {
+    console.error(`Failed to send delivery of order #${orderId}:`, error);
+    const text =
+        `❗ <b>Đơn #${orderId} đã trừ kho nhưng KHÔNG gửi được hàng cho khách</b>\n` +
+        `Lý do: ${messages.esc(error)}\n\n` +
+        `Khách có thể đã chặn bot hoặc chưa từng /start. Hãy liên hệ khách, rồi gõ <code>/resend ${orderId}</code> ` +
+        `hoặc bấm "Gửi lại hàng" trên trang quản lý để gửi lại.`;
+    await require('../services/notifyService').notifyTeam(bot, text, {
+        ownerExtra: { parse_mode: 'HTML' },
+        staffExtra: { parse_mode: 'HTML' },
+    });
+}
+
+/**
+ * Deliver order (called by admin confirm or email watcher).
+ * Trả về { success, accounts, order, sent }: sent=false nghĩa là đã trừ kho nhưng KHÔNG gửi được cho khách
+ * (admin được báo ngay và dùng /resend để gửi lại).
  */
 async function deliverOrder(bot, orderId) {
     const result = orderService.confirmAndDeliver(orderId);
@@ -52,31 +107,13 @@ async function deliverOrder(bot, orderId) {
         return result;
     }
 
-    const order = result.order;
-    const product = productService.getById(order.product_id);
-
-    try {
-        // Send success notification
-        await bot.telegram.sendMessage(
-            order.user_id,
-            messages.orderSuccessNotify(order.quantity),
-            { parse_mode: 'HTML' }
-        );
-
-        // Send account details
-        await bot.telegram.sendMessage(
-            order.user_id,
-            messages.orderSuccess(product, order.quantity, result.accounts),
-            {
-                parse_mode: 'HTML',
-                ...postDeliveryKeyboard(),
-            }
-        );
-    } catch (err) {
-        console.error(`Failed to send delivery to ${order.user_id}:`, err.message);
-    }
+    const sent = await sendDelivery(bot, result.order, result.accounts);
+    orderService.markDeliverySent(orderId, sent.ok);
+    result.sent = sent.ok;
+    if (!sent.ok) await alertSendFailure(bot, orderId, sent.error);
 
     return result;
 }
 
 module.exports.deliverOrder = deliverOrder;
+module.exports.sendDelivery = sendDelivery;

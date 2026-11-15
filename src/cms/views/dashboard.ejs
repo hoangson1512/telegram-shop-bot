@@ -1,0 +1,58 @@
+<%- include('partials/header', { title: title }) %>
+<% var vnd = function (n) { return new Intl.NumberFormat('vi-VN').format(n) + 'đ'; }; %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">📊 Dashboard</h1>
+    <p class="page-sub">Tổng quan hôm nay</p>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="stat"><div class="stat-label">Đơn đã giao hôm nay</div><div class="stat-value"><%= today.orders %></div></div>
+  <% if (isOwner) { %>
+  <div class="stat"><div class="stat-label">Doanh thu hôm nay</div><div class="stat-value"><%= vnd(today.revenue) %></div></div>
+  <% } %>
+  <div class="stat"><div class="stat-label">Đơn chờ thanh toán</div><div class="stat-value"><a href="/orders?status=pending"><%= today.pending %></a></div></div>
+  <div class="stat"><div class="stat-label">Sắp hết hàng</div><div class="stat-value"><%= today.lowStock.length %></div></div>
+</div>
+
+<div class="form-row">
+  <div class="card">
+    <h3>🤖 Tình trạng bot</h3>
+    <table>
+      <tbody>
+        <tr><td>Bot</td><td><span class="chip chip-ok">Đang chạy</span> <span class="muted small"><%= status.uptimeText %></span></td></tr>
+        <tr><td>Đọc Gmail (tự xác nhận)</td><td>
+          <% if (status.email === 'ok') { %><span class="chip chip-ok">Hoạt động</span>
+          <% } else if (status.email === 'error') { %><span class="chip chip-bad">Lỗi, cần xác nhận tay</span>
+          <% } else { %><span class="chip chip-muted">Chưa bật</span><% } %>
+        </td></tr>
+        <tr><td>Bán hàng</td><td>
+          <% if (status.maintenance) { %><span class="chip chip-warn">Đang tạm dừng (bảo trì)</span><% } else { %><span class="chip chip-ok">Đang mở bán</span><% } %>
+        </td></tr>
+        <% if (isOwner) { %>
+        <tr><td>Sao lưu gần nhất</td><td><%= status.lastBackupDay ? status.lastBackupDay.replace(/(\d{4})(\d{2})(\d{2})/, '$3/$2/$1') : 'Chưa có' %></td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>📉 Sắp hết hàng</h3>
+    <% if (!today.lowStock.length) { %>
+      <p class="muted">Không có sản phẩm nào sắp hết.</p>
+    <% } else { %>
+      <table>
+        <tbody>
+        <% today.lowStock.forEach(function (p) { %>
+          <tr>
+            <td><a href="/products/<%= p.id %>/stock"><%= p.name %></a></td>
+            <td class="right"><span class="chip <%= p.available === 0 ? 'chip-bad' : 'chip-warn' %>">Còn <%= p.available %></span></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </div>
+</div>
+<%- include('partials/footer') %>

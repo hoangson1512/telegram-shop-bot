@@ -3,7 +3,7 @@ const messages = require('../utils/messages');
 const { formatPrice } = require('../utils/keyboard');
 
 module.exports = (bot) => {
-    bot.command('nap', (ctx) => {
+    bot.command('nap', async (ctx) => {
         const text = ctx.message.text.split(' ');
         if (text.length < 2 || isNaN(text[1])) {
             return ctx.replyWithHTML(
@@ -22,7 +22,8 @@ module.exports = (bot) => {
         const payment = paymentService.generatePayment(amount);
 
         // Send QR image
-        ctx.replyWithPhoto(payment.qrUrl, {
+        const qrImage = await paymentService.generateQRImage(amount, payment.paymentCode, payment.bank);
+        ctx.replyWithPhoto({ source: qrImage }, {
             caption:
                 `💰 <b>NẠP SỐ DƯ</b>\n\n` +
                 `Quét mã QR để nạp ${formatPrice(amount)} vào tài khoản.\n\n` +

@@ -1,0 +1,57 @@
+<%- include('partials/header', { title: title }) %>
+<% var vnd = function (n) { return new Intl.NumberFormat('vi-VN').format(n) + 'đ'; }; %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">📦 Sản phẩm</h1>
+    <p class="page-sub">Quản lý sản phẩm và kho hàng</p>
+  </div>
+  <% if (isOwner) { %><a class="btn btn-primary" href="/products/new">＋ Thêm sản phẩm</a><% } %>
+</div>
+
+<div class="table-wrap">
+  <% if (!products.length) { %>
+    <div class="empty">Chưa có sản phẩm nào.</div>
+  <% } else { %>
+  <table>
+    <thead>
+      <tr><th>SP</th><th>Tên</th><th>Danh mục</th><th>Giá</th><th>Loại</th><th>Kho</th><th>Trạng thái</th><th>Hành động</th></tr>
+    </thead>
+    <tbody>
+    <% products.forEach(function (p) { %>
+      <tr>
+        <td><span class="icon-btn"><%= p.emoji || '📦' %></span></td>
+        <td>
+          <div class="cell-title"><%= p.name %></div>
+          <% if (p.description) { %><div class="cell-sub"><%= p.description %></div><% } %>
+        </td>
+        <td class="nowrap"><%= p.category_emoji || '' %> <%= p.category_name || '—' %></td>
+        <td class="nowrap"><b><%= vnd(p.price) %></b></td>
+        <td><span class="chip chip-info"><%= p.type === 'Key' ? '🔑' : (p.type === 'Link' ? '🔗' : '🪪') %> <%= p.type %></span></td>
+        <td><span class="chip <%= p.stock_available > 0 ? 'chip-ok' : 'chip-bad' %>"><%= p.stock_available %> / <%= p.stock_total %></span></td>
+        <td>
+          <% if (p.is_active) { %><span class="chip chip-ok">Bán</span><% } else { %><span class="chip chip-muted">Tắt</span><% } %>
+          <% if (p.contact_only) { %><span class="chip chip-warn">Liên hệ</span><% } %>
+        </td>
+        <td>
+          <div class="actions">
+            <a class="icon-btn" title="Kho hàng" href="/products/<%= p.id %>/stock">📦</a>
+            <a class="icon-btn" title="<%= isOwner ? 'Sửa' : 'Sửa hướng dẫn' %>" href="/products/<%= p.id %>/edit">✏️</a>
+            <% if (isOwner) { %>
+            <form class="inline" method="post" action="/products/<%= p.id %>/toggle">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="icon-btn" type="submit" title="<%= p.is_active ? 'Tắt bán' : 'Bật bán' %>"><%= p.is_active ? '🔒' : '🔓' %></button>
+            </form>
+            <form class="inline" method="post" action="/products/<%= p.id %>/delete" data-confirm="Xóa sản phẩm này? Nếu đã có đơn hoặc còn hàng, sản phẩm sẽ chỉ bị tắt.">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="icon-btn" type="submit" title="Xóa">🗑️</button>
+            </form>
+            <% } %>
+          </div>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+<%- include('partials/footer') %>

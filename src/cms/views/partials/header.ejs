@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<% if (typeof csrf !== 'undefined' && csrf) { %><meta name="csrf-token" content="<%= csrf %>"><% } %>
+<title><%= (typeof title !== 'undefined' && title ? title + ' · ' : '') + shopName %></title>
+<link rel="stylesheet" href="/static/app.css?v=<%= assetVersion %>">
+<script src="/static/app.js?v=<%= assetVersion %>" defer></script>
+</head>
+<body>
+<% if (user) { %>
+<div class="layout">
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="brand-logo">🛍️</span><span class="brand-name"><%= shopName %></span></a>
+    <nav class="nav">
+      <% menu.forEach(function (g) { %>
+        <div class="nav-group"><%= g.title %></div>
+        <% g.items.forEach(function (it) {
+             var active = it.href === '/' ? path === '/' : path.indexOf(it.href) === 0; %>
+          <a class="nav-item<%= active ? ' active' : '' %>" href="<%= it.href %>"><span class="nav-icon"><%= it.icon %></span><span><%= it.label %></span></a>
+        <% }) %>
+      <% }) %>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="who">👤 <%= user.name || user.username %><span class="who-role"><%= user.role === 'owner' ? 'Chủ shop' : 'Nhân viên' %></span></div>
+      <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn btn-ghost btn-block" type="submit">Đăng xuất</button>
+      </form>
+    </div>
+  </aside>
+  <main class="content">
+<% } else { %>
+<main class="auth-wrap">
+<% } %>
+<% if (typeof flash !== 'undefined' && flash) { %>
+  <div class="alert alert-<%= flash.type || 'ok' %>"><%= flash.text %></div>
+<% } %>

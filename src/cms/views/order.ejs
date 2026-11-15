@@ -1,0 +1,54 @@
+<%- include('partials/header', { title: title }) %>
+<% var st = statusOf(order.status); %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">🧾 Đơn #<%= order.id %></h1>
+    <p class="page-sub"><span class="chip <%= st.chip %>"><%= st.text %></span></p>
+  </div>
+  <a class="btn btn-ghost" href="/orders">← Đơn hàng</a>
+</div>
+
+<div class="form-row">
+  <div class="card">
+    <h3>Thông tin đơn</h3>
+    <table><tbody>
+      <tr><td class="muted">Khách</td><td><a href="/customers/<%= order.user_id %>"><%= order.customer_name || 'Khách' %></a><%= order.customer_username ? ' · @' + order.customer_username : '' %></td></tr>
+      <tr><td class="muted">ID Telegram</td><td><code><%= order.user_id %></code></td></tr>
+      <tr><td class="muted">Sản phẩm</td><td><%= order.product_name %> × <%= order.quantity %></td></tr>
+      <tr><td class="muted">Tiền</td><td><b><%= vnd(order.total_price) %></b></td></tr>
+      <tr><td class="muted">Mã chuyển khoản</td><td><code><%= order.payment_code %></code></td></tr>
+      <tr><td class="muted">Tạo lúc</td><td><%= dt(order.created_at) %></td></tr>
+      <% if (order.delivered_at) { %><tr><td class="muted">Giao lúc</td><td><%= dt(order.delivered_at) %></td></tr><% } %>
+      <% if (order.status === 'delivered') { %>
+        <tr><td class="muted">Đã gửi cho khách</td><td><%- order.delivery_sent ? '<span class="chip chip-ok">Đã gửi</span>' : '<span class="chip chip-bad">Chưa gửi được</span>' %></td></tr>
+      <% } %>
+      <tr><td class="muted">Người xử lý</td><td><%= order.handled_by_name || '—' %></td></tr>
+    </tbody></table>
+  </div>
+
+  <div class="card">
+    <h3>Thao tác</h3>
+    <div class="actions">
+      <% if (['pending', 'expired', 'paid'].indexOf(order.status) !== -1) { %>
+        <form class="inline" method="post" action="/orders/<%= order.id %>/confirm" data-confirm="Xác nhận đã nhận tiền và giao hàng cho khách?">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="btn btn-primary" type="submit">✅ Xác nhận & giao hàng</button>
+        </form>
+      <% } %>
+      <% if (order.status === 'pending' || order.status === 'expired') { %>
+        <form class="inline" method="post" action="/orders/<%= order.id %>/cancel" data-confirm="Hủy đơn này? Khách sẽ nhận thông báo hủy.">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="btn btn-danger" type="submit">❌ Hủy đơn</button>
+        </form>
+      <% } %>
+      <% if (order.status === 'delivered') { %>
+        <form class="inline" method="post" action="/orders/<%= order.id %>/resend" data-confirm="Gửi lại tài khoản của đơn này cho khách?">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="btn" type="submit">🔁 Gửi lại hàng</button>
+        </form>
+      <% } %>
+    </div>
+    <p class="muted small">Xác nhận chỉ khi bạn đã thấy tiền vào tài khoản ngân hàng.</p>
+  </div>
+</div>
+<%- include('partials/footer') %>

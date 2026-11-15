@@ -4,6 +4,7 @@ const productService = require('../services/productService');
 const userService = require('../services/userService');
 const { deliverOrder } = require('./paymentConfirm');
 const { formatPrice } = require('../utils/keyboard');
+const messages = require('../utils/messages');
 const { Markup } = require('telegraf');
 const fs = require('fs');
 const path = require('path');
@@ -30,7 +31,7 @@ module.exports = (bot) => {
     bot.command('admin', adminOnly, (ctx) => {
         const stats = orderService.getStats();
         ctx.replyWithHTML(
-            `🔧 <b>ADMIN PANEL — ${config.SHOP_NAME}</b>\n\n` +
+            `🔧 <b>ADMIN PANEL — ${messages.esc(config.SHOP_NAME)}</b>\n\n` +
             `📊 <b>Thống kê nhanh:</b>\n` +
             `├ 👥 Users: ${stats.totalUsers}\n` +
             `├ 📦 Đơn hoàn thành: ${stats.totalOrders}\n` +
@@ -43,6 +44,7 @@ module.exports = (bot) => {
             `/addproduct — Thêm sản phẩm mới\n` +
             `/editprice [ID] [giá] — Sửa giá\n` +
             `/editname [ID] [tên] — Sửa tên\n` +
+            `/setguide [ID] [nội dung] — Hướng dẫn gửi khách sau khi mua\n` +
             `/toggleproduct [ID] — Bật/tắt sản phẩm\n` +
             `/deleteproduct [ID] — Xóa sản phẩm\n\n` +
             `📋 <b>QUẢN LÝ KHO:</b>\n` +
@@ -59,6 +61,7 @@ module.exports = (bot) => {
             `/setshop — Xem/sửa thông tin shop\n\n` +
             `📊 <b>GOOGLE SHEET & KHÁC:</b>\n` +
             `/sync — 🔄 Đồng bộ sản phẩm từ Google Sheet\n` +
+            `/backup — 💾 Sao lưu database mã hoá ngay\n` +
             `/stats — Thống kê chi tiết\n` +
             `/users — Xem danh sách users\n` +
             `/broadcast — Gửi thông báo tới all users`,
@@ -219,6 +222,47 @@ module.exports = (bot) => {
         );
     });
 
+    // /setguide [ID] [nội dung] - Hướng dẫn gửi cho khách sau khi mua (nhiều dòng được)
+    bot.command('setguide', adminOnly, (ctx) => {
+        const { esc } = require('../utils/messages');
+        const match = ctx.message.text.match(/^\/setguide(?:@\w+)?\s+(\d+)(?:\s+([\s\S]+))?$/);
+        if (!match) {
+            return ctx.replyWithHTML(
+                '📖 <b>Hướng dẫn sau khi mua (mỗi sản phẩm một bản)</b>\n\n' +
+                '• Đặt: <code>/setguide [ID] [nội dung]</code> (viết nhiều dòng được)\n' +
+                '• Xem: <code>/setguide [ID]</code>\n' +
+                '• Xóa: <code>/setguide [ID] xoa</code>\n\n' +
+                'Ví dụ:\n<code>/setguide 9 Mở link trong tin nhắn, đăng nhập Google rồi bấm Kích hoạt.\nLiên hệ hỗ trợ nếu lỗi.</code>\n\n' +
+                '💡 Xem ID bằng /listproduct'
+            );
+        }
+
+        const productId = parseInt(match[1]);
+        const text = (match[2] || '').trim();
+        const product = productService.getById(productId);
+        if (!product) return ctx.reply('❌ Sản phẩm không tồn tại');
+
+        const db = require('../database');
+
+        if (!text) {
+            return ctx.replyWithHTML(
+                `📖 <b>Hướng dẫn của "${esc(product.name)}":</b>\n\n` +
+                (product.guide ? esc(product.guide) : '<i>(chưa có hướng dẫn)</i>')
+            );
+        }
+
+        if (/^(xoa|xóa|clear)$/i.test(text)) {
+            db.prepare('UPDATE products SET guide = NULL WHERE id = ?').run(productId);
+            return ctx.replyWithHTML(`✅ Đã xóa hướng dẫn của <b>${esc(product.name)}</b>.`);
+        }
+
+        db.prepare('UPDATE products SET guide = ? WHERE id = ?').run(text, productId);
+        ctx.replyWithHTML(
+            `✅ Đã lưu hướng dẫn cho <b>${esc(product.name)}</b>. Khách sẽ thấy:\n\n` +
+            `📖 <b>Hướng dẫn sử dụng:</b>\n${esc(text)}`
+        );
+    });
+
     // /toggleproduct [ID] - Toggle product active/inactive
     bot.command('toggleproduct', adminOnly, (ctx) => {
         const args = ctx.message.text.split(' ');
@@ -343,10 +387,60 @@ module.exports = (bot) => {
         const orderId = parseInt(args[1]);
         const result = await deliverOrder(bot, orderId);
 
-        if (result.success) {
+        if (result.success && result.sent === false) {
+            ctx.replyWithHTML(`⚠️ Đơn <b>#${orderId}</b> đã trừ kho nhưng <b>chưa gửi được</b> cho khách. Gõ <code>/resend ${orderId}</code> để gửi lại.`);
+        } else if (result.success) {
             ctx.replyWithHTML(`✅ Đơn <b>#${orderId}</b> đã xác nhận & giao hàng thành công!`);
         } else {
             ctx.replyWithHTML(`❌ Lỗi: ${result.error}`);
+        }
+    });
+
+    // /backup - Sao lưu database mã hoá ngay và gửi ra ngoài máy
+    bot.command('backup', adminOnly, async (ctx) => {
+        if (!config.BACKUP.PASSPHRASE) {
+            return ctx.replyWithHTML('❌ Chưa đặt <code>BACKUP_PASSPHRASE</code> trong .env nên chưa sao lưu được (cần mật khẩu để mã hoá).');
+        }
+        await ctx.reply('⏳ Đang sao lưu...');
+        const { runBackup } = require('../services/backupService');
+        const r = await runBackup(bot, 'admin yêu cầu');
+        if (!r.ok) return; // lỗi đã được báo riêng
+        ctx.replyWithHTML(
+            r.sent
+                ? `✅ Đã sao lưu và gửi file mã hoá (${Math.max(1, Math.round(r.size / 1024))} KB) vào chat sao lưu.`
+                : `⚠️ Đã sao lưu trên máy nhưng chưa gửi ra ngoài được: ${messages.esc(r.error || '')}`
+        );
+    });
+
+    // /resend [orderID] - Gửi lại hàng đã giao cho khách (khi khách làm mất tin nhắn hoặc lần gửi trước thất bại)
+    bot.command('resend', adminOnly, async (ctx) => {
+        const m = ctx.message.text.match(/^\/resend(?:@\w+)?\s+(\d+)/);
+        if (!m) return ctx.replyWithHTML('Cách dùng: <code>/resend [orderID]</code>');
+
+        const orderId = parseInt(m[1]);
+        const order = orderService.getById(orderId);
+        if (!order) return ctx.reply('❌ Đơn hàng không tồn tại');
+        if (order.status !== 'delivered') {
+            return ctx.reply(`❌ Đơn #${orderId} chưa được giao (trạng thái: ${order.status}). Dùng /confirm để giao.`);
+        }
+
+        const accounts = productService.getOrderAccounts(orderId);
+        if (accounts.length === 0) {
+            return ctx.replyWithHTML(
+                `❌ Không tìm thấy tài khoản gắn với đơn #${orderId} (đơn cũ trước khi có tính năng này).
+` +
+                `Hãy xem /viewstock ${order.product_id} hoặc gửi tay cho khách.`
+            );
+        }
+
+        const { sendDelivery } = require('./paymentConfirm');
+        const sent = await sendDelivery(bot, order, accounts);
+        orderService.markDeliverySent(orderId, sent.ok);
+        if (sent.ok) {
+            ctx.replyWithHTML(`✅ Đã gửi lại ${accounts.length} tài khoản của đơn <b>#${orderId}</b> cho khách <code>${order.user_id}</code>.`);
+        } else {
+            ctx.replyWithHTML(`❌ Vẫn không gửi được: ${messages.esc(sent.error)}
+Khách có thể đã chặn bot, hãy liên hệ khách (Zalo/Telegram).`);
         }
     });
 
@@ -380,7 +474,7 @@ module.exports = (bot) => {
         if (orders.length === 0) return ctx.reply('📋 Chưa có đơn hàng nào.');
 
         let text = `📋 <b>ĐƠN HÀNG GẦN ĐÂY (${orders.length})</b>\n\n`;
-        const statusEmoji = { pending: '⏳', paid: '💵', delivered: '✅', cancelled: '❌' };
+        const statusEmoji = { pending: '⏳', expired: '⌛', paid: '💵', delivered: '✅', cancelled: '❌' };
         orders.forEach((o) => {
             text += `${statusEmoji[o.status] || '❓'} <b>#${o.id}</b> | ${o.user_name}\n`;
             text += `  ${o.product_name} × ${o.quantity} = ${formatPrice(o.total_price)}\n`;
@@ -413,8 +507,8 @@ module.exports = (bot) => {
         if (!argsText) {
             return ctx.replyWithHTML(
                 `🏪 <b>THÔNG TIN SHOP</b>\n\n` +
-                `├ Tên: <b>${config.SHOP_NAME}</b>\n` +
-                `└ Hỗ trợ: ${config.SUPPORT_CONTACT}\n\n` +
+                `├ Tên: <b>${messages.esc(config.SHOP_NAME)}</b>\n` +
+                `└ Hỗ trợ: ${messages.esc(config.SUPPORT_CONTACT)}\n\n` +
                 `✏️ Để sửa:\n` +
                 `<code>/setshop tên shop | @contact_hỗ_trợ</code>`
             );
@@ -424,16 +518,16 @@ module.exports = (bot) => {
         const shopName = parts[0];
         const support = parts[1] || config.SUPPORT_CONTACT;
 
-        const envPath = path.join(__dirname, '..', '..', '.env');
-        let envContent = fs.readFileSync(envPath, 'utf8');
-        envContent = envContent.replace(/SHOP_NAME=.*/, `SHOP_NAME=${shopName}`);
-        envContent = envContent.replace(/SUPPORT_CONTACT=.*/, `SUPPORT_CONTACT=${support}`);
-        fs.writeFileSync(envPath, envContent);
+        if (!shopName || shopName.length > 60) return ctx.reply('❌ Tên shop 1–60 ký tự.');
 
-        config.SHOP_NAME = shopName;
-        config.SUPPORT_CONTACT = support;
+        // Lưu cùng chỗ với trang quản lý (database), không sửa file .env → hai nơi không ghi đè lẫn nhau
+        const settings = require('../services/settingsService');
+        const actor = { id: null, username: 'telegram:' + ctx.from.id };
+        settings.set('shop_name', shopName, actor);
+        settings.set('support_contact', support, actor);
+        settings.applyToConfig();
 
-        ctx.replyWithHTML(`✅ Đã cập nhật:\n├ Shop: <b>${shopName}</b>\n└ Hỗ trợ: ${support}`);
+        ctx.replyWithHTML(`✅ Đã cập nhật:\n├ Shop: <b>${messages.esc(shopName)}</b>\n└ Hỗ trợ: ${messages.esc(support)}`);
     });
 
     // ═══════════════════════════════════════
@@ -533,29 +627,33 @@ module.exports = (bot) => {
             const db = require('../database');
             db.prepare('UPDATE products SET sheet_stock = MAX(sheet_stock - ?, 0) WHERE id = (SELECT product_id FROM orders WHERE id = ?)').run(state.quantity, state.orderId);
 
-            // Build success message for customer
-            let customerMsg =
-                `✅ <b>ĐƠN HÀNG THÀNH CÔNG!</b>\n\n` +
-                `📦 ${state.productName} × ${state.quantity}\n\n` +
-                `🔑 <b>Thông tin tài khoản:</b>\n`;
+            // Lưu tài khoản đã giao vào kho (đã bán) để có thể /resend sau này
+            const manualOrder = orderService.getById(state.orderId);
+            const saveAccount = db.prepare(
+                'INSERT INTO stock (product_id, data, is_sold, sold_to, sold_at, order_id) VALUES (?, ?, 1, ?, CURRENT_TIMESTAMP, ?)'
+            );
+            db.transaction(() => accounts.forEach((acc) => saveAccount.run(manualOrder.product_id, acc.trim(), state.userId, state.orderId)))();
 
-            accounts.forEach((acc, i) => {
-                customerMsg += `${i + 1})\n<code>${acc}</code>\n`;
-            });
+            // Gửi cho khách bằng tin giao hàng chuẩn (có hướng dẫn riêng của sản phẩm)
+            const { sendDelivery } = require('./paymentConfirm');
+            const sent = await sendDelivery(bot, manualOrder, accounts);
+            orderService.markDeliverySent(state.orderId, sent.ok);
 
-            customerMsg += `\n📖 <b>Hướng dẫn:</b> maill | passmail | passchatgpt\n` +
-                `log vào outlook.com để lấy code nha các bạn`;
-
-            // Send to customer
-            try {
-                await bot.telegram.sendMessage(state.userId, customerMsg, { parse_mode: 'HTML' });
+            if (sent.ok) {
                 ctx.replyWithHTML(
-                    `✅ <b>Đã giao hàng đơn #${state.orderId}!</b>\n\n` +
-                    `📦 ${state.productName} × ${state.quantity}\n` +
+                    `✅ <b>Đã giao hàng đơn #${state.orderId}!</b>
+
+` +
+                    `📦 ${messages.esc(state.productName)} × ${state.quantity}
+` +
                     `👤 Đã gửi cho khách: <code>${state.userId}</code>`
                 );
-            } catch (err) {
-                ctx.replyWithHTML(`❌ Không gửi được cho khách: ${err.message}`);
+            } else {
+                ctx.replyWithHTML(
+                    `❌ Không gửi được cho khách: ${messages.esc(sent.error)}
+` +
+                    `Tài khoản đã được lưu. Liên hệ khách rồi gõ <code>/resend ${state.orderId}</code>.`
+                );
             }
             return;
         }

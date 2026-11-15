@@ -72,28 +72,36 @@ const orderService = {
   confirmAndDeliver(orderId) {
     const order = this.getById(orderId);
     if (!order) return { success: false, error: 'Đơn hàng không tồn tại' };
-    if (order.status !== 'pending') return { success: false, error: 'Đơn hàng đã được xử lý' };
+    // 'paid' = khách đã trả tiền nhưng lúc đó hết hàng → nhập hàng xong phải giao được
+    if (!['pending', 'expired', 'paid'].includes(order.status)) return { success: false, error: 'Đơn hàng đã được xử lý' };
 
-    // Get available stock
-    const stock = productService.getAvailableStock(order.product_id, order.quantity);
-    if (stock.length < order.quantity) {
-      return { success: false, error: `Không đủ hàng. Chỉ còn ${stock.length} sản phẩm.` };
-    }
+    // Trừ kho + cập nhật đơn trong MỘT giao dịch: lỗi giữa chừng thì không mất hàng / không giao đôi
+    let result;
+    db.transaction(() => {
+      const stock = productService.getAvailableStock(order.product_id, order.quantity);
+      if (stock.length < order.quantity) {
+        result = { success: false, error: `Không đủ hàng. Chỉ còn ${stock.length} sản phẩm.` };
+        return;
+      }
 
-    // Mark stock as sold
-    const stockIds = stock.map((s) => s.id);
-    productService.markSold(stockIds, order.user_id);
+      productService.markSold(stock.map((s) => s.id), order.user_id, orderId);
 
-    // Update order status
-    db.prepare(`
-      UPDATE orders SET status = 'delivered', paid_at = CURRENT_TIMESTAMP, delivered_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(orderId);
+      db.prepare(`
+        UPDATE orders SET status = 'delivered', paid_at = CURRENT_TIMESTAMP, delivered_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(orderId);
 
-    // Get account data
-    const accounts = stock.map((s) => s.data);
+      result = { success: true, accounts: stock.map((s) => s.data), order };
+    })();
 
-    return { success: true, accounts, order };
+    return result;
+  },
+
+  /**
+   * Ghi nhận đã gửi (hoặc chưa gửi được) tin giao hàng cho khách
+   */
+  markDeliverySent(orderId, sent) {
+    db.prepare('UPDATE orders SET delivery_sent = ? WHERE id = ?').run(sent ? 1 : 0, orderId);
   },
 
   /**
@@ -102,7 +110,7 @@ const orderService = {
   markPaid(orderId) {
     const order = this.getById(orderId);
     if (!order) return { success: false, error: 'Đơn hàng không tồn tại' };
-    if (order.status !== 'pending') return { success: false, error: 'Đơn hàng đã được xử lý' };
+    if (!['pending', 'expired'].includes(order.status)) return { success: false, error: 'Đơn hàng đã được xử lý' };
 
     db.prepare(`
       UPDATE orders SET status = 'paid', paid_at = CURRENT_TIMESTAMP
@@ -122,11 +130,118 @@ const orderService = {
     `).run(orderId);
   },
 
+  // ─────────────────────────── Dành cho CMS ───────────────────────────
+
+  /**
+   * Tìm đơn cho CMS. staffId: nhân viên chỉ thấy đơn cần xử lý (chờ/hết hạn/đã trả tiền) và đơn mình đã xử lý.
+   * q: mã đơn, ID khách (số), mã chuyển khoản, @username hoặc tên.
+   */
+  search({ status = 'all', q = '', page = 1, pageSize = 25, staffId = null } = {}) {
+    const where = [];
+    const params = [];
+    if (status && status !== 'all') { where.push('o.status = ?'); params.push(status); }
+    if (staffId) { where.push("(o.status IN ('pending', 'expired', 'paid') OR o.handled_by = ?)"); params.push(staffId); }
+    const s = String(q || '').trim().replace(/^[#@]/, '');
+    if (s) {
+      if (/^\d+$/.test(s)) {
+        where.push('(o.id = ? OR o.user_id = ?)');
+        params.push(Number(s), Number(s));
+      } else {
+        const like = '%' + s.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+        where.push("(o.payment_code = ? OR u.username = ? OR u.full_name LIKE ? ESCAPE '\\')");
+        params.push(s.toUpperCase(), s, like);
+      }
+    }
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
+    const size = Math.min(Math.max(parseInt(pageSize, 10) || 25, 1), 50000);
+    const pg = Math.max(parseInt(page, 10) || 1, 1);
+    const from = `
+      FROM orders o
+      LEFT JOIN products p ON p.id = o.product_id
+      LEFT JOIN users u ON u.telegram_id = o.user_id
+      LEFT JOIN staff st ON st.id = o.handled_by
+      ${whereSql}`;
+    const total = db.prepare(`SELECT COUNT(*) AS c ${from}`).get(...params).c;
+    const rows = db.prepare(`
+      SELECT o.*, COALESCE(p.name, 'SP #' || o.product_id) AS product_name,
+        u.full_name AS customer_name, u.username AS customer_username,
+        COALESCE(st.name, st.username) AS handled_by_name
+      ${from}
+      ORDER BY o.id DESC LIMIT ? OFFSET ?
+    `).all(...params, size, (pg - 1) * size);
+    return { rows, total, page: pg, pageSize: size };
+  },
+
+  /** Một đơn kèm tên sản phẩm, khách, người xử lý. */
+  getForCms(id) {
+    return db.prepare(`
+      SELECT o.*, COALESCE(p.name, 'SP #' || o.product_id) AS product_name,
+        u.full_name AS customer_name, u.username AS customer_username,
+        COALESCE(st.name, st.username) AS handled_by_name
+      FROM orders o
+      LEFT JOIN products p ON p.id = o.product_id
+      LEFT JOIN users u ON u.telegram_id = o.user_id
+      LEFT JOIN staff st ON st.id = o.handled_by
+      WHERE o.id = ?
+    `).get(id);
+  },
+
+  setHandledBy(orderId, staffId) {
+    db.prepare('UPDATE orders SET handled_by = ? WHERE id = ?').run(staffId, orderId);
+  },
+
+  /**
+   * Chống spam đơn (giới hạn rộng vì khách hay bấm nhầm)
+   */
+  countPendingByUser(userId) {
+    return db.prepare("SELECT COUNT(*) AS c FROM orders WHERE user_id = ? AND status = 'pending'").get(userId).c;
+  },
+
+  countCreatedByUserSince(userId, minutes) {
+    return db.prepare("SELECT COUNT(*) AS c FROM orders WHERE user_id = ? AND created_at >= datetime('now', ?)")
+      .get(userId, `-${Math.floor(minutes)} minutes`).c;
+  },
+
+  /**
+   * Đơn đang chờ GIỐNG HỆT (cùng khách, sản phẩm, số lượng) để dùng lại khi khách bấm lại/bấm nhầm
+   */
+  findReusablePending(userId, productId, quantity) {
+    return db.prepare(`
+      SELECT * FROM orders
+      WHERE user_id = ? AND product_id = ? AND quantity = ? AND status = 'pending'
+      ORDER BY id DESC LIMIT 1
+    `).get(userId, productId, quantity);
+  },
+
+  /**
+   * Khách tự hủy tất cả đơn đang chờ của mình. Trả về số đơn đã hủy.
+   */
+  cancelAllPendingByUser(userId) {
+    return db.prepare("UPDATE orders SET status = 'cancelled' WHERE user_id = ? AND status = 'pending'").run(userId).changes;
+  },
+
+  /**
+   * Chuyển các đơn chờ quá hạn sang 'expired'. Trả về danh sách đơn vừa hết hạn.
+   * Đơn hết hạn KHÔNG bị mất: nếu khách vẫn chuyển khoản, bot vẫn giao hàng.
+   */
+  expireOld(minutes) {
+    const cutoff = `-${Math.max(1, Math.floor(minutes))} minutes`;
+    const rows = db.prepare(`
+      SELECT o.id, o.user_id, o.created_at, p.name as product_name
+      FROM orders o JOIN products p ON o.product_id = p.id
+      WHERE o.status = 'pending' AND o.created_at < datetime('now', ?)
+    `).all(cutoff);
+    if (rows.length > 0) {
+      db.prepare("UPDATE orders SET status = 'expired' WHERE status = 'pending' AND created_at < datetime('now', ?)").run(cutoff);
+    }
+    return rows;
+  },
+
   /**
    * Cancel order
    */
   cancel(orderId) {
-    db.prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'pending'").run(orderId);
+    db.prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status IN ('pending', 'expired')").run(orderId);
   },
 
   /**

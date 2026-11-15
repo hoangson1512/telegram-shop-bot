@@ -75,6 +75,29 @@ module.exports = (bot) => {
     async function createOrderAndPay(ctx, bot, product, quantity, bankIndex) {
         userService.findOrCreate(ctx.from);
 
+        // ── Chống bấm nhầm / bấm lại: đã có đơn chờ GIỐNG HỆT thì gửi lại đúng QR đó, không tạo đơn mới ──
+        const existing = orderService.findReusablePending(ctx.from.id, product.id, quantity);
+        if (existing) {
+            const again = paymentService.generatePayment(existing.total_price, bankIndex, existing.payment_code);
+            await sendPaymentQR(ctx, existing, product, again, 'ℹ️ Bạn đã có đơn này đang chờ thanh toán, mình gửi lại mã QR (không tạo đơn mới).\n\n');
+            return;
+        }
+
+        // ── Giới hạn rộng: chỉ chặn khi quá nhiều (admin không bị giới hạn) ──
+        if (ctx.from.id !== config.ADMIN_ID) {
+            const pending = orderService.countPendingByUser(ctx.from.id);
+            const recent = orderService.countCreatedByUserSince(ctx.from.id, 10);
+            if (pending >= config.ORDER_MAX_PENDING_PER_USER || recent >= config.ORDER_MAX_PER_10MIN) {
+                return ctx.replyWithHTML(
+                    `⚠️ Bạn đang có khá nhiều đơn chờ thanh toán (${pending} đơn).\n\n` +
+                        `• Kiểm tra bằng /checkpay.\n` +
+                        `• Nếu đặt nhầm, bấm nút bên dưới để hủy hết rồi đặt lại.\n` +
+                        `• <b>Đã chuyển khoản</b> cho đơn nào thì <b>đừng hủy</b>, hàng sẽ tự giao sau vài chục giây.`,
+                    Markup.inlineKeyboard([[Markup.button.callback('🗑 Hủy hết đơn chờ', 'cancel_all_pending')]])
+                );
+            }
+        }
+
         const totalPrice = product.price * quantity;
         const payment = paymentService.generatePayment(totalPrice, bankIndex);
 
@@ -87,37 +110,51 @@ module.exports = (bot) => {
         );
 
         // 1. Send QR code to customer
+        await sendPaymentQR(ctx, order, product, payment, '');
+
+        // 2. Notify Admin
+        await notifyAdminNewOrder(ctx, bot, order, product, quantity, totalPrice, payment);
+    }
+
+    // Gửi ảnh QR + thông tin thanh toán cho khách
+    async function sendPaymentQR(ctx, order, product, payment, note) {
+        const totalPrice = order.total_price;
+        const quantity = order.quantity;
         const caption =
+            note +
             `⏳ <b>Đang chờ thanh toán ${formatPrice(totalPrice)}...</b>\n\n` +
             `Quét mã QR phía trên để chuyển khoản.\n\n` +
             `💰 <b>THANH TOÁN ĐƠN HÀNG</b>\n\n` +
-            `📦 Sản phẩm: ${product.name}\n` +
+            `📦 Sản phẩm: ${messages.esc(product.name)}\n` +
             `📊 Số lượng: ${quantity}\n` +
             `💵 Tổng tiền: <b>${formatPrice(totalPrice)}</b>\n\n` +
             `━━━━━━━━━━━━━━━━━\n\n` +
             `🏦 Quét mã QR để chuyển khoản\n` +
             `├ Số tiền: <b>${formatPrice(totalPrice)}</b>\n` +
             `└ Nội dung CK: <code>${payment.paymentCode}</code>\n\n` +
-            `⏰ QR hiệu lực trong <b>15 phút</b>\n` +
+            `⏰ Đơn chờ thanh toán trong <b>${config.ORDER_EXPIRE_MINUTES} phút</b>\n` +
             `🚫 <b>KHÔNG</b> thay đổi nội dung chuyển khoản\n` +
             `✅ Sau khi CK thành công, hàng sẽ được\ngiao <b>tự động</b> trong vòng dưới 60 giây`;
 
-        await ctx.replyWithPhoto(payment.qrUrl, {
+        const qrImage = await paymentService.generateQRImage(totalPrice, payment.paymentCode, payment.bank);
+        await ctx.replyWithPhoto({ source: qrImage }, {
             caption,
             parse_mode: 'HTML',
             ...Markup.inlineKeyboard([
                 [Markup.button.callback('❌ Hủy thanh toán', `cancel_order_${order.id}`)],
             ]),
         });
+    }
 
-        // 2. Notify Admin
-        const userName = [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ');
+    // Báo admin có đơn mới (escape tên khách/sản phẩm để Telegram không từ chối tin vì ký tự < > &)
+    async function notifyAdminNewOrder(ctx, bot, order, product, quantity, totalPrice, payment) {
+        const userName = messages.esc([ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' '));
         const adminMsg =
             `🔔 <b>ĐƠN HÀNG MỚI #${order.id}</b>\n\n` +
             `👤 Khách: <b>${userName}</b> (<code>${ctx.from.id}</code>)\n` +
-            (ctx.from.username ? `📱 @${ctx.from.username}\n` : '') +
+            (ctx.from.username ? `📱 @${messages.esc(ctx.from.username)}\n` : '') +
             `\n` +
-            `📦 Sản phẩm: <b>${product.name}</b>\n` +
+            `📦 Sản phẩm: <b>${messages.esc(product.name)}</b>\n` +
             `📊 Số lượng: ${quantity}\n` +
             `💰 Tổng tiền: <b>${formatPrice(totalPrice)}</b>\n` +
             `🏦 Bank: <b>${payment.bankName}</b>\n` +
@@ -126,8 +163,10 @@ module.exports = (bot) => {
             `✅ Xác nhận & giao hàng:\n` +
             `<code>/confirm ${order.id}</code>`;
 
-        try {
-            await bot.telegram.sendMessage(config.ADMIN_ID, adminMsg, {
+        // Chủ shop nhận nút xác nhận ngay trong Telegram; nhân viên xác nhận trên trang quản lý
+        const staffMsg = adminMsg.replace(/✅ Xác nhận & giao hàng:[\s\S]*$/, '✅ Xác nhận trên trang quản lý → mục Đơn hàng');
+        await require('../services/notifyService').notifyTeam(bot, adminMsg, {
+            ownerExtra: {
                 parse_mode: 'HTML',
                 ...Markup.inlineKeyboard([
                     [
@@ -135,10 +174,10 @@ module.exports = (bot) => {
                         Markup.button.callback(`❌ Hủy #${order.id}`, `admin_cancel_${order.id}`),
                     ],
                 ]),
-            });
-        } catch (err) {
-            console.error('Failed to notify admin:', err.message);
-        }
+            },
+            staffExtra: { parse_mode: 'HTML' },
+            staffText: staffMsg,
+        });
     }
 
     // ════════════════════════════════════
@@ -150,7 +189,7 @@ module.exports = (bot) => {
         const orderId = parseInt(ctx.match[1]);
         const order = orderService.getById(orderId);
         if (!order) return ctx.answerCbQuery('❌ Đơn hàng không tồn tại');
-        if (order.status !== 'pending') return ctx.answerCbQuery('⚠️ Đơn đã xử lý');
+        if (!['pending', 'expired'].includes(order.status)) return ctx.answerCbQuery('⚠️ Đơn đã xử lý');
 
         // Check if product has real stock entries in stock table
         const product = productService.getById(order.product_id);
@@ -227,8 +266,23 @@ module.exports = (bot) => {
         ctx.editMessageText('❌ Đơn hàng đã bị hủy.');
     });
 
+    // Khách hủy tất cả đơn chờ của chính mình (khi lỡ bấm nhầm nhiều lần)
+    bot.action('cancel_all_pending', (ctx) => {
+        const n = orderService.cancelAllPendingByUser(ctx.from.id);
+        ctx.answerCbQuery(`🗑 Đã hủy ${n} đơn`);
+        ctx.reply(`🗑 Đã hủy ${n} đơn chờ thanh toán. Bạn có thể đặt lại bằng /product.`);
+    });
+
     bot.action(/^cancel_order_(\d+)$/, (ctx) => {
         const orderId = parseInt(ctx.match[1]);
+        const order = orderService.getById(orderId);
+        // Chỉ chủ đơn (hoặc admin) mới được hủy; tránh hủy đơn của người khác bằng cách đoán số đơn
+        if (!order || (order.user_id !== ctx.from.id && ctx.from.id !== config.ADMIN_ID)) {
+            return ctx.answerCbQuery('⛔ Không thể hủy đơn này');
+        }
+        if (order.status !== 'pending') {
+            return ctx.answerCbQuery('⚠️ Đơn này không thể hủy nữa');
+        }
         orderService.cancel(orderId);
         ctx.answerCbQuery('❌ Đã hủy đơn hàng');
         ctx.reply('❌ Đơn hàng đã bị hủy.');

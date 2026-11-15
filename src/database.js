@@ -8,7 +8,7 @@ if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
-const db = new Database(path.join(dataDir, 'shop.db'));
+const db = new Database(process.env.DB_PATH || path.join(dataDir, 'shop.db'));
 
 // Enable WAL mode for better performance
 db.pragma('journal_mode = WAL');
@@ -72,9 +72,87 @@ db.exec(`
   );
 `);
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS processed_emails (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id TEXT UNIQUE NOT NULL,
+    result TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+`);
+
 // Safe migrations for existing databases
+try { db.exec('ALTER TABLE products ADD COLUMN guide TEXT'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE products ADD COLUMN contact_url TEXT'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE products ADD COLUMN sheet_stock INTEGER DEFAULT 0'); } catch (e) { /* already exists */ }
+
+// Liên kết hàng đã bán với đơn hàng (để giao lại bằng /resend)
+try {
+  db.exec('ALTER TABLE stock ADD COLUMN order_id INTEGER');
+  // Đơn cũ: gắn hàng đã bán vào đơn theo (khách, sản phẩm, thời điểm giao)
+  db.exec(`
+    UPDATE stock SET order_id = (
+      SELECT o.id FROM orders o
+      WHERE o.user_id = stock.sold_to AND o.product_id = stock.product_id
+        AND o.status = 'delivered' AND o.delivered_at = stock.sold_at
+      LIMIT 1)
+    WHERE is_sold = 1 AND order_id IS NULL
+  `);
+} catch (e) { /* already exists */ }
+
+// Đã gửi tin giao hàng cho khách thành công chưa (1 = rồi)
+try {
+  db.exec('ALTER TABLE orders ADD COLUMN delivery_sent INTEGER DEFAULT 0');
+  db.exec("UPDATE orders SET delivery_sent = 1 WHERE status = 'delivered'"); // đơn cũ coi như đã gửi
+} catch (e) { /* already exists */ }
+
+// ── CMS: tài khoản đăng nhập, phiên, nhật ký, cài đặt, giao dịch thanh toán ──
+db.exec(`
+  CREATE TABLE IF NOT EXISTS staff (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'staff',
+    name TEXT,
+    telegram_id INTEGER,
+    active INTEGER DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    created_by INTEGER
+  );
+
+  CREATE TABLE IF NOT EXISTS cms_sessions (
+    token TEXT PRIMARY KEY,
+    staff_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_seen INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    staff_id INTEGER,
+    username TEXT,
+    action TEXT NOT NULL,
+    detail TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS payment_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id TEXT UNIQUE,
+    code TEXT,
+    amount INTEGER,
+    result TEXT,
+    order_id INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+`);
+try { db.exec("ALTER TABLE products ADD COLUMN type TEXT DEFAULT 'Account'"); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE orders ADD COLUMN handled_by INTEGER'); } catch (e) { /* already exists */ }
 
 // Seed data - only if categories table is empty
 const catCount = db.prepare('SELECT COUNT(*) as c FROM categories').get();
