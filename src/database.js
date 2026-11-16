@@ -154,6 +154,27 @@ db.exec(`
 try { db.exec("ALTER TABLE products ADD COLUMN type TEXT DEFAULT 'Account'"); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE orders ADD COLUMN handled_by INTEGER'); } catch (e) { /* already exists */ }
 
+// ── Bảo hành: khách gửi yêu cầu, người trong shop duyệt đổi hoặc từ chối ──
+db.exec(`
+  CREATE TABLE IF NOT EXISTS warranty_claims (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    note TEXT,
+    status TEXT NOT NULL DEFAULT 'open',
+    replaced_count INTEGER NOT NULL DEFAULT 0,
+    staff_id INTEGER,
+    response TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    resolved_at DATETIME
+  );
+`);
+try { db.exec('ALTER TABLE products ADD COLUMN warranty_days INTEGER DEFAULT 0'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE products ADD COLUMN warranty_max INTEGER DEFAULT 1'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE stock ADD COLUMN claim_id INTEGER'); } catch (e) { /* already exists */ }
+
 // Seed data - only if categories table is empty
 const catCount = db.prepare('SELECT COUNT(*) as c FROM categories').get();
 if (catCount.c === 0) {

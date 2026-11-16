@@ -55,6 +55,7 @@ function attachUser(req, res, next) {
     res.locals.user = req.user;
     res.locals.csrf = session ? auth.csrfTokenFor(token) : null;
     res.locals.shopName = config.SHOP_NAME;
+    res.locals.theme = req.cookies.cms_theme === 'dark' ? 'dark' : 'light'; // giao diện sáng/tối người dùng chọn
     res.locals.path = req.path;
     res.locals.menu = req.user ? buildMenu(req.user.role) : [];
     if (req.user) res.setHeader('Cache-Control', 'no-store');
@@ -72,6 +73,7 @@ function buildMenu(role) {
         { title: 'Khách hàng', items: [
             { href: '/customers', icon: '👥', label: 'Người dùng' },
             { href: '/orders', icon: '🧾', label: 'Đơn hàng' },
+            { href: '/warranty', icon: '🛠', label: 'Bảo hành' },
             { href: '/transactions', icon: '💳', label: 'Giao dịch', ownerOnly: true },
         ] },
         { title: 'Hệ thống', items: [

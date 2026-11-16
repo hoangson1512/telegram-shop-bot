@@ -61,14 +61,17 @@ function orderConfirmKeyboard(orderId) {
 /**
  * Build post-delivery keyboard
  */
-function postDeliveryKeyboard() {
-    return Markup.inlineKeyboard([
+function postDeliveryKeyboard(orderId = null, hasWarranty = false) {
+    const rows = [
         [
             Markup.button.callback('📊 Data chính', 'data_main'),
             Markup.button.callback('🔄 Mua lại', 'buy_again'),
         ],
         [Markup.button.callback('📋 Quay lại danh sách', 'refresh_products')],
-    ]);
+    ];
+    // Sản phẩm có bảo hành: khách bấm để gửi yêu cầu (shop duyệt trên trang quản lý)
+    if (orderId && hasWarranty) rows.unshift([Markup.button.callback('🛠 Báo lỗi / Bảo hành', `wr_${orderId}`)]);
+    return Markup.inlineKeyboard(rows);
 }
 
 /**

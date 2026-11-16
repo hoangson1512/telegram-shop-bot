@@ -64,6 +64,7 @@ function createApp({ bot, mount } = {}) {
         res.locals.user = res.locals.user || null;
         res.locals.menu = res.locals.menu || [];
         res.locals.shopName = res.locals.shopName || config.SHOP_NAME;
+        res.locals.theme = res.locals.theme || 'light';
         res.locals.path = res.locals.path || req.path;
         if (err && err.type === 'entity.too.large') {
             return res.status(413).render('error', { title: 'Dữ liệu quá lớn', message: 'Nội dung gửi lên quá lớn (tối đa 1 MB).' });

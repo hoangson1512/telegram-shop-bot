@@ -25,6 +25,67 @@
   <div class="stat"><div class="stat-label">Hàng còn trong kho</div><div class="stat-value"><%= totals.stockAvailable %></div></div>
 </div>
 
+<% if (isOwner && chart) { %>
+<div class="card">
+  <div class="page-head">
+    <h3>📈 Doanh thu theo ngày</h3>
+    <div class="actions">
+      <span class="muted small">Tổng: <b><%= vnd(chart.total) %></b></span>
+      <div class="seg">
+        <% [7, 14, 30].forEach(function (d) { %><a href="?days=<%= d %>" class="<%= days === d ? 'on' : '' %>"><%= d %> ngày</a><% }) %>
+      </div>
+    </div>
+  </div>
+  <svg class="chart" viewBox="0 0 <%= chart.W %> <%= chart.H %>" preserveAspectRatio="none" role="img" aria-label="Biểu đồ doanh thu <%= days %> ngày">
+    <line class="axis" x1="0" y1="<%= chart.baseY %>" x2="<%= chart.W %>" y2="<%= chart.baseY %>"></line>
+    <% chart.bars.forEach(function (b) { %>
+      <rect class="bar" x="<%= b.x %>" y="<%= b.y %>" width="<%= b.w %>" height="<%= b.h %>" rx="3"><title><%= b.label %>: <%= vnd(b.revenue) %> · <%= b.orders %> đơn</title></rect>
+      <% if (b.showLabel) { %><text x="<%= b.cx %>" y="<%= chart.H - 8 %>" text-anchor="middle"><%= b.label %></text><% } %>
+    <% }) %>
+  </svg>
+</div>
+
+<div class="form-row">
+  <div class="card">
+    <div class="page-head"><h3>🧾 Đơn gần đây</h3><a class="small" href="/orders">Xem tất cả →</a></div>
+    <% if (!recent.length) { %><p class="muted">Chưa có đơn.</p><% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Mã</th><th>Sản phẩm</th><th>Khách</th><th>Trạng thái</th><th class="right">Tiền</th></tr></thead>
+        <tbody>
+        <% recent.forEach(function (o) { var st = statusOf(o.status); %>
+          <tr>
+            <td><a href="/orders/<%= o.id %>">#<%= o.id %></a></td>
+            <td><%= o.product_name %></td>
+            <td><%= o.customer_name || o.user_id %></td>
+            <td><span class="chip <%= st.chip %>"><%= st.text %></span></td>
+            <td class="right nowrap"><%= vnd(o.total_price) %></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% } %>
+  </div>
+  <div class="card">
+    <h3>👑 Khách giá trị cao</h3>
+    <% if (!topCustomers.length) { %><p class="muted">Chưa có dữ liệu.</p><% } else { %>
+    <table>
+      <tbody>
+      <% topCustomers.forEach(function (c, i) { %>
+        <tr>
+          <td><%= i + 1 %></td>
+          <td><a href="/customers/<%= c.telegram_id %>"><%= c.full_name || c.telegram_id %></a><div class="cell-sub"><%= c.orders %> đơn<%= c.username ? ' · @' + c.username : '' %></div></td>
+          <td class="right nowrap"><b><%= vnd(c.spent) %></b></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+</div>
+<% } %>
+
 <div class="form-row">
   <div class="card">
     <h3>🤖 Tình trạng bot</h3>

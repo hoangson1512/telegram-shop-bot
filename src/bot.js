@@ -41,6 +41,7 @@ require('./commands/support')(bot);
 require('./commands/myid')(bot);
 
 // Register handlers
+require('./handlers/warranty')(bot); // trước các bộ xử lý tin nhắn khác (mô tả lỗi bảo hành)
 require('./handlers/productSelect')(bot);
 require('./handlers/quantitySelect')(bot);
 require('./handlers/paymentConfirm')(bot);
@@ -53,6 +54,7 @@ bot.telegram.setMyCommands([
     { command: 'product', description: '📦 Danh sách sản phẩm' },
     { command: 'nap', description: '💰 Nạp số dư' },
     { command: 'checkpay', description: '🔍 Kiểm tra thanh toán' },
+    { command: 'baohanh', description: '🛠 Bảo hành đơn đã mua' },
     { command: 'support', description: '🆘 Hỗ trợ' },
     { command: 'myid', description: '🆔 Lấy ID của bạn' },
 ]);

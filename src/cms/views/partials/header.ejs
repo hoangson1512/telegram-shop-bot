@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-theme="<%= typeof theme !== 'undefined' && theme === 'dark' ? 'dark' : 'light' %>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -30,6 +30,15 @@
       </form>
     </div>
   </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="crumbs">Trang chủ<% if (typeof title !== 'undefined' && title && path !== '/') { %> / <b><%= title %></b><% } %></div>
+      <div class="top-actions">
+        <span class="pill">👤 <%= user.name || user.username %></span>
+        <span class="pill pill-accent"><%= user.role === 'owner' ? 'Chủ shop' : 'Nhân viên' %></span>
+        <button class="theme-toggle" type="button" data-theme-toggle title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối"><%= typeof theme !== 'undefined' && theme === 'dark' ? '☀️' : '🌙' %></button>
+      </div>
+    </header>
   <main class="content">
 <% } else { %>
 <main class="auth-wrap">

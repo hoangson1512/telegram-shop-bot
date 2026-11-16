@@ -36,3 +36,17 @@ Danh sách các việc đã bàn nhưng **chưa làm ngay**. Cập nhật lần 
 2. Nhóm D (1, 2), rồi D (3, 4, 5).
 3. Nhóm E.
 4. Nhóm C khi có VPS, rồi A và B.
+
+## F. Ý tưởng từ Altivox (đã xem dashboard 2026-11-16, chỉ đọc)
+Đã làm: tùy chọn bot (ẩn hết hàng, báo đơn), kênh/nhóm (hàng về + Mua ngay, bắt buộc tham gia, gửi kèm broadcast), bảo hành có người duyệt, giao diện sáng/tối, biểu đồ doanh thu, khách giá trị cao.
+
+Còn lại (theo thứ tự nên làm):
+1. **Khuyến mãi sản phẩm**: mua tặng, giảm %, giá theo số lượng (không bán dưới giá mong muốn); mã giảm giá.
+2. **Ví khách + nạp tiền tự động** (khớp email như đơn hàng), lịch sử biến động số dư; chương trình khuyến mãi nạp ví.
+3. **Giá vốn & lợi nhuận**: "chi phí nội bộ" mỗi sản phẩm → báo cáo doanh thu/lợi nhuận theo kỳ (hôm nay, tuần, tháng, tùy chọn), lãi 7/30/90 ngày.
+4. **Thông báo hàng loạt nâng cao**: lên lịch, lặp lại hằng ngày/tuần, đính kèm ảnh, lưu nháp, lịch sử chiến dịch.
+5. **Sản phẩm "nâng cấp chính chủ"**: thu thông tin khách (email, SĐT, username) thay vì giao tài khoản kho; nút Hoàn tất/Hủy cho admin.
+6. **Thuộc tính sản phẩm**: ảnh, đặt trước khi hết hàng, lưu trữ (ẩn nhưng giữ lịch sử), lời nhắn khi thanh toán thành công cho hàng giao tay.
+7. **CTV / đại lý**: chiết khấu theo khách, hoa hồng giới thiệu nhiều cấp, xuất danh sách khách.
+8. **Trung tâm hướng dẫn** trong CMS (bài ngắn theo từng việc).
+9. Để sau / không làm: kết nối nguồn sỉ qua API, USDT/Binance/OKX, Mini App, đa ngôn ngữ/USD; **không làm** "Tele Campaign" (userbot kéo thành viên/spam nhóm — vi phạm điều khoản Telegram).

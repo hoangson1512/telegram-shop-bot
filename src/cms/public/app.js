@@ -32,3 +32,14 @@ function updateQr(e) {
     img.src = '/settings/bank-qr.png?bin=' + encodeURIComponent(bin) + '&account=' + encodeURIComponent(account);
   }
 }
+
+// Đổi giao diện sáng/tối (nhớ bằng cookie để lần sau mở trang không bị nháy)
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest && e.target.closest('[data-theme-toggle]');
+  if (!btn) return;
+  var root = document.documentElement;
+  var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  root.setAttribute('data-theme', next);
+  document.cookie = 'cms_theme=' + next + '; Path=/; Max-Age=31536000; SameSite=Strict';
+  btn.textContent = next === 'dark' ? '☀️' : '🌙';
+});

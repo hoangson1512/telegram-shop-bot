@@ -158,15 +158,23 @@ const productService = {
         const description = String(input.description || '').trim().slice(0, 500) || null;
         const guide = String(input.guide || '').trim().slice(0, 2000) || null;
         const isActive = input.is_active === '1' || input.is_active === 1 || input.is_active === true ? 1 : 0;
-        return { name, price, type, categoryId, description, guide, isActive };
+
+        // Bảo hành: số ngày (0 = không bảo hành) và số lần đổi tối đa cho mỗi tài khoản
+        const wDaysRaw = String(input.warranty_days ?? '0').trim() || '0';
+        const wMaxRaw = String(input.warranty_max ?? '1').trim() || '1';
+        if (!/^\d{1,3}$/.test(wDaysRaw) || parseInt(wDaysRaw, 10) > 365) throw new Error('Số ngày bảo hành phải từ 0 đến 365 (0 = không bảo hành).');
+        if (!/^\d{1,2}$/.test(wMaxRaw) || parseInt(wMaxRaw, 10) < 1 || parseInt(wMaxRaw, 10) > 10) throw new Error('Số lần đổi bảo hành phải từ 1 đến 10.');
+        const warrantyDays = parseInt(wDaysRaw, 10);
+        const warrantyMax = parseInt(wMaxRaw, 10);
+        return { name, price, type, categoryId, description, guide, isActive, warrantyDays, warrantyMax };
     },
 
     createFromCms(input, actor) {
         const v = this.normalizeCmsInput(input);
         const id = db.prepare(`
-      INSERT INTO products (category_id, name, price, description, type, guide, is_active, emoji)
-      VALUES (?, ?, ?, ?, ?, ?, ?, '📦')
-    `).run(v.categoryId, v.name, v.price, v.description, v.type, v.guide, v.isActive).lastInsertRowid;
+      INSERT INTO products (category_id, name, price, description, type, guide, is_active, emoji, warranty_days, warranty_max)
+      VALUES (?, ?, ?, ?, ?, ?, ?, '📦', ?, ?)
+    `).run(v.categoryId, v.name, v.price, v.description, v.type, v.guide, v.isActive, v.warrantyDays, v.warrantyMax).lastInsertRowid;
         require('./auditService').log(actor, 'them-san-pham', { id, name: v.name, price: v.price });
         return id;
     },
@@ -174,9 +182,10 @@ const productService = {
     updateFromCms(id, input, actor) {
         const v = this.normalizeCmsInput(input);
         db.prepare(`
-      UPDATE products SET name = ?, price = ?, description = ?, type = ?, guide = ?, is_active = ?, category_id = ?
+      UPDATE products SET name = ?, price = ?, description = ?, type = ?, guide = ?, is_active = ?, category_id = ?,
+        warranty_days = ?, warranty_max = ?
       WHERE id = ?
-    `).run(v.name, v.price, v.description, v.type, v.guide, v.isActive, v.categoryId, id);
+    `).run(v.name, v.price, v.description, v.type, v.guide, v.isActive, v.categoryId, v.warrantyDays, v.warrantyMax, id);
         require('./auditService').log(actor, 'sua-san-pham', { id, name: v.name, price: v.price, is_active: v.isActive });
         return this.getById(id);
     },

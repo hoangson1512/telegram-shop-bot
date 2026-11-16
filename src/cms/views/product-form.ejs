@@ -45,6 +45,14 @@
     <label>Hướng dẫn gửi cho khách sau khi mua
       <textarea name="guide" maxlength="2000"><%= v.guide || '' %></textarea>
     </label>
+    <div class="form-row">
+      <label>🛠 Số ngày bảo hành (0 = không bảo hành)
+        <input name="warranty_days" inputmode="numeric" value="<%= v.warranty_days !== undefined && v.warranty_days !== null ? v.warranty_days : 0 %>">
+      </label>
+      <label>Số lần đổi tối đa cho mỗi tài khoản
+        <input name="warranty_max" inputmode="numeric" value="<%= v.warranty_max || 1 %>">
+      </label>
+    </div>
     <label class="checkbox"><input type="checkbox" name="is_active" value="1" <%= String(v.is_active) === '1' ? 'checked' : '' %>> Đang bán</label>
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu</button></div>
   </form>

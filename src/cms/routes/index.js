@@ -8,6 +8,7 @@ module.exports.register = function register(app, deps) {
     require('./products')(app, deps);
     require('./customers')(app, deps);
     require('./orders')(app, deps);
+    require('./warranty')(app, deps);
     require('./transactions')(app, deps);
     require('./staff')(app, deps);
     require('./settings')(app, deps);
