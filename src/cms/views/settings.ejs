@@ -71,11 +71,20 @@
         <input name="low_stock_threshold" inputmode="numeric" value="<%= cfg.lowStockThreshold %>">
       </label>
       <p class="muted small">Mỗi sản phẩm chỉ báo một lần khi chạm mức; nhập thêm hàng thì lần sau lại báo.</p>
+      <label class="checkbox"><input type="checkbox" name="daily_report" value="1" <%= cfg.dailyReport ? 'checked' : '' %>> Gửi báo cáo bán hàng qua Telegram cho chủ shop (nhân viên không nhận)</label>
+      <label>Giờ gửi báo cáo (0–23, nhiều giờ cách nhau dấu phẩy, ví dụ 21 hoặc 12,21)
+        <input name="daily_report_hours" maxlength="20" value="<%= cfg.reportHours %>">
+      </label>
+      <p class="muted small">Mỗi báo cáo tính từ lần gửi trước: số đơn, doanh thu, ID khách đã mua, món bán chạy, nạp ví, món sắp hết. Chủ shop gõ <code>/baocao</code> trên bot để xem bất cứ lúc nào.</p>
       <label>Tốc độ đọc Gmail để tự xác nhận (giây, 10–300)
         <input name="email_poll_seconds" inputmode="numeric" value="<%= cfg.emailPoll %>">
       </label>
       <p class="muted small">Số nhỏ = xác nhận nhanh hơn. Nên để 15–30 giây để Gmail không chặn vì đọc quá dày.</p>
       <div class="actions"><button class="btn btn-primary" type="submit">Lưu tùy chọn</button></div>
+    </form>
+    <form method="post" action="/settings/report/test" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="actions"><button class="btn" type="submit">📊 Gửi thử báo cáo hôm nay qua Telegram</button></div>
     </form>
   </div>
 

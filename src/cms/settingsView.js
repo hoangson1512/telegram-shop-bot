@@ -19,6 +19,7 @@ const MESSAGES = {
     payment_warn: { type: 'warn', text: 'Đã lưu ngân hàng MỚI nhưng "email ngân hàng gửi thông báo" vẫn là của ngân hàng cũ. Tự xác nhận thanh toán sẽ không chạy cho tới khi bạn sửa email ngân hàng cho đúng.' },
     gmail_saved: { type: 'ok', text: 'Đã lưu Gmail tự xác nhận. Bot dùng ngay, không cần khởi động lại.' },
     options_saved: { type: 'ok', text: 'Đã lưu tùy chọn bot. Có hiệu lực ngay.' },
+    report_test_ok: { type: 'ok', text: 'Đã gửi báo cáo hôm nay qua Telegram cho chủ shop. Không thấy tin thì kiểm tra ID admin và ID Telegram của tài khoản chủ shop.' },
     channel_saved: { type: 'ok', text: 'Đã lưu kênh/nhóm. Nhớ thêm bot làm QUẢN TRỊ VIÊN của kênh/nhóm, rồi bấm "Gửi tin thử".' },
     channel_test_ok: { type: 'ok', text: 'Đã gửi tin thử vào kênh/nhóm.' },
     channel_test_fail: { type: 'bad', text: 'Không gửi được vào kênh/nhóm. Kiểm tra bot đã là quản trị viên và @tên/ID kênh đúng chưa.' },
@@ -48,6 +49,8 @@ function build(req, { error = null, values = null } = {}) {
             notifyNewOrder: settings.get('notify_new_order', '1') !== '0',
             notifyLowStock: require('../services/stockAlert').enabled(),
             lowStockThreshold: require('../services/stockAlert').threshold(),
+            dailyReport: require('../services/reportService').enabled(),
+            reportHours: require('../services/reportService').hours().join(','),
             emailPoll: config.EMAIL.INTERVAL,
             channel: {
                 chat: settings.get('channel_chat', ''),

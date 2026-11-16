@@ -45,6 +45,7 @@ module.exports = (bot) => {
             `/editprice [ID] [giá] — Sửa giá\n` +
             `/editname [ID] [tên] — Sửa tên\n` +
             `/setguide [ID] [nội dung] — Hướng dẫn gửi khách sau khi mua\n` +
+            `/baocao — Báo cáo bán hàng hôm nay\n` +
             `/toggleproduct [ID] — Bật/tắt sản phẩm\n` +
             `/deleteproduct [ID] — Xóa sản phẩm\n\n` +
             `📋 <b>QUẢN LÝ KHO:</b>\n` +

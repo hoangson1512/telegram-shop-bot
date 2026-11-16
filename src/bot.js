@@ -47,6 +47,7 @@ require('./handlers/productSelect')(bot);
 require('./handlers/quantitySelect')(bot);
 require('./handlers/paymentConfirm')(bot);
 require('./handlers/adminActions')(bot);
+require('./services/reportService').register(bot); // /baocao cho chủ shop
 
 // Danh sách lệnh trong menu Telegram: mặc định tiếng Việt; máy cài tiếng Trung thấy tiếng Trung
 const { COMMANDS } = require('./i18n');
@@ -75,6 +76,9 @@ require('./services/orderExpiry').start(bot);
 
 // Sao lưu database mã hoá hằng ngày
 require('./services/backupService').start(bot);
+
+// Báo cáo bán hàng cho chủ shop qua Telegram (giờ gửi đặt trong CMS)
+require('./services/reportService').start(bot);
 
 // Trang quản lý web (CMS) — lỗi ở đây không làm sập bot
 try {

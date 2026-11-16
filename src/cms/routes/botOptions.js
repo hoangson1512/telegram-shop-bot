@@ -4,6 +4,7 @@
 const settings = require('../../services/settingsService');
 const audit = require('../../services/auditService');
 const channelService = require('../../services/channelService');
+const report = require('../../services/reportService');
 const view = require('../settingsView');
 const { wrap, requireRole } = require('../middleware');
 
@@ -23,17 +24,36 @@ module.exports = function registerBotOptions(app, { bot } = {}) {
         if (rawLow !== null && !(/^\d{1,4}$/.test(rawLow) && parseInt(rawLow, 10) <= 1000)) {
             return fail(req, res, 'Ngưỡng báo sắp hết hàng phải là số từ 0 đến 1000.');
         }
+        // Giờ gửi báo cáo bán hàng (không gửi lên thì giữ như cũ)
+        let reportHours = null;
+        if (req.body.daily_report_hours !== undefined) {
+            try {
+                reportHours = report.parseHours(req.body.daily_report_hours).join(',');
+            } catch (err) {
+                return fail(req, res, err.message);
+            }
+        }
         settings.set('hide_out_of_stock', flag(req.body.hide_out_of_stock));
         settings.set('notify_new_order', flag(req.body.notify_new_order));
         settings.set('notify_low_stock', flag(req.body.notify_low_stock));
+        settings.set('daily_report', flag(req.body.daily_report));
+        if (reportHours !== null) settings.set('daily_report_hours', reportHours);
         if (rawLow !== null) settings.set('low_stock_threshold', String(parseInt(rawLow, 10)));
         settings.set('email_poll_seconds', String(seconds));
         settings.applyToConfig();
         audit.log(req.user, 'tuy-chon-bot', {
             an_het_hang: flag(req.body.hide_out_of_stock), bao_don_moi: flag(req.body.notify_new_order), doc_gmail_giay: seconds,
             bao_sap_het: flag(req.body.notify_low_stock), nguong_sap_het: rawLow === null ? '(giữ)' : rawLow,
+            bao_cao: flag(req.body.daily_report), gio_bao_cao: reportHours === null ? '(giữ)' : reportHours,
         });
         res.redirect(302, '/settings?msg=options_saved');
+    }));
+
+    // Gửi thử báo cáo bán hàng (từ 0h hôm nay tới giờ) cho chủ shop qua Telegram
+    app.post('/settings/report/test', ownerOnly, wrap(async (req, res) => {
+        await report.sendNow(getBot(req));
+        audit.log(req.user, 'gui-thu-bao-cao', {});
+        res.redirect(302, '/settings?msg=report_test_ok');
     }));
 
     app.post('/settings/channel', ownerOnly, wrap(async (req, res) => {
