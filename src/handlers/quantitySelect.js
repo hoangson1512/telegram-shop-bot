@@ -148,6 +148,7 @@ module.exports = (bot) => {
 
     // Báo admin có đơn mới (escape tên khách/sản phẩm để Telegram không từ chối tin vì ký tự < > &)
     async function notifyAdminNewOrder(ctx, bot, order, product, quantity, totalPrice, payment) {
+        if (require('../services/settingsService').get('notify_new_order', '1') === '0') return; // chủ shop tắt trong CMS
         const userName = messages.esc([ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' '));
         const adminMsg =
             `🔔 <b>ĐƠN HÀNG MỚI #${order.id}</b>\n\n` +

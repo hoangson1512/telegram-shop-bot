@@ -38,7 +38,7 @@ module.exports = (bot) => {
     bot.action('buy_again', (ctx) => {
         ctx.answerCbQuery();
         // Trigger product listing
-        const products = productService.getAll();
+        const products = productService.getForBot();
         const { productListKeyboard } = require('../utils/keyboard');
         ctx.reply(messages.productHeader, productListKeyboard(products));
     });

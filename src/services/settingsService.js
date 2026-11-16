@@ -51,6 +51,9 @@ function applyToConfig() {
     const expire = parseInt(get('order_expire_minutes'), 10);
     if (Number.isFinite(expire) && expire >= 1) config.ORDER_EXPIRE_MINUTES = expire;
 
+    const poll = parseInt(get('email_poll_seconds'), 10);
+    if (Number.isFinite(poll) && poll >= 10) config.EMAIL.INTERVAL = poll;
+
     // Ngân hàng nhận tiền
     if (get('bank1_account')) config.BANK = bankFrom('bank1');
     if (isSet('bank2_account')) config.BANK2 = get('bank2_account') ? bankFrom('bank2') : null;

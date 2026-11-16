@@ -112,6 +112,12 @@ const productService = {
         return result.lastInsertRowid;
     },
 
+    /** Danh sách bot hiển thị cho khách: nếu bật "ẩn hết hàng" thì bỏ SP hết hàng (SP chỉ liên hệ luôn hiện). */
+    getForBot() {
+        const hide = require('./settingsService').get('hide_out_of_stock', '0') === '1';
+        return this.getAll().filter((p) => !hide || p.contact_only || (p.display_stock || p.stock_count) > 0);
+    },
+
     // ─────────────────────────── Dành cho CMS ───────────────────────────
 
     TYPES: ['Account', 'Key', 'Link'],

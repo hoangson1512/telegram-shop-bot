@@ -18,6 +18,9 @@ require('./services/settingsService').applyToConfig();
 // Tạm dừng bán (bảo trì) — bật/tắt từ trang quản lý
 bot.use(require('./services/maintenance').middleware());
 
+// Bắt buộc tham gia kênh/nhóm của shop (bật/tắt trong trang quản lý)
+bot.use(require('./services/channelService').forceJoinMiddleware(bot));
+
 // Error handler
 bot.catch((err, ctx) => {
     console.error(`❌ Error for ${ctx.updateType}:`, err.message);

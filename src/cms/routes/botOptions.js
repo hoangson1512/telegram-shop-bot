@@ -1,0 +1,57 @@
+/**
+ * Tùy chọn bot và Kênh/Nhóm của shop (chỉ chủ shop). Thay đổi có hiệu lực ngay.
+ */
+const settings = require('../../services/settingsService');
+const audit = require('../../services/auditService');
+const channelService = require('../../services/channelService');
+const view = require('../settingsView');
+const { wrap, requireRole } = require('../middleware');
+
+const flag = (v) => (v === '1' ? '1' : '0');
+
+module.exports = function registerBotOptions(app, { bot } = {}) {
+    const ownerOnly = requireRole('owner');
+    const getBot = (req) => bot || req.app.locals.bot;
+    const fail = (req, res, error) => view.render(req, res, 400, { error });
+
+    app.post('/settings/bot-options', ownerOnly, wrap(async (req, res) => {
+        const poll = String(req.body.email_poll_seconds || '').trim();
+        const seconds = /^\d+$/.test(poll) ? parseInt(poll, 10) : NaN;
+        if (!(seconds >= 10 && seconds <= 300)) return fail(req, res, 'Tốc độ đọc Gmail phải từ 10 đến 300 giây.');
+        settings.set('hide_out_of_stock', flag(req.body.hide_out_of_stock));
+        settings.set('notify_new_order', flag(req.body.notify_new_order));
+        settings.set('email_poll_seconds', String(seconds));
+        settings.applyToConfig();
+        audit.log(req.user, 'tuy-chon-bot', {
+            an_het_hang: flag(req.body.hide_out_of_stock), bao_don_moi: flag(req.body.notify_new_order), doc_gmail_giay: seconds,
+        });
+        res.redirect(302, '/settings?msg=options_saved');
+    }));
+
+    app.post('/settings/channel', ownerOnly, wrap(async (req, res) => {
+        const chat = String(req.body.channel_chat || '').trim();
+        const link = String(req.body.channel_link || '').trim();
+        const topic = String(req.body.channel_topic_id || '').trim();
+        if (chat && !/^@[A-Za-z0-9_]{5,32}$/.test(chat) && !/^-\d{5,16}$/.test(chat)) {
+            return fail(req, res, 'Kênh/Nhóm phải dạng @ten_kenh (kênh công khai) hoặc ID số âm như -1001234567890 (nhóm/kênh riêng tư).');
+        }
+        if (link && !/^https:\/\/t\.me\/[A-Za-z0-9_+\-/]+$/.test(link)) return fail(req, res, 'Link mời phải dạng https://t.me/...');
+        if (topic && !/^\d{1,10}$/.test(topic)) return fail(req, res, 'ID chủ đề (topic) phải là số.');
+        settings.set('channel_chat', chat);
+        settings.set('channel_link', link);
+        settings.set('channel_topic_id', topic);
+        settings.set('force_join', chat ? flag(req.body.force_join) : '0');
+        settings.set('notify_restock', flag(req.body.notify_restock));
+        settings.set('broadcast_to_channel', flag(req.body.broadcast_to_channel));
+        audit.log(req.user, 'cau-hinh-kenh', {
+            kenh: chat || '(tắt)', bat_buoc_tham_gia: flag(req.body.force_join), hang_ve: flag(req.body.notify_restock), gui_kem_thong_bao: flag(req.body.broadcast_to_channel),
+        });
+        res.redirect(302, '/settings?msg=channel_saved');
+    }));
+
+    app.post('/settings/channel/test', ownerOnly, wrap(async (req, res) => {
+        if (!channelService.target()) return res.redirect(302, '/settings?msg=channel_missing');
+        const ok = await channelService.post(getBot(req), '✅ Tin thử từ bot: kết nối kênh/nhóm thành công.');
+        res.redirect(302, '/settings?msg=' + (ok ? 'channel_test_ok' : 'channel_test_fail'));
+    }));
+};

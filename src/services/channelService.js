@@ -1,0 +1,108 @@
+/**
+ * Kênh/Nhóm Telegram của shop:
+ *  - đăng tin vào kênh (đúng topic nếu có): tin thử, "hàng về" kèm nút Mua ngay, thông báo hàng loạt
+ *  - bắt buộc khách tham gia kênh mới dùng được bot
+ * Bot phải là QUẢN TRỊ VIÊN của kênh/nhóm để đăng tin và kiểm tra thành viên.
+ *
+ * Cài đặt (bảng settings): channel_chat (@ten hoặc -100...), channel_link (link mời), channel_topic_id,
+ * force_join, notify_restock, broadcast_to_channel ('1' = bật).
+ */
+const { Markup } = require('telegraf');
+const settings = require('./settingsService');
+
+const on = (key) => settings.get(key, '0') === '1';
+const formatPrice = (n) => new Intl.NumberFormat('vi-VN').format(n) + 'đ';
+
+/** Nơi đăng tin: { chatId, extra } hoặc null nếu chưa khai báo kênh. */
+function target() {
+    const chat = String(settings.get('channel_chat', '') || '').trim();
+    if (!chat) return null;
+    const chatId = /^-?\d+$/.test(chat) ? Number(chat) : chat;
+    const topic = parseInt(settings.get('channel_topic_id', ''), 10);
+    return { chatId, extra: Number.isSafeInteger(topic) && topic > 0 ? { message_thread_id: topic } : {} };
+}
+
+/** Link để khách bấm tham gia kênh. */
+function joinLink() {
+    const link = String(settings.get('channel_link', '') || '').trim();
+    if (link) return link;
+    const chat = String(settings.get('channel_chat', '') || '').trim();
+    return chat.startsWith('@') ? `https://t.me/${chat.slice(1)}` : null;
+}
+
+/** Đăng một tin (chữ thường) vào kênh. Lỗi không làm hỏng việc khác; trả về true/false. */
+async function post(bot, text, extra = {}) {
+    const t = target();
+    if (!t) return false;
+    try {
+        await bot.telegram.sendMessage(t.chatId, text, { ...t.extra, ...extra });
+        return true;
+    } catch (err) {
+        console.error('📣 Không đăng được vào kênh:', err.message);
+        return false;
+    }
+}
+
+/** Đăng "hàng về" kèm nút Mua ngay (mở thẳng sản phẩm trong bot) khi có hàng mới. */
+async function notifyRestock(bot, productId, added) {
+    if (!on('notify_restock') || !added) return false;
+    const product = require('./productService').getById(productId);
+    if (!product || !product.is_active) return false;
+    const username = bot.botInfo && bot.botInfo.username;
+    const text = `🆕 HÀNG VỀ: ${product.name}\n💵 Giá: ${formatPrice(product.price)}\n📦 Còn: ${product.stock_count}`;
+    const extra = username
+        ? Markup.inlineKeyboard([[Markup.button.url('🛒 Mua ngay', `https://t.me/${username}?start=buy_${product.id}`)]])
+        : {};
+    return post(bot, text, extra);
+}
+
+const MEMBER = ['creator', 'administrator', 'member'];
+const JOIN_TEXT = '📢 Bạn cần tham gia kênh/nhóm của shop để sử dụng bot. Tham gia xong bấm "✅ Tôi đã tham gia".';
+
+/**
+ * Middleware bắt buộc tham gia kênh (chỉ chat riêng với bot). Chủ shop/nhân viên được miễn.
+ * Nếu bot không kiểm tra được (chưa là admin kênh, kênh sai) thì VẪN CHO DÙNG để không chặn nhầm khách.
+ */
+function forceJoinMiddleware(bot = null) {
+    const cache = new Map(); // userId -> hết hạn (chỉ lưu kết quả "đã tham gia")
+    let warned = false;
+    return async (ctx, next) => {
+        if (!on('force_join')) return next();
+        const t = target();
+        if (!t || !ctx.from || (ctx.chat && ctx.chat.type !== 'private')) return next();
+        const uid = ctx.from.id;
+        if (require('./notifyService').recipients().includes(uid)) return next();
+
+        const isCheck = !!(ctx.callbackQuery && ctx.callbackQuery.data === 'check_join');
+        if (!isCheck && (cache.get(uid) || 0) > Date.now()) return next();
+
+        let member;
+        try {
+            const tg = ctx.telegram || (bot && bot.telegram);
+            const m = await tg.getChatMember(t.chatId, uid);
+            member = MEMBER.includes(m.status) || (m.status === 'restricted' && m.is_member);
+        } catch (err) {
+            if (!warned) { console.error('📣 Không kiểm tra được thành viên kênh (bot đã là admin kênh chưa?):', err.message); warned = true; }
+            if (isCheck) { try { await ctx.answerCbQuery('✅ Bạn dùng bot bình thường nhé.'); } catch (e) { /* bỏ qua */ } return; }
+            return next();
+        }
+
+        if (member) {
+            cache.set(uid, Date.now() + 5 * 60 * 1000);
+            if (isCheck) { try { await ctx.answerCbQuery('✅ Cảm ơn bạn đã tham gia! Giờ bạn dùng bot bình thường.'); } catch (e) { /* bỏ qua */ } return; }
+            return next();
+        }
+
+        try {
+            if (isCheck) return await ctx.answerCbQuery('Bạn chưa tham gia kênh. Hãy bấm "Tham gia kênh" trước nhé.', { show_alert: true });
+            if (ctx.callbackQuery) await ctx.answerCbQuery();
+            const rows = [];
+            const link = joinLink();
+            if (link) rows.push([Markup.button.url('📢 Tham gia kênh', link)]);
+            rows.push([Markup.button.callback('✅ Tôi đã tham gia', 'check_join')]);
+            await ctx.reply(JOIN_TEXT, Markup.inlineKeyboard(rows));
+        } catch (e) { /* khách có thể đã chặn bot */ }
+    };
+}
+
+module.exports = { target, joinLink, post, notifyRestock, forceJoinMiddleware };

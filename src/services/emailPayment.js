@@ -400,10 +400,19 @@ function start(bot, { poll = pollOnce } = {}) {
         }
     };
 
+    // Hẹn lần đọc kế tiếp theo tốc độ hiện tại (đổi tốc độ trên CMS có hiệu lực từ lần sau)
+    let timer = null;
+    let stopped = false;
+    const schedule = () => {
+        if (stopped) return;
+        timer = setTimeout(async () => {
+            try { await tick(); } finally { schedule(); }
+        }, Math.max(10, config.EMAIL.INTERVAL) * 1000);
+        if (timer.unref) timer.unref();
+    };
     tick();
-    const timer = setInterval(tick, config.EMAIL.INTERVAL * 1000);
-    if (timer.unref) timer.unref();
-    return { tick, stop: () => clearInterval(timer) };
+    schedule();
+    return { tick, stop: () => { stopped = true; clearTimeout(timer); } };
 }
 
 module.exports = { start, getHealth, handleEmail, extractCode, extractAmount, htmlToText, isAuthentic, looksOutgoing, createHealthTracker };

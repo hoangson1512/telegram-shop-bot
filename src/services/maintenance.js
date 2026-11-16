@@ -11,7 +11,10 @@ function isPurchaseEntry(ctx) {
     const data = ctx.callbackQuery && ctx.callbackQuery.data;
     if (typeof data === 'string') return PURCHASE_ACTIONS.some((re) => re.test(data));
     const text = ctx.message && ctx.message.text;
-    if (typeof text === 'string') return /^\/product(@\w+)?(\s|$)/i.test(text.trim());
+    if (typeof text === 'string') {
+        const t = text.trim();
+        return /^\/product(@\w+)?(\s|$)/i.test(t) || /^\/start(@\w+)?\s+buy_\d+/i.test(t); // cả link "Mua ngay" từ kênh
+    }
     return false;
 }
 

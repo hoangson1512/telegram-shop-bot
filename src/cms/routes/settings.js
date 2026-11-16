@@ -106,6 +106,9 @@ module.exports = function registerSettings(app, { bot } = {}) {
         const b = getBot(req);
         audit.log(actor, 'bat-dau-gui-hang-loat', { length: job.text.length });
         // Gửi chạy nền để trang không phải chờ; kết quả báo cho chủ shop qua Telegram
+        if (settings.get('broadcast_to_channel', '0') === '1') {
+            require('../../services/channelService').post(b, job.text).catch(() => {});
+        }
         broadcastRunning = true;
         broadcastService.send(b, job.text)
             .then(async (r) => {

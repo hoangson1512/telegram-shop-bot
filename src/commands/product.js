@@ -15,7 +15,7 @@ module.exports = (bot) => {
 };
 
 function sendProductList(ctx, edit = false) {
-    const products = productService.getAll();
+    const products = productService.getForBot();
 
     if (products.length === 0) {
         const msg = '❌ Hiện tại không có sản phẩm nào.';

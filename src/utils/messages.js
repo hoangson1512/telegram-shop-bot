@@ -9,7 +9,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 const messages = {
     welcome: (name) =>
-        `👋 Chào mừng <b>${name}</b> đến với <b>${esc(shop())}</b>!\n\n` +
+        `👋 Chào mừng <b>${esc(name)}</b> đến với <b>${esc(shop())}</b>!\n\n` +
         `🛒 Chuyên cung cấp tài khoản Premium giá rẻ\n\n` +
         `📋 <b>Danh sách lệnh:</b>\n` +
         `/start — 🔄 Bắt đầu / Khởi động lại\n` +

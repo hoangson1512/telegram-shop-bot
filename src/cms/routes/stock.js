@@ -26,7 +26,7 @@ function render(req, res, product, { status = 200, reveal = false, error = null,
     });
 }
 
-module.exports = function registerStock(app) {
+module.exports = function registerStock(app, { bot } = {}) {
     app.get('/products/:id/stock', wrap(async (req, res) => {
         const product = load(req, res);
         if (!product) return;
@@ -47,6 +47,7 @@ module.exports = function registerStock(app) {
         if (!product) return;
         try {
             const r = productService.addStockLines(product.id, req.body.lines, {}, req.user);
+            await require('../../services/channelService').notifyRestock(bot || req.app.locals.bot, product.id, r.added);
             res.redirect(302, `/products/${product.id}/stock?added=${r.added}&skipped=${r.skipped}`);
         } catch (err) {
             render(req, res, product, { status: 400, error: err.message });

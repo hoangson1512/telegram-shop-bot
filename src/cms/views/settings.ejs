@@ -59,6 +59,45 @@
   </form>
 </div>
 
+<div class="form-row">
+  <div class="card">
+    <h3>🤖 Tùy chọn bot</h3>
+    <form method="post" action="/settings/bot-options" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label class="checkbox"><input type="checkbox" name="hide_out_of_stock" value="1" <%= cfg.hideOutOfStock ? 'checked' : '' %>> Ẩn sản phẩm hết hàng trên bot (SP "liên hệ" vẫn hiện)</label>
+      <label class="checkbox"><input type="checkbox" name="notify_new_order" value="1" <%= cfg.notifyNewOrder ? 'checked' : '' %>> Báo đơn mới qua Telegram cho chủ shop và nhân viên</label>
+      <label>Tốc độ đọc Gmail để tự xác nhận (giây, 10–300)
+        <input name="email_poll_seconds" inputmode="numeric" value="<%= cfg.emailPoll %>">
+      </label>
+      <p class="muted small">Số nhỏ = xác nhận nhanh hơn. Nên để 15–30 giây để Gmail không chặn vì đọc quá dày.</p>
+      <div class="actions"><button class="btn btn-primary" type="submit">Lưu tùy chọn</button></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>📣 Kênh / Nhóm của shop</h3>
+    <p class="muted small">Thêm bot làm <b>quản trị viên</b> của kênh/nhóm trước, rồi điền thông tin và bấm "Gửi tin thử".</p>
+    <form method="post" action="/settings/channel" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>Kênh/Nhóm (@ten_kenh, hoặc ID như -1001234567890 nếu riêng tư; để trống = tắt)
+        <input name="channel_chat" maxlength="40" value="<%= cfg.channel.chat %>">
+      </label>
+      <div class="form-row">
+        <label>Link mời (https://t.me/...)<input name="channel_link" maxlength="200" value="<%= cfg.channel.link %>"></label>
+        <label>ID chủ đề/Topic (không bắt buộc)<input name="channel_topic_id" inputmode="numeric" maxlength="10" value="<%= cfg.channel.topic %>"></label>
+      </div>
+      <label class="checkbox"><input type="checkbox" name="force_join" value="1" <%= cfg.channel.forceJoin ? 'checked' : '' %>> Bắt buộc khách tham gia kênh/nhóm mới dùng được bot</label>
+      <label class="checkbox"><input type="checkbox" name="notify_restock" value="1" <%= cfg.channel.notifyRestock ? 'checked' : '' %>> Đăng "Hàng về" kèm nút 🛒 Mua ngay vào kênh mỗi khi thêm hàng</label>
+      <label class="checkbox"><input type="checkbox" name="broadcast_to_channel" value="1" <%= cfg.channel.broadcastToChannel ? 'checked' : '' %>> Gửi kèm thông báo hàng loạt vào kênh</label>
+      <div class="actions"><button class="btn btn-primary" type="submit">Lưu kênh</button></div>
+    </form>
+    <form method="post" action="/settings/channel/test" class="actions">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn" type="submit">📨 Gửi tin thử vào kênh</button>
+    </form>
+  </div>
+</div>
+
 <%
   var b1 = cfg.bank1 || {}, b2 = cfg.bank2 || {};
   var inList = function (bin) { return banks.some(function (b) { return b.bin === bin; }); };
