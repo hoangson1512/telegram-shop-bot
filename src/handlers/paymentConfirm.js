@@ -115,6 +115,7 @@ async function deliverOrder(bot, orderId) {
     orderService.markDeliverySent(orderId, sent.ok);
     result.sent = sent.ok;
     if (!sent.ok) await alertSendFailure(bot, orderId, sent.error);
+    await require('../services/stockAlert').check(bot, result.order.product_id);
 
     return result;
 }

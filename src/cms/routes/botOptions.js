@@ -18,12 +18,20 @@ module.exports = function registerBotOptions(app, { bot } = {}) {
         const poll = String(req.body.email_poll_seconds || '').trim();
         const seconds = /^\d+$/.test(poll) ? parseInt(poll, 10) : NaN;
         if (!(seconds >= 10 && seconds <= 300)) return fail(req, res, 'Tốc độ đọc Gmail phải từ 10 đến 300 giây.');
+        // Ngưỡng báo sắp hết hàng (không gửi lên thì giữ như cũ)
+        const rawLow = req.body.low_stock_threshold === undefined ? null : String(req.body.low_stock_threshold).trim();
+        if (rawLow !== null && !(/^\d{1,4}$/.test(rawLow) && parseInt(rawLow, 10) <= 1000)) {
+            return fail(req, res, 'Ngưỡng báo sắp hết hàng phải là số từ 0 đến 1000.');
+        }
         settings.set('hide_out_of_stock', flag(req.body.hide_out_of_stock));
         settings.set('notify_new_order', flag(req.body.notify_new_order));
+        settings.set('notify_low_stock', flag(req.body.notify_low_stock));
+        if (rawLow !== null) settings.set('low_stock_threshold', String(parseInt(rawLow, 10)));
         settings.set('email_poll_seconds', String(seconds));
         settings.applyToConfig();
         audit.log(req.user, 'tuy-chon-bot', {
             an_het_hang: flag(req.body.hide_out_of_stock), bao_don_moi: flag(req.body.notify_new_order), doc_gmail_giay: seconds,
+            bao_sap_het: flag(req.body.notify_low_stock), nguong_sap_het: rawLow === null ? '(giữ)' : rawLow,
         });
         res.redirect(302, '/settings?msg=options_saved');
     }));

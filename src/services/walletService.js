@@ -126,6 +126,7 @@ async function payOrder(bot, orderId, userId) {
     const sent = await sendDelivery(bot, result.order, result.accounts);
     orderService.markDeliverySent(orderId, sent.ok);
     if (!sent.ok) await alertSendFailure(bot, orderId, sent.error);
+    await require('./stockAlert').check(bot, order.product_id);
     await require('./notifyService').notifyTeam(bot,
         `💰 Đơn #${orderId} đã trả bằng SỐ DƯ VÍ (${vnd(order.total_price)}) và giao tự động.`, {});
     return { ok: true };

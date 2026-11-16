@@ -29,7 +29,7 @@ function today(now = new Date()) {
         HAVING available <= ?
         ORDER BY available ASC, p.id
         LIMIT 10
-    `).all(LOW_STOCK);
+    `).all(require('./stockAlert').threshold()); // cùng ngưỡng với cảnh báo Telegram (sửa trong Cài đặt)
     return { orders: sold.orders, revenue: sold.revenue, pending, lowStock };
 }
 

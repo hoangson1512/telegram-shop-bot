@@ -46,6 +46,8 @@ function build(req, { error = null, values = null } = {}) {
             adminId: config.ADMIN_ID,
             hideOutOfStock: settings.get('hide_out_of_stock', '0') === '1',
             notifyNewOrder: settings.get('notify_new_order', '1') !== '0',
+            notifyLowStock: require('../services/stockAlert').enabled(),
+            lowStockThreshold: require('../services/stockAlert').threshold(),
             emailPoll: config.EMAIL.INTERVAL,
             channel: {
                 chat: settings.get('channel_chat', ''),

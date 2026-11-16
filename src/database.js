@@ -208,6 +208,9 @@ try { db.exec('ALTER TABLE users ADD COLUMN language TEXT'); } catch (e) { /* al
 try { db.exec('ALTER TABLE products ADD COLUMN name_zh TEXT'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE products ADD COLUMN guide_zh TEXT'); } catch (e) { /* already exists */ }
 
+// Báo sắp hết hàng: mức đã báo (0 = bình thường, 1 = đã báo sắp hết, 2 = đã báo hết)
+try { db.exec('ALTER TABLE products ADD COLUMN stock_alert_level INTEGER DEFAULT 0'); } catch (e) { /* already exists */ }
+
 // Seed data - only if categories table is empty
 const catCount = db.prepare('SELECT COUNT(*) as c FROM categories').get();
 if (catCount.c === 0) {

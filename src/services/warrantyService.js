@@ -156,6 +156,7 @@ async function replace(bot, claimId, count, actor) {
         accounts = stock.map((s) => s.data);
     })();
     audit.log(actor, 'duyet-bao-hanh', { claim_id: claimId, order_id: claim.order_id, so_tai_khoan: n });
+    await require('./stockAlert').check(bot, claim.product_id); // đổi bảo hành cũng lấy hàng trong kho
 
     const lang = i18n.langOf(claim.user_id);
     let text = i18n.t(lang, 'wr_replaced_head', { id: claim.order_id, name: esc(i18n.productName(product, lang)) });

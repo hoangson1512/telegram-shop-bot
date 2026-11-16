@@ -600,6 +600,7 @@ Khách có thể đã chặn bot, hãy liên hệ khách (Zalo/Telegram).`);
 
             productService.addStock(state.productId, lines);
             require('../services/channelService').notifyRestock(bot, state.productId, lines.length).catch(() => {});
+            require('../services/stockAlert').check(bot, state.productId);
             const product = productService.getById(state.productId);
 
             ctx.replyWithHTML(

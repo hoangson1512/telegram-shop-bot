@@ -66,6 +66,11 @@
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <label class="checkbox"><input type="checkbox" name="hide_out_of_stock" value="1" <%= cfg.hideOutOfStock ? 'checked' : '' %>> Ẩn sản phẩm hết hàng trên bot (SP "liên hệ" vẫn hiện)</label>
       <label class="checkbox"><input type="checkbox" name="notify_new_order" value="1" <%= cfg.notifyNewOrder ? 'checked' : '' %>> Báo đơn mới qua Telegram cho chủ shop và nhân viên</label>
+      <label class="checkbox"><input type="checkbox" name="notify_low_stock" value="1" <%= cfg.notifyLowStock ? 'checked' : '' %>> Báo sắp hết hàng / hết hàng qua Telegram cho chủ shop và nhân viên</label>
+      <label>Báo "sắp hết" khi kho còn từ … trở xuống (0–1000)
+        <input name="low_stock_threshold" inputmode="numeric" value="<%= cfg.lowStockThreshold %>">
+      </label>
+      <p class="muted small">Mỗi sản phẩm chỉ báo một lần khi chạm mức; nhập thêm hàng thì lần sau lại báo.</p>
       <label>Tốc độ đọc Gmail để tự xác nhận (giây, 10–300)
         <input name="email_poll_seconds" inputmode="numeric" value="<%= cfg.emailPoll %>">
       </label>

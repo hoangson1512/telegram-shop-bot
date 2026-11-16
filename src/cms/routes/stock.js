@@ -48,6 +48,7 @@ module.exports = function registerStock(app, { bot } = {}) {
         try {
             const r = productService.addStockLines(product.id, req.body.lines, {}, req.user);
             await require('../../services/channelService').notifyRestock(bot || req.app.locals.bot, product.id, r.added);
+            await require('../../services/stockAlert').check(bot || req.app.locals.bot, product.id); // nhập lên trên ngưỡng → mở lại cảnh báo
             res.redirect(302, `/products/${product.id}/stock?added=${r.added}&skipped=${r.skipped}`);
         } catch (err) {
             render(req, res, product, { status: 400, error: err.message });
