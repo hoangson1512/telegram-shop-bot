@@ -34,6 +34,11 @@ ví khách + nạp tiền tự động (2026-11-16), tiếng Trung cho khách (c
 12. Dùng Gmail riêng chỉ để nhận email ngân hàng.
 13. Xóa sản phẩm mẫu còn sót từ lúc cài (tên shop đã đổi được trên CMS).
 
+### Nghiệp vụ còn thiếu (rà soát 2026-11-16)
+16. Sản phẩm "liên hệ" (nâng chính chủ, gia hạn, CDK) bán ngoài bot → không có đơn, doanh thu/lãi thiếu.
+    Hướng làm: khách trả qua QR, đơn chờ shop làm, bấm "Hoàn tất" trên CMS.
+17. Thông báo hàng loạt: soạn thêm bản tiếng Trung cho khách chọn 中文.
+
 ### Để rất sau
 14. Mỗi đối tác một gian hàng riêng (kiểu chợ).
 15. Kết nối nguồn hàng sỉ qua API, Mini App.

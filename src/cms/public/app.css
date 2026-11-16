@@ -193,3 +193,4 @@ textarea { min-height: 130px; resize: vertical; font-family: ui-monospace, Conso
 .login-alt { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .login-alt summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 14px; }
 .login-alt[open] summary { margin-bottom: 10px; }
+.input-sm { width: 160px !important; min-width: 0 !important; }

@@ -18,6 +18,7 @@ const STATUS = {
     delivered: { text: 'Đã giao', chip: 'chip-ok' },
     expired: { text: 'Hết hạn', chip: 'chip-muted' },
     cancelled: { text: 'Đã hủy', chip: 'chip-bad' },
+    refunded: { text: 'Đã hoàn vào ví', chip: 'chip-info' },
 };
 const statusOf = (s) => STATUS[s] || { text: s, chip: 'chip-muted' };
 

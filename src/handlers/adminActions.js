@@ -386,7 +386,7 @@ module.exports = (bot) => {
         if (args.length < 2) return ctx.reply('Cách dùng: /confirm [orderID]');
 
         const orderId = parseInt(args[1]);
-        const result = await deliverOrder(bot, orderId);
+        const result = await deliverOrder(bot, orderId, { manual: true });
 
         if (result.success && result.sent === false) {
             ctx.replyWithHTML(`⚠️ Đơn <b>#${orderId}</b> đã trừ kho nhưng <b>chưa gửi được</b> cho khách. Gõ <code>/resend ${orderId}</code> để gửi lại.`);
@@ -601,7 +601,9 @@ Khách có thể đã chặn bot, hãy liên hệ khách (Zalo/Telegram).`);
 
             productService.addStock(state.productId, lines);
             require('../services/channelService').notifyRestock(bot, state.productId, lines.length).catch(() => {});
-            require('../services/stockAlert').check(bot, state.productId);
+            require('./paymentConfirm').deliverWaitingPaid(bot, state.productId)
+                .then(() => require('../services/stockAlert').check(bot, state.productId))
+                .catch((e) => console.error('Không tự giao đơn chờ hàng:', e.message));
             const product = productService.getById(state.productId);
 
             ctx.replyWithHTML(
@@ -628,6 +630,7 @@ Khách có thể đã chặn bot, hãy liên hệ khách (Zalo/Telegram).`);
 
             // Mark order as delivered
             orderService.manualDeliver(state.orderId);
+            await require('../services/walletService').reclaimUnderpay(bot, state.orderId);
 
             // Decrease sheet_stock in DB
             const db = require('../database');

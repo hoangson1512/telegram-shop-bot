@@ -48,6 +48,16 @@
         </form>
       <% } %>
     </div>
+    <% if (held > 0 && ['pending', 'expired', 'paid'].indexOf(order.status) !== -1) { %>
+      <div class="alert alert-warn">Khách đã chuyển thiếu, <b><%= vnd(held) %></b> đang giữ trong ví khách. Nếu bạn bấm "Xác nhận & giao", bot sẽ <b>tự trừ lại</b> khoản này khỏi ví khách.</div>
+    <% } %>
+    <% if (order.status === 'paid' && isOwner) { %>
+      <form class="inline" method="post" action="/orders/<%= order.id %>/refund" data-confirm="Hủy đơn và hoàn <%= vnd(order.total_price) %> vào ví khách? Khách dùng số dư để mua món khác.">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn btn-danger" type="submit">↩️ Hủy & hoàn tiền vào ví</button>
+      </form>
+      <p class="muted small">Đơn đã trả tiền nhưng chưa có hàng: nhập hàng là bot tự giao, hoặc hủy và hoàn tiền vào ví khách.</p>
+    <% } %>
     <p class="muted small">Xác nhận chỉ khi bạn đã thấy tiền vào tài khoản ngân hàng.</p>
   </div>
 </div>

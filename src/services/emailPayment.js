@@ -12,7 +12,8 @@ const wallet = require('./walletService');
 const i18n = require('../i18n');
 
 // PAYxxxxxx = mã đơn hàng, NAPxxxxxx = mã nạp ví
-const CODE_REGEX = /\b(?:PAY|NAP)[A-Z0-9]{6}\b/;
+// Cho phép ngân hàng chèn 1 dấu cách / gạch / chấm / gạch dưới sau PAY|NAP ("PAY ABC123", "PAY-ABC123")
+const CODE_REGEX = /\b(PAY|NAP)[\s._-]?([A-Z0-9]{6})\b/;
 
 /** Biến HTML thành text thô (khi email không có phần text/plain). */
 function htmlToText(html) {
@@ -28,7 +29,7 @@ function htmlToText(html) {
 /** Tìm mã đơn trong nội dung email. Trả về null nếu không có. */
 function extractCode(text) {
     const match = String(text || '').toUpperCase().match(CODE_REGEX);
-    return match ? match[0] : null;
+    return match ? match[1] + match[2] : null;
 }
 
 function toInt(numStr) {
@@ -127,6 +128,7 @@ const markProcessed = (messageId, result) =>
     db.prepare('INSERT OR IGNORE INTO processed_emails (message_id, result) VALUES (?, ?)').run(messageId, result);
 
 const fmt = (n) => new Intl.NumberFormat('vi-VN').format(n) + 'đ';
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 async function notifyCustomer(bot, userId, text, keyboard) {
     try {
@@ -171,13 +173,17 @@ async function handleTopup(bot, code, amount, ref) {
     return 'topup';
 }
 
+/** Đoạn nội dung chuyển khoản (để chủ shop đoán khách nào chuyển khi thiếu mã). */
+function excerpt(body) {
+    const flat = String(body || '').replace(/\s+/g, ' ').trim();
+    const m = flat.match(/(?:mô tả|mo ta|nội dung|noi dung|\bnd\b|description)\s*[:：]?\s*(.{1,160})/i);
+    return (m ? m[1] : flat).slice(0, 160);
+}
+
 /**
- * Xử lý một email. Trả về chuỗi kết quả (dùng để ghi log / test).
- * Các kết quả: no_code | not_found | not_pending | no_amount | underpaid | delivered | paid_no_stock
- */
-/**
- * Xử lý một email và ghi lại giao dịch (khi email có mã đơn) để đối soát trên CMS.
- * Giá trị trả về giữ nguyên như handleEmailCore.
+ * Xử lý một email và ghi lại giao dịch để đối soát trên CMS (mọi email tiền vào, kể cả không có mã).
+ * Kết quả: no_code (không phải tiền vào / tiền ra) | no_code_money (tiền vào không có mã) | not_found | not_pending
+ *   | no_amount | underpaid | delivered | delivered_send_failed | paid_no_stock | topup | outgoing_suspect
  */
 async function handleEmail(bot, input) {
     const result = await handleEmailCore(bot, input);
@@ -192,6 +198,7 @@ async function handleEmail(bot, input) {
                 amount: extractAmount(body, config.EMAIL.AMOUNT_REGEX),
                 result,
                 orderId: order ? order.id : null,
+                note: excerpt(body),
             });
         } catch (e) {
             console.error('Không ghi được giao dịch:', e.message);
@@ -203,7 +210,17 @@ async function handleEmail(bot, input) {
 async function handleEmailCore(bot, { messageId, subject, text }) {
     const body = `${subject || ''}\n${text || ''}`;
     const code = extractCode(body);
-    if (!code) return 'no_code';
+    if (!code) {
+        // Tiền vào nhưng không có mã: thường là khách quên / ghi sai nội dung → báo chủ shop xử lý
+        const amount = looksOutgoing(body) ? null : extractAmount(body, config.EMAIL.AMOUNT_REGEX);
+        if (amount === null) return 'no_code';
+        await notifyAdmin(
+            bot,
+            `💰 <b>Tiền vào KHÔNG có mã đơn</b>\nSố tiền: <b>${fmt(amount)}</b>\nNội dung: <i>${esc(excerpt(body))}</i>\n\n` +
+                `Nếu là khách quên ghi nội dung: trang quản lý → Giao dịch → "Cộng vào ví khách" (nhập ID khách).`
+        );
+        return 'no_code_money';
+    }
 
     if (looksOutgoing(body)) {
         await notifyAdmin(
@@ -231,7 +248,7 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
 
     if (!['pending', 'expired'].includes(order.status)) {
         // Chuyển trùng / chuyển sau khi đơn đã xong: tiền vào ví khách, không mất
-        const kept = amount !== null && wallet.credit(order.user_id, amount, 'duplicate', { ref, note: `Đơn #${order.id} (${code})` });
+        const kept = amount !== null && wallet.credit(order.user_id, amount, 'duplicate', { ref, orderId: order.id, note: `Đơn #${order.id} (${code})` });
         if (kept) {
             await notifyCustomer(bot, order.user_id, i18n.t(i18n.langOf(order.user_id), 'duplicate', {
                 id: order.id, amount: fmt(amount), bal: fmt(wallet.getBalance(order.user_id)),
@@ -256,7 +273,7 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
 
     if (amount < order.total_price) {
         // Chuyển thiếu: chưa giao, số đã chuyển giữ trong ví để khách nạp thêm rồi trả bằng số dư
-        const kept = wallet.credit(order.user_id, amount, 'underpay', { ref, note: `Đơn #${order.id} (${code})` });
+        const kept = wallet.credit(order.user_id, amount, 'underpay', { ref, orderId: order.id, note: `Đơn #${order.id} (${code})` });
         if (kept) {
             const missing = order.total_price - amount;
             await notifyCustomer(bot, order.user_id, i18n.t(i18n.langOf(order.user_id), 'underpay', {
@@ -280,7 +297,7 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
     let extra = '';
     if (amount > order.total_price) {
         const over = amount - order.total_price;
-        if (wallet.credit(order.user_id, over, 'overpay', { ref, note: `Đơn #${order.id} (${code})` })) {
+        if (wallet.credit(order.user_id, over, 'overpay', { ref, orderId: order.id, note: `Đơn #${order.id} (${code})` })) {
             extra = `\n💡 Khách chuyển dư ${fmt(over)} — đã cộng vào ví khách.`;
             await notifyCustomer(bot, order.user_id, i18n.t(i18n.langOf(order.user_id), 'overpay', {
                 id: order.id, over: fmt(over), bal: fmt(wallet.getBalance(order.user_id)),

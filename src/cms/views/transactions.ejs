@@ -19,7 +19,19 @@
         <td class="nowrap"><b><%= t.amount !== null ? vnd(t.amount) : '—' %></b><% if (t.total_price && t.amount !== null && t.amount !== t.total_price) { %><div class="cell-sub">Đơn cần <%= vnd(t.total_price) %></div><% } %></td>
         <td><code><%= t.code || '—' %></code></td>
         <td><% if (t.order_id) { %><a href="/orders/<%= t.order_id %>">#<%= t.order_id %></a><% } else { %>—<% } %></td>
-        <td><span class="chip <%= r.chip %>"><%= r.text %></span></td>
+        <td>
+          <span class="chip <%= r.chip %>"><%= r.text %></span>
+          <% if (t.note) { %><div class="cell-sub"><%= t.note %></div><% } %>
+          <% if (t.credited_user) { %>
+            <div class="cell-sub">✅ Đã cộng vào ví khách <a href="/customers/<%= t.credited_user %>"><code><%= t.credited_user %></code></a></div>
+          <% } else if (creditable.indexOf(t.result) !== -1 && t.amount > 0) { %>
+            <form method="post" action="/transactions/<%= t.id %>/credit" class="toolbar" data-confirm="Cộng <%= vnd(t.amount) %> vào ví khách này? Chỉ làm khi chắc chắn đúng người chuyển.">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <input name="telegram_id" inputmode="numeric" maxlength="15" required placeholder="ID Telegram khách" class="input-sm">
+              <button class="btn btn-sm" type="submit">Cộng vào ví khách</button>
+            </form>
+          <% } %>
+        </td>
       </tr>
     <% }) %>
     </tbody>

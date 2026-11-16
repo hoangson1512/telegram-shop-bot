@@ -172,6 +172,39 @@ async function replace(bot, claimId, count, actor) {
     }
 }
 
+/**
+ * Chủ shop HOÀN TIỀN vào ví thay vì đổi tài khoản (vd. hết hàng để đổi).
+ * Số tiền = giá 1 tài khoản của đơn × số tài khoản hoàn (không quá số còn được đổi). Chỉ một lần mỗi yêu cầu.
+ */
+async function refund(bot, claimId, count, actor) {
+    const wallet = require('./walletService');
+    const claim = get(claimId);
+    if (!claim) throw new Error('Không tìm thấy yêu cầu.');
+    if (claim.status !== 'open') throw new Error('Yêu cầu này đã được xử lý.');
+    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(claim.order_id);
+    const product = db.prepare('SELECT * FROM products WHERE id = ?').get(claim.product_id) || { warranty_max: 1 };
+    const remaining = remainingFor(order, product);
+    const n = parseInt(count, 10);
+    if (!(n >= 1 && n <= remaining)) throw new Error(`Số tài khoản hoàn tiền phải từ 1 đến tối đa ${remaining}.`);
+    const amount = Math.round(order.total_price / order.quantity) * n;
+
+    db.transaction(() => {
+        const changed = db.prepare(`UPDATE warranty_claims SET status = 'refunded', replaced_count = ?, refund_amount = ?, staff_id = ?,
+            resolved_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'open'`).run(n, amount, actor && actor.id ? actor.id : null, claimId).changes;
+        if (!changed) throw new Error('Yêu cầu này đã được xử lý.');
+        wallet.credit(claim.user_id, amount, 'refund', { ref: 'warranty:' + claimId, orderId: claim.order_id, note: `Bảo hành #${claimId} (đơn #${claim.order_id})`, actor });
+    })();
+    audit.log(actor, 'hoan-tien-bao-hanh', { claim_id: claimId, order_id: claim.order_id, so_tien: amount });
+
+    const lang = i18n.langOf(claim.user_id);
+    try {
+        await bot.telegram.sendMessage(claim.user_id, i18n.t(lang, 'wr_refunded', {
+            id: claim.order_id, amount: wallet.vnd(amount), bal: wallet.vnd(wallet.getBalance(claim.user_id)),
+        }), { parse_mode: 'HTML', ...supportKeyboard(lang) });
+    } catch (e) { /* khách có thể đã chặn bot */ }
+    return { amount };
+}
+
 /** Người trong shop TỪ CHỐI kèm lý do; khách nhận lý do và nút liên hệ admin. */
 async function reject(bot, claimId, response, actor) {
     const claim = get(claimId);
@@ -188,4 +221,4 @@ async function reject(bot, claimId, response, actor) {
     } catch (e) { /* khách có thể đã chặn bot */ }
 }
 
-module.exports = { REASONS, eligibility, eligibleOrders, createClaim, list, get, countOpen, replace, reject, supportKeyboard };
+module.exports = { REASONS, eligibility, eligibleOrders, createClaim, list, get, countOpen, replace, reject, refund, supportKeyboard };

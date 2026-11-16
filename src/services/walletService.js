@@ -19,6 +19,7 @@ const TYPES = {
     duplicate: 'Chuyển trùng (giữ trong ví)',
     adjust: 'Điều chỉnh',
     refund: 'Hoàn tiền',
+    reclaim: 'Trừ lại tiền chuyển thiếu (đơn đã giao tay)',
 };
 
 const vnd = (n) => new Intl.NumberFormat('vi-VN').format(n) + 'đ';
@@ -34,11 +35,11 @@ function getBalance(userId) {
 
 const refExists = (ref) => !!(ref && db.prepare('SELECT 1 FROM wallet_transactions WHERE ref = ?').get(ref));
 
-function insertRow(userId, amount, type, { ref = null, note = null, actor = null } = {}) {
+function insertRow(userId, amount, type, { ref = null, note = null, actor = null, orderId = null } = {}) {
     db.prepare(`
-        INSERT INTO wallet_transactions (user_id, amount, type, ref, balance_after, note, staff_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(userId, amount, type, ref, getBalance(userId), note, actor && actor.id ? actor.id : null);
+        INSERT INTO wallet_transactions (user_id, amount, type, ref, balance_after, note, staff_id, order_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(userId, amount, type, ref, getBalance(userId), note, actor && actor.id ? actor.id : null, orderId);
 }
 
 /** Cộng ví. Trả về false nếu mã tham chiếu đã dùng (không cộng lần nữa). */
@@ -111,7 +112,7 @@ async function payOrder(bot, orderId, userId) {
     let result;
     try {
         db.transaction(() => {
-            debit(userId, order.total_price, 'purchase', { ref: 'order:' + orderId, note: `Đơn #${orderId}` });
+            debit(userId, order.total_price, 'purchase', { ref: 'order:' + orderId, orderId, note: `Đơn #${orderId}` });
             result = orderService.confirmAndDeliver(orderId);
             if (!result.success) throw new Error(result.error);
         })();
@@ -132,6 +133,63 @@ async function payOrder(bot, orderId, userId) {
     return { ok: true };
 }
 
+/** Tiền chuyển thiếu của một đơn còn đang giữ trong ví khách (chưa bị trừ lại). */
+function heldFor(orderId) {
+    return db.prepare(`
+        SELECT COALESCE(SUM(amount), 0) AS v FROM wallet_transactions
+        WHERE order_id = ? AND type IN ('underpay', 'reclaim')
+    `).get(orderId).v;
+}
+
+/**
+ * Đơn được người trong shop GIAO TAY (bấm xác nhận) trong khi tiền chuyển thiếu của đơn đang giữ trong ví:
+ * trừ lại khoản đó (khách đã nhận hàng nên khoản thiếu được tính vào đơn). Khách đã tiêu bớt thì trừ phần còn lại
+ * và báo chủ shop phần thiếu. Chỉ chạy một lần mỗi đơn.
+ */
+async function reclaimUnderpay(bot, orderId) {
+    const order = db.prepare('SELECT id, user_id FROM orders WHERE id = ?').get(orderId);
+    const due = order ? heldFor(orderId) : 0;
+    if (!(due > 0) || refExists('reclaim:' + orderId)) return 0;
+    const take = Math.min(due, getBalance(order.user_id));
+    if (take > 0) {
+        debit(order.user_id, take, 'reclaim', { ref: 'reclaim:' + orderId, orderId, note: `Đơn #${orderId} đã được giao` });
+    }
+    const i18n = require('../i18n');
+    if (take > 0 && bot) {
+        try {
+            await bot.telegram.sendMessage(order.user_id, i18n.t(i18n.langOf(order.user_id), 'reclaimed', {
+                id: orderId, amount: vnd(take), bal: vnd(getBalance(order.user_id)),
+            }), { parse_mode: 'HTML' });
+        } catch (e) { /* khách có thể đã chặn bot */ }
+    }
+    if (take < due && bot) {
+        await require('./notifyService').notifyTeam(bot,
+            `⚠️ Đơn #${orderId} được giao tay. Khách đã chuyển thiếu ${vnd(due)} (giữ trong ví) nhưng đã tiêu bớt, ` +
+            `chỉ trừ lại được ${vnd(take)}. Còn thiếu ${vnd(due - take)} — hãy liên hệ khách.`, {});
+    }
+    return take;
+}
+
+/** Hủy đơn ĐÃ TRẢ TIỀN (chưa giao được vì hết hàng) và hoàn đủ tiền đơn vào ví khách. Chỉ một lần. */
+async function refundOrder(bot, orderId, actor) {
+    let order;
+    db.transaction(() => {
+        order = db.prepare("SELECT * FROM orders WHERE id = ? AND status = 'paid'").get(orderId);
+        if (!order) return;
+        db.prepare("UPDATE orders SET status = 'refunded' WHERE id = ? AND status = 'paid'").run(orderId);
+        credit(order.user_id, order.total_price, 'refund', { ref: 'refund:order:' + orderId, orderId, note: `Hoàn đơn #${orderId}`, actor });
+    })();
+    if (!order) return { ok: false };
+    audit.log(actor, 'hoan-tien-don', { order_id: orderId, so_tien: order.total_price });
+    const i18n = require('../i18n');
+    try {
+        await bot.telegram.sendMessage(order.user_id, i18n.t(i18n.langOf(order.user_id), 'order_refunded', {
+            id: orderId, amount: vnd(order.total_price), bal: vnd(getBalance(order.user_id)),
+        }), { parse_mode: 'HTML' });
+    } catch (e) { /* khách có thể đã chặn bot */ }
+    return { ok: true };
+}
+
 /** Chủ shop điều chỉnh ví bằng tay (số dương = cộng, âm = trừ). */
 function adjust(userId, amount, reason, actor) {
     const note = String(reason || '').trim().slice(0, 200);
@@ -143,4 +201,7 @@ function adjust(userId, amount, reason, actor) {
     audit.log(actor, 'dieu-chinh-vi', { telegram_id: userId, so_tien: amount, ly_do: note });
 }
 
-module.exports = { TYPES, MIN_TOPUP, MAX_TOPUP, getBalance, credit, debit, history, createTopup, creditTopup, payOrder, adjust, vnd };
+module.exports = {
+    TYPES, MIN_TOPUP, MAX_TOPUP, getBalance, credit, debit, history, createTopup, creditTopup, payOrder, adjust, vnd,
+    heldFor, reclaimUnderpay, refundOrder,
+};

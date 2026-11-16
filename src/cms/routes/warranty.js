@@ -2,13 +2,14 @@
  * Trang Bảo hành: chủ shop và nhân viên DUYỆT đổi tài khoản mới hoặc TỪ CHỐI kèm lý do.
  */
 const warranty = require('../../services/warrantyService');
-const { wrap } = require('../middleware');
+const { wrap, requireRole } = require('../middleware');
 
-const STATUSES = ['open', 'replaced', 'rejected', 'all'];
+const STATUSES = ['open', 'replaced', 'refunded', 'rejected', 'all'];
 const MESSAGES = {
     replaced: { type: 'ok', text: 'Đã duyệt đổi và gửi tài khoản mới cho khách.' },
     unsent: { type: 'warn', text: 'Đã đổi nhưng CHƯA gửi được cho khách (khách có thể đã chặn bot). Hãy liên hệ khách.' },
     rejected: { type: 'ok', text: 'Đã từ chối và gửi lý do cho khách.' },
+    refunded: { type: 'ok', text: 'Đã hoàn tiền vào ví khách và báo cho khách.' },
 };
 
 module.exports = function registerWarranty(app, { bot } = {}) {
@@ -21,6 +22,7 @@ module.exports = function registerWarranty(app, { bot } = {}) {
             ...warranty.list({ status: st, page: req.query.page }),
             status: st,
             reasons: warranty.REASONS,
+            isOwner: req.user.role === 'owner',
             flash: MESSAGES[req.query.msg] || (req.query.err ? { type: 'bad', text: String(req.query.err).slice(0, 200) } : null),
             ...extra,
         });
@@ -32,6 +34,16 @@ module.exports = function registerWarranty(app, { bot } = {}) {
         try {
             const r = await warranty.replace(getBot(req), parseInt(req.params.id, 10), req.body.count, req.user);
             res.redirect(302, '/warranty?msg=' + (r.sent ? 'replaced' : 'unsent'));
+        } catch (err) {
+            res.redirect(302, '/warranty?err=' + encodeURIComponent(err.message));
+        }
+    }));
+
+    // Chỉ chủ shop: hoàn tiền vào ví thay vì đổi (vd. hết hàng để đổi)
+    app.post('/warranty/:id/refund', requireRole('owner'), wrap(async (req, res) => {
+        try {
+            await warranty.refund(getBot(req), parseInt(req.params.id, 10), req.body.count, req.user);
+            res.redirect(302, '/warranty?msg=refunded');
         } catch (err) {
             res.redirect(302, '/warranty?err=' + encodeURIComponent(err.message));
         }

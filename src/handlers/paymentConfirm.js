@@ -105,7 +105,7 @@ async function alertSendFailure(bot, orderId, error) {
  * Trả về { success, accounts, order, sent }: sent=false nghĩa là đã trừ kho nhưng KHÔNG gửi được cho khách
  * (admin được báo ngay và dùng /resend để gửi lại).
  */
-async function deliverOrder(bot, orderId) {
+async function deliverOrder(bot, orderId, { manual = false } = {}) {
     const result = orderService.confirmAndDeliver(orderId);
 
     if (!result.success) {
@@ -117,11 +117,34 @@ async function deliverOrder(bot, orderId) {
     result.sent = sent.ok;
     if (!sent.ok) await alertSendFailure(bot, orderId, sent.error);
     await require('../services/stockAlert').check(bot, result.order.product_id);
+    // Người trong shop giao tay: trừ lại tiền chuyển thiếu của đơn đang giữ trong ví khách
+    if (manual) await require('../services/walletService').reclaimUnderpay(bot, orderId);
 
     return result;
 }
 
+/**
+ * Sau khi nhập hàng: tự giao các đơn ĐÃ TRẢ TIỀN đang chờ hàng của sản phẩm đó, ai trả trước giao trước.
+ * Dừng khi hết hàng. Báo chủ shop / nhân viên số đơn đã tự giao. Trả về số đơn đã giao.
+ */
+async function deliverWaitingPaid(bot, productId) {
+    const waiting = orderService.paidWaiting(productId);
+    let delivered = 0;
+    for (const o of waiting) {
+        const r = await deliverOrder(bot, o.id);
+        if (!r.success) break;
+        delivered++;
+    }
+    if (delivered) {
+        await require('../services/notifyService').notifyTeam(bot,
+            `📦 Vừa nhập hàng: bot đã tự giao ${delivered} đơn đã trả tiền đang chờ hàng` +
+            (waiting.length > delivered ? ` (còn ${waiting.length - delivered} đơn chờ, kho chưa đủ).` : '.'), {});
+    }
+    return delivered;
+}
+
 module.exports.deliverOrder = deliverOrder;
+module.exports.deliverWaitingPaid = deliverWaitingPaid;
 module.exports.sendDelivery = sendDelivery;
 
 module.exports.alertSendFailure = alertSendFailure;

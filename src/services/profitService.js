@@ -23,10 +23,12 @@ function summary(since, until) {
         WHERE o.status = 'delivered' AND o.delivered_at >= ? AND o.delivered_at < ?
         GROUP BY o.product_id
     `).all(a, b);
+    // Đổi tài khoản: tính theo giá vốn; hoàn tiền vào ví: tính đúng số tiền đã hoàn
     const warrantyCost = db.prepare(`
-        SELECT COALESCE(SUM(c.replaced_count * COALESCE(c.unit_cost, p.cost_price, 0)), 0) AS v
+        SELECT COALESCE(SUM(CASE WHEN c.status = 'refunded' THEN COALESCE(c.refund_amount, 0)
+                                 ELSE c.replaced_count * COALESCE(c.unit_cost, p.cost_price, 0) END), 0) AS v
         FROM warranty_claims c LEFT JOIN products p ON p.id = c.product_id
-        WHERE c.status = 'replaced' AND c.resolved_at >= ? AND c.resolved_at < ?
+        WHERE c.status IN ('replaced', 'refunded') AND c.resolved_at >= ? AND c.resolved_at < ?
     `).get(a, b).v;
 
     const products = rows.map((r) => ({

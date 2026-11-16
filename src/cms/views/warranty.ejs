@@ -1,7 +1,7 @@
 <%- include('partials/header', { title: title }) %>
 <%
-  var tabs = [['open', 'Đang chờ duyệt'], ['replaced', 'Đã đổi'], ['rejected', 'Đã từ chối'], ['all', 'Tất cả']];
-  var stChip = { open: ['chip-warn', 'Đang chờ duyệt'], replaced: ['chip-ok', 'Đã đổi'], rejected: ['chip-bad', 'Đã từ chối'] };
+  var tabs = [['open', 'Đang chờ duyệt'], ['replaced', 'Đã đổi'], ['refunded', 'Đã hoàn tiền'], ['rejected', 'Đã từ chối'], ['all', 'Tất cả']];
+  var stChip = { open: ['chip-warn', 'Đang chờ duyệt'], replaced: ['chip-ok', 'Đã đổi'], refunded: ['chip-info', 'Đã hoàn tiền vào ví'], rejected: ['chip-bad', 'Đã từ chối'] };
 %>
 <div class="page-head">
   <div>
@@ -44,6 +44,13 @@
           <input name="count" inputmode="numeric" value="1" class="input-xs" aria-label="Số tài khoản đổi">
           <button class="btn btn-primary" type="submit">✅ Duyệt đổi tài khoản mới</button>
         </form>
+        <% if (isOwner) { %>
+        <form method="post" action="/warranty/<%= c.id %>/refund" class="toolbar" data-confirm="Hoàn tiền vào ví khách thay vì đổi tài khoản? (giá 1 tài khoản × số lượng)">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input name="count" inputmode="numeric" value="1" class="input-xs" aria-label="Số tài khoản hoàn tiền">
+          <button class="btn" type="submit">💰 Hoàn tiền vào ví</button>
+        </form>
+        <% } %>
         <form method="post" action="/warranty/<%= c.id %>/reject" class="toolbar">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
           <input name="response" maxlength="500" placeholder="Lý do từ chối (khách sẽ thấy)">
@@ -52,7 +59,7 @@
       </div>
     <% } else { %>
       <p class="muted small">
-        <%= c.status === 'replaced' ? 'Đã đổi ' + c.replaced_count + ' tài khoản' : 'Lý do từ chối: ' + (c.response || '') %>
+        <%= c.status === 'replaced' ? 'Đã đổi ' + c.replaced_count + ' tài khoản' : c.status === 'refunded' ? 'Đã hoàn ' + vnd(c.refund_amount || 0) + ' vào ví (' + c.replaced_count + ' tài khoản)' : 'Lý do từ chối: ' + (c.response || '') %>
         · bởi <%= c.staff_name || '—' %> · <%= dt(c.resolved_at) %>
       </p>
     <% } %>

@@ -47,6 +47,8 @@ module.exports = function registerStock(app, { bot } = {}) {
         if (!product) return;
         try {
             const r = productService.addStockLines(product.id, req.body.lines, {}, req.user);
+            // Giao trước cho khách đã trả tiền đang chờ hàng, rồi mới báo "hàng về" lên kênh (số còn lại đúng)
+            await require('../../handlers/paymentConfirm').deliverWaitingPaid(bot || req.app.locals.bot, product.id);
             await require('../../services/channelService').notifyRestock(bot || req.app.locals.bot, product.id, r.added);
             await require('../../services/stockAlert').check(bot || req.app.locals.bot, product.id); // nhập lên trên ngưỡng → mở lại cảnh báo
             res.redirect(302, `/products/${product.id}/stock?added=${r.added}&skipped=${r.skipped}`);

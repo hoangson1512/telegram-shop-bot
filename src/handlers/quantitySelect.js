@@ -215,7 +215,7 @@ module.exports = (bot) => {
             // ── AUTO DELIVERY: Has stock entries → deliver automatically ──
             ctx.answerCbQuery('⏳ Đang xử lý...');
             const { deliverOrder } = require('./paymentConfirm');
-            const result = await deliverOrder(bot, orderId);
+            const result = await deliverOrder(bot, orderId, { manual: true });
 
             if (result.success) {
                 ctx.editMessageText(

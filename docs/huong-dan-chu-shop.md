@@ -29,5 +29,12 @@ Nhân viên đăng nhập giống vậy (chủ shop điền ID Telegram cho họ
 
 ## Khi có sự cố
 - **Khách không nhận được hàng sau khi chuyển khoản**: mở trang quản lý → **Đơn hàng** → đơn đó → **Xác nhận & giao**.
+  Nếu đơn đó khách từng chuyển thiếu (tiền đang giữ trong ví), bot tự trừ lại khoản đó khi bạn giao.
+- **Khách quên / ghi sai nội dung chuyển khoản**: bot báo "Tiền vào KHÔNG có mã đơn". Hỏi ID Telegram của khách
+  (khách gõ `/myid`), rồi vào **Giao dịch** → dòng đó → nhập ID → **Cộng vào ví khách**. Khách dùng số dư để mua.
+- **Khách đã trả tiền nhưng hết hàng** (đơn "Đã trả tiền, chờ giao"): nhập hàng là bot **tự giao** (ai trả trước giao trước).
+  Không nhập hàng được thì vào đơn → **Hủy & hoàn tiền vào ví**.
+- **Bảo hành mà không còn hàng để đổi**: trang **Bảo hành** → **Hoàn tiền vào ví** (giá 1 tài khoản × số lượng).
+- Muốn trả tiền mặt cho khách thay vì vào ví: bạn tự chuyển khoản cho khách, rồi vào **Người dùng** → khách đó → **Điều chỉnh ví** (số âm) để trừ.
 - **Bot không trả lời**: bấm `1. Chay bot`, đợi 1 phút. Vẫn không được thì bấm `6. Xem nhat ky bot` và gửi vài dòng cuối cho kỹ thuật.
 - **Đổi ngân hàng / Gmail / ID admin**: trang quản lý → **Cài đặt** (phải nhập lại mật khẩu, bot báo Telegram cho chủ shop).

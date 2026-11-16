@@ -213,6 +213,11 @@ try { db.exec('ALTER TABLE products ADD COLUMN cost_price INTEGER'); } catch (e)
 try { db.exec('ALTER TABLE orders ADD COLUMN unit_cost INTEGER'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE warranty_claims ADD COLUMN unit_cost INTEGER'); } catch (e) { /* already exists */ }
 
+// Ví: giao dịch gắn với đơn nào (để trừ lại tiền chuyển thiếu khi đơn được giao tay, hoàn tiền đơn)
+try { db.exec('ALTER TABLE wallet_transactions ADD COLUMN order_id INTEGER'); } catch (e) { /* already exists */ }
+// Bảo hành: số tiền đã hoàn vào ví (khi không có hàng để đổi)
+try { db.exec('ALTER TABLE warranty_claims ADD COLUMN refund_amount INTEGER'); } catch (e) { /* already exists */ }
+
 // Báo sắp hết hàng: mức đã báo (0 = bình thường, 1 = đã báo sắp hết, 2 = đã báo hết)
 try { db.exec('ALTER TABLE products ADD COLUMN stock_alert_level INTEGER DEFAULT 0'); } catch (e) { /* already exists */ }
 

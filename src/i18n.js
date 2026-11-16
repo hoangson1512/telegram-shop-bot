@@ -15,6 +15,7 @@ const STATUS = {
         delivered: '✅ Đã giao hàng',
         expired: '⌛ Hết hạn thanh toán (nếu bạn đã chuyển khoản, hàng vẫn được giao tự động)',
         cancelled: '❌ Đã hủy',
+        refunded: '💰 Đã hoàn tiền vào ví',
     },
     zh: {
         pending: '⏳ 等待付款',
@@ -22,6 +23,7 @@ const STATUS = {
         delivered: '✅ 已发货',
         expired: '⌛ 付款已过期（如果您已转账，仍会自动发货）',
         cancelled: '❌ 已取消',
+        refunded: '💰 已退款到钱包',
     },
 };
 
@@ -208,6 +210,9 @@ const vi = {
         `💰 Đơn #${v.id} đã được xử lý trước đó, nên khoản chuyển thêm ${v.amount} đã được cộng vào ví của bạn.\n` +
         `Số dư hiện tại: <b>${v.bal}</b> — dùng để mua đơn sau.`,
     btn_pay_order: (v) => `💰 Trả đơn #${v.id} bằng số dư (${v.total})`,
+    reclaimed: (v) => `✅ Đơn #${v.id} đã được shop xác nhận và giao. Khoản ${v.amount} bạn chuyển trước đó (đang giữ trong ví) đã được tính vào đơn này.\nSố dư hiện tại: <b>${v.bal}</b>.`,
+    order_refunded: (v) => `💰 Đơn #${v.id} không giao được (hết hàng) nên shop đã hoàn ${v.amount} vào ví của bạn.\nSố dư hiện tại: <b>${v.bal}</b> — dùng để mua món khác.`,
+    wr_refunded: (v) => `💰 Yêu cầu bảo hành đơn #${v.id}: shop đã hoàn ${v.amount} vào ví của bạn.\nSố dư hiện tại: <b>${v.bal}</b>.`,
     wallet_adjust_plus: (v) => `💰 Ví của bạn vừa được cộng ${v.amount}.\nLý do: ${v.reason}\nSố dư hiện tại: ${v.bal}`,
     wallet_adjust_minus: (v) => `💰 Ví của bạn vừa được trừ ${v.amount}.\nLý do: ${v.reason}\nSố dư hiện tại: ${v.bal}`,
 
@@ -422,6 +427,9 @@ const zh = {
         `💰 订单 #${v.id} 之前已处理，这笔额外转账 ${v.amount} 已存入您的钱包。\n` +
         `当前余额：<b>${v.bal}</b> — 可用于下次购物。`,
     btn_pay_order: (v) => `💰 用余额支付订单 #${v.id} (${v.total})`,
+    reclaimed: (v) => `✅ 订单 #${v.id} 已由本店确认并发货。您之前转账的 ${v.amount}（存于钱包）已计入此订单。\n当前余额：<b>${v.bal}</b>。`,
+    order_refunded: (v) => `💰 订单 #${v.id} 因缺货无法发货，本店已退还 ${v.amount} 到您的钱包。\n当前余额：<b>${v.bal}</b> — 可用于购买其他商品。`,
+    wr_refunded: (v) => `💰 订单 #${v.id} 的保修申请：本店已退还 ${v.amount} 到您的钱包。\n当前余额：<b>${v.bal}</b>。`,
     wallet_adjust_plus: (v) => `💰 您的钱包增加了 ${v.amount}。\n原因：${v.reason}\n当前余额：${v.bal}`,
     wallet_adjust_minus: (v) => `💰 您的钱包扣除了 ${v.amount}。\n原因：${v.reason}\n当前余额：${v.bal}`,
 

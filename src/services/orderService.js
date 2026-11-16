@@ -54,6 +54,11 @@ const orderService = {
   /**
    * Get user's recent orders
    */
+  /** Đơn đã trả tiền nhưng chưa có hàng của một sản phẩm, ai trả trước đứng trước. */
+  paidWaiting(productId) {
+    return db.prepare("SELECT * FROM orders WHERE product_id = ? AND status = 'paid' ORDER BY paid_at, id").all(productId);
+  },
+
   getRecentByUser(userId, limit = 5) {
     return db.prepare(`
       SELECT o.*, p.name as product_name, p.name_zh as product_name_zh
