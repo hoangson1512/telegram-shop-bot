@@ -6,6 +6,7 @@
 4. Bat tu chay khi mo may: tu gio mo may la bot tu chay (nen bam 1 lan)
 5. Tat tu chay khi mo may: bo tu chay
 6. Xem nhat ky bot       : xem loi khi can nho ky thuat
+7. Cai dat ban dau       : nhap token bot, ID chu shop, mat khau sao luu (lam 1 lan)
 
 An toan: khong dua ai file .env, ma dang nhap, mat khau Gmail.
 Huong dan day du: docs\huong-dan-chu-shop.md

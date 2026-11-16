@@ -10,6 +10,15 @@ Mọi nút bấm nằm trong thư mục **`Dieu khien bot`** (trong thư mục b
 | `4. Bat tu chay khi mo may` | Từ giờ mở máy là bot tự chạy (nên bấm 1 lần). |
 | `5. Tat tu chay khi mo may` | Bỏ tự chạy khi mở máy. |
 | `6. Xem nhat ky bot` | Mở nhật ký. Khi nhờ kỹ thuật kiểm tra lỗi, gửi vài dòng cuối. |
+| `7. Cai dat ban dau` | Nhập / đổi **token bot**, **ID Telegram chủ shop**, **mật khẩu sao lưu** (mở trang riêng trên máy). |
+
+## Thông tin bí mật cất ở đâu
+- Token bot, ID admin, mật khẩu sao lưu, mật khẩu Gmail… được cất **ngoài thư mục bot**, tại
+  `%APPDATA%\PikapuShopBot\bot.env`, và khóa để **chỉ tài khoản Windows của bạn** đọc được.
+  Nhờ vậy gửi/nén thư mục bot cho người khác cũng không lộ bí mật.
+- Lần đầu bấm `7. Cai dat ban dau` → **Lưu**: file `.env` cũ trong thư mục bot được chuyển sang chỗ cất rồi xóa.
+- Ngân hàng, Gmail, ID admin, tên shop… sửa trên **trang quản lý → Cài đặt** (đổi ngân hàng/Gmail/ID admin phải nhập lại mật khẩu
+  và bot báo Telegram cho chủ shop). Token bot và mật khẩu sao lưu chỉ sửa bằng nút số 7 trên máy chạy bot.
 
 Bot **tự bật lại** nếu bị tắt ngang, và **tự thử lại** khi mạng chập chờn.
 

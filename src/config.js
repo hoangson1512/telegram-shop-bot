@@ -1,4 +1,5 @@
-require('dotenv').config();
+// Thông tin bí mật cất ngoài thư mục bot (xem src/secretsFile.js), rồi .env cũ nếu còn
+require('./secretsFile').load();
 
 module.exports = {
     BOT_TOKEN: process.env.BOT_TOKEN,
