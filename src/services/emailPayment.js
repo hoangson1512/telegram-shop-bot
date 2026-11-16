@@ -356,25 +356,39 @@ function getHealth() {
     return healthState;
 }
 
-/** Bắt đầu vòng lặp kiểm tra email. */
-function start(bot) {
-    const { USER, APP_PASSWORD, FROM, INTERVAL } = config.EMAIL;
-    if (!USER || !APP_PASSWORD) {
-        console.log('📧 Chưa cấu hình GMAIL_USER / GMAIL_APP_PASSWORD -> tắt tự động xác nhận qua email (vẫn xác nhận tay được).');
-        return;
-    }
-    if (FROM.length === 0) {
-        console.log('📧 Chưa đặt BANK_EMAIL_FROM -> TẮT tự động xác nhận (bắt buộc khai báo email ngân hàng để chống giả mạo).');
-        return;
-    }
+/** Lý do chưa thể đọc Gmail (null = đủ cấu hình). Đọc config lúc gọi để thay đổi từ CMS có hiệu lực ngay. */
+function missingConfig() {
+    const { USER, APP_PASSWORD, FROM } = config.EMAIL;
+    if (!USER || !APP_PASSWORD) return 'Chưa cấu hình Gmail / mật khẩu ứng dụng -> tắt tự động xác nhận qua email (vẫn xác nhận tay được).';
+    if (!FROM || FROM.length === 0) return 'Chưa đặt email ngân hàng gửi thông báo -> TẮT tự động xác nhận (bắt buộc để chống giả mạo).';
+    return null;
+}
 
+/**
+ * Bắt đầu vòng lặp kiểm tra email. Vòng lặp luôn chạy; mỗi lần đọc lại cấu hình, nên đặt/đổi Gmail trên CMS
+ * là có hiệu lực ngay mà không cần khởi động lại bot.
+ * @returns {{tick: () => Promise<void>, stop: () => void}}
+ */
+function start(bot, { poll = pollOnce } = {}) {
     const health = createHealthTracker((text) => notifyAdmin(bot, text));
     let running = false;
+    let lastNote = null;
+
     const tick = async () => {
         if (running) return;
+        const missing = missingConfig();
+        if (missing) {
+            healthState = 'off';
+            if (lastNote !== missing) { console.log('📧 ' + missing); lastNote = missing; }
+            return;
+        }
+        if (lastNote !== 'on') {
+            console.log(`📧 Bật tự động xác nhận qua Gmail (${config.EMAIL.USER}), kiểm tra mỗi ${config.EMAIL.INTERVAL}s.`);
+            lastNote = 'on';
+        }
         running = true;
         try {
-            await pollOnce(bot);
+            await poll(bot);
             healthState = 'ok';
             await health.ok();
         } catch (err) {
@@ -386,10 +400,10 @@ function start(bot) {
         }
     };
 
-    healthState = 'ok';
-    console.log(`📧 Bật tự động xác nhận qua Gmail (${USER}), kiểm tra mỗi ${INTERVAL}s.`);
     tick();
-    setInterval(tick, INTERVAL * 1000);
+    const timer = setInterval(tick, config.EMAIL.INTERVAL * 1000);
+    if (timer.unref) timer.unref();
+    return { tick, stop: () => clearInterval(timer) };
 }
 
 module.exports = { start, getHealth, handleEmail, extractCode, extractAmount, htmlToText, isAuthentic, looksOutgoing, createHealthTracker };

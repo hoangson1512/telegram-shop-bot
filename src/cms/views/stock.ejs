@@ -35,10 +35,16 @@
   <h3>🔒 Nội dung kho (chưa bán)</h3>
   <% if (!items) { %>
     <p class="muted small">Nội dung được ẩn để tránh lộ tài khoản. Mỗi lần xem đều được ghi lại.</p>
-    <form method="post" action="/products/<%= product.id %>/stock/reveal">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <button class="btn" type="submit">👁️ Hiện nội dung</button>
-    </form>
+    <div class="actions">
+      <form method="post" action="/products/<%= product.id %>/stock/reveal">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn" type="submit">👁️ Hiện nội dung</button>
+      </form>
+      <form method="post" action="/products/<%= product.id %>/stock/clear" data-confirm="Xóa TOÀN BỘ <%= available %> tài khoản chưa bán của sản phẩm này? Không hoàn tác được (trừ khi khôi phục từ bản sao lưu).">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn btn-danger" type="submit">🗑️ Xóa toàn bộ kho chưa bán</button>
+      </form>
+    </div>
   <% } else if (!items.length) { %>
     <p class="muted">Kho trống.</p>
   <% } else { %>

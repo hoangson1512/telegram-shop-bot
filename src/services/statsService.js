@@ -43,4 +43,15 @@ function botStatus() {
     return { uptimeSec: Math.floor(process.uptime()), email, lastBackupDay, pendingOrders, maintenance };
 }
 
-module.exports = { today, botStatus, localDayStartUtc, LOW_STOCK };
+/** Tổng từ trước tới nay (như bảng admin trong Telegram). */
+function totals() {
+    const sold = db.prepare("SELECT COUNT(*) AS c, COALESCE(SUM(total_price), 0) AS revenue FROM orders WHERE status = 'delivered'").get();
+    return {
+        users: db.prepare('SELECT COUNT(*) AS c FROM users').get().c,
+        deliveredOrders: sold.c,
+        revenue: sold.revenue,
+        stockAvailable: db.prepare('SELECT COUNT(*) AS c FROM stock WHERE is_sold = 0').get().c,
+    };
+}
+
+module.exports = { today, totals, botStatus, localDayStartUtc, LOW_STOCK };

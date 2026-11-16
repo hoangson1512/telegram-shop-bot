@@ -131,3 +131,6 @@ textarea { min-height: 140px; resize: vertical; font-family: ui-monospace, Conso
   .nav-group { display: none; }
   .content { padding: 20px 16px; }
 }
+.qr-preview { width: 180px; height: 180px; background: #fff; border-radius: 12px; padding: 6px; }
+h4 { margin: 8px 0 0; color: #c7c2ff; }
+.form-row > label { align-self: start; }

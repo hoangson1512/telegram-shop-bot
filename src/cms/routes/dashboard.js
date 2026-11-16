@@ -9,12 +9,14 @@ function formatUptime(sec) {
 module.exports = function registerDashboard(app) {
     app.get('/', wrap(async (req, res) => {
         const t = stats.today();
+        const all = stats.totals();
         const s = stats.botStatus();
         const isOwner = req.user.role === 'owner';
         res.render('dashboard', {
             title: 'Dashboard',
             isOwner,
             today: isOwner ? t : { ...t, revenue: undefined },
+            totals: isOwner ? all : { ...all, revenue: undefined },
             status: { ...s, uptimeText: formatUptime(s.uptimeSec) },
         });
     }));

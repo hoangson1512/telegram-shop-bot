@@ -16,3 +16,19 @@ document.addEventListener('change', function (e) {
   reader.onload = function () { target.value = String(reader.result || ''); };
   reader.readAsText(file, 'utf-8');
 });
+
+// QR thử trên trang Cài đặt: cập nhật ngay khi đổi ngân hàng/số tài khoản (để quét kiểm tra TRƯỚC khi lưu)
+document.addEventListener('input', updateQr);
+document.addEventListener('change', updateQr);
+function updateQr(e) {
+  var form = e.target.closest && e.target.closest('[data-qr-form]');
+  if (!form) return;
+  var sel = form.querySelector('[data-qr-bin]'), custom = form.querySelector('[data-qr-bin-custom]');
+  var acc = form.querySelector('[data-qr-account]'), img = form.querySelector('[data-qr-img]');
+  if (!sel || !acc || !img) return;
+  var bin = sel.value === 'khac' ? custom.value.trim() : sel.value;
+  var account = acc.value.replace(/\s+/g, '');
+  if (/^[0-9]{6}$/.test(bin) && /^[A-Za-z0-9]{4,24}$/.test(account)) {
+    img.src = '/settings/bank-qr.png?bin=' + encodeURIComponent(bin) + '&account=' + encodeURIComponent(account);
+  }
+}

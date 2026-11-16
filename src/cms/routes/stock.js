@@ -32,7 +32,10 @@ module.exports = function registerStock(app) {
         if (!product) return;
         const added = parseInt(req.query.added, 10);
         const skipped = parseInt(req.query.skipped, 10);
-        const flash = Number.isFinite(added)
+        const cleared = parseInt(req.query.cleared, 10);
+        const flash = Number.isFinite(cleared)
+            ? { type: 'ok', text: `Đã xóa ${cleared} tài khoản chưa bán khỏi kho.` }
+            : Number.isFinite(added)
             ? { type: 'ok', text: `Đã thêm ${added} tài khoản, bỏ qua ${Number.isFinite(skipped) ? skipped : 0} dòng trùng.` }
             : null;
         render(req, res, product, { flash });
@@ -48,6 +51,14 @@ module.exports = function registerStock(app) {
         } catch (err) {
             render(req, res, product, { status: 400, error: err.message });
         }
+    }));
+
+    // Chỉ chủ shop: xóa toàn bộ hàng chưa bán (như /clearstock)
+    app.post('/products/:id/stock/clear', requireRole('owner'), wrap(async (req, res) => {
+        const product = load(req, res);
+        if (!product) return;
+        const removed = productService.clearUnsoldStock(product.id, req.user);
+        res.redirect(302, `/products/${product.id}/stock?cleared=${removed}`);
     }));
 
     // Chỉ chủ shop xem nội dung (POST để không nằm trong lịch sử trình duyệt, có ghi nhật ký)

@@ -4,17 +4,9 @@ const settings = require('../../services/settingsService');
 const audit = require('../../services/auditService');
 const broadcastService = require('../../services/broadcastService');
 const { wrap, requireRole } = require('../middleware');
+const view = require('../settingsView');
 
-const MESSAGES = {
-    saved: { type: 'ok', text: 'Đã lưu cài đặt. Bot dùng ngay, không cần khởi động lại.' },
-    maint_on: { type: 'warn', text: 'Đã TẠM DỪNG bán. Khách mua mới sẽ thấy lời nhắn bảo trì; đơn đã chuyển khoản vẫn được giao.' },
-    maint_off: { type: 'ok', text: 'Đã mở bán lại.' },
-    backup_ok: { type: 'ok', text: 'Đã sao lưu (mã hoá) và gửi file vào chat sao lưu.' },
-    backup_local: { type: 'warn', text: 'Đã sao lưu trên máy nhưng chưa gửi ra ngoài được. Xem tin báo trong Telegram.' },
-    backup_fail: { type: 'bad', text: 'Sao lưu thất bại. Xem tin báo trong Telegram.' },
-    backup_nopass: { type: 'bad', text: 'Chưa đặt BACKUP_PASSPHRASE trong .env nên chưa sao lưu được.' },
-    started: { type: 'ok', text: 'Đang gửi thông báo. Kết quả sẽ được báo cho chủ shop trong Telegram.' },
-};
+const MESSAGES = view.MESSAGES;
 
 /** Kiểm tra form cài đặt; trả về giá trị chuẩn hóa hoặc ném lỗi tiếng Việt. */
 function validate(body) {
@@ -39,22 +31,7 @@ module.exports = function registerSettings(app, { bot } = {}) {
     const ownerOnly = requireRole('owner');
     const getBot = (req) => bot || req.app.locals.bot;
 
-    const renderSettings = (req, res, status = 200, error = null, values = null) => {
-        res.status(status).render('settings', {
-            title: 'Cài đặt',
-            values: values || {
-                shop_name: config.SHOP_NAME,
-                support_contact: config.SUPPORT_CONTACT,
-                zalo_url: config.ZALO_URL,
-                order_expire_minutes: config.ORDER_EXPIRE_MINUTES,
-            },
-            maintenance: settings.isMaintenance(),
-            backupEnabled: !!config.BACKUP.PASSPHRASE,
-            logs: audit.recent(30),
-            error,
-            flash: MESSAGES[req.query.msg] || null,
-        });
-    };
+    const renderSettings = (req, res, status = 200, error = null, values = null) => view.render(req, res, status, { error, values });
 
     app.get('/settings', ownerOnly, wrap(async (req, res) => renderSettings(req, res)));
 

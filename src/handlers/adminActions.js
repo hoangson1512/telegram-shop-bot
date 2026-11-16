@@ -488,15 +488,18 @@ Khách có thể đã chặn bot, hãy liên hệ khách (Zalo/Telegram).`);
     // CÀI ĐẶT THANH TOÁN / SHOP
     // ═══════════════════════════════════════
 
-    // /setbank - View bank info (fixed to Techcombank)
+    // /setbank - Xem ngân hàng đang dùng (sửa trên trang quản lý → Cài đặt, có nhập lại mật khẩu)
     bot.command('setbank', adminOnly, (ctx) => {
+        const e = messages.esc;
+        const line = (b) =>
+            `├ Ngân hàng: <b>${e(b.NAME)}</b> (BIN <code>${e(b.BIN)}</code>)\n` +
+            `├ Số TK: <code>${e(b.ACCOUNT)}</code>\n` +
+            `└ Chủ TK: <b>${e(b.ACCOUNT_NAME)}</b>\n`;
         ctx.replyWithHTML(
-            `🏦 <b>THÔNG TIN NGÂN HÀNG</b>\n\n` +
-            `├ Ngân hàng: <b>${config.BANK.NAME}</b>\n` +
-            `├ BIN: <code>${config.BANK.BIN}</code>\n` +
-            `├ Số TK: <code>${config.BANK.ACCOUNT}</code>\n` +
-            `└ Chủ TK: <b>${config.BANK.ACCOUNT_NAME}</b>\n\n` +
-            `✅ QR VietQR thanh toán sử dụng thông tin trên.`
+            `🏦 <b>NGÂN HÀNG NHẬN TIỀN</b>\n\n` + line(config.BANK) +
+            (config.BANK2 ? `\n<b>Ngân hàng 2</b>\n` + line(config.BANK2) : '') +
+            `\n✅ QR VietQR thanh toán dùng thông tin trên.\n` +
+            `✏️ Sửa: trang quản lý → Cài đặt → Ngân hàng nhận tiền.`
         );
     });
 

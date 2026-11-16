@@ -16,6 +16,15 @@
   <div class="stat"><div class="stat-label">Sắp hết hàng</div><div class="stat-value"><%= today.lowStock.length %></div></div>
 </div>
 
+<div class="grid">
+  <div class="stat"><div class="stat-label">Tổng khách</div><div class="stat-value"><%= totals.users %></div></div>
+  <div class="stat"><div class="stat-label">Tổng đơn đã giao</div><div class="stat-value"><%= totals.deliveredOrders %></div></div>
+  <% if (isOwner) { %>
+  <div class="stat"><div class="stat-label">Tổng doanh thu</div><div class="stat-value"><%= vnd(totals.revenue) %></div></div>
+  <% } %>
+  <div class="stat"><div class="stat-label">Hàng còn trong kho</div><div class="stat-value"><%= totals.stockAvailable %></div></div>
+</div>
+
 <div class="form-row">
   <div class="card">
     <h3>🤖 Tình trạng bot</h3>

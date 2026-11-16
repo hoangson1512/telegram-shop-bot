@@ -59,6 +59,80 @@
   </form>
 </div>
 
+<%
+  var b1 = cfg.bank1 || {}, b2 = cfg.bank2 || {};
+  var inList = function (bin) { return banks.some(function (b) { return b.bin === bin; }); };
+%>
+<div class="card">
+  <h3>🏦 Ngân hàng nhận tiền</h3>
+  <div class="alert alert-warn">Đổi ngân hàng là đổi <b>nơi nhận tiền</b> của shop. Phải nhập lại mật khẩu; bot sẽ nhắn Telegram cho chủ shop mỗi lần đổi. Luôn quét "QR thử" bằng app ngân hàng trước khi bán.</div>
+  <form method="post" action="/settings/payment" class="form" data-qr-form>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% [['bank', b1, 'Ngân hàng 1 (chính)'], ['bank2', b2, 'Ngân hàng 2 (không bắt buộc — để trống số tài khoản để tắt)']].forEach(function (row) {
+         var p = row[0], b = row[1], custom = b.BIN && !inList(b.BIN); %>
+      <h4><%= row[2] %></h4>
+      <div class="form-row">
+        <label>Ngân hàng
+          <select name="<%= p %>_bin" <%= p === 'bank' ? 'data-qr-bin' : '' %>>
+            <% if (p === 'bank2') { %><option value="">— Không dùng —</option><% } %>
+            <% banks.forEach(function (bk) { %>
+              <option value="<%= bk.bin %>" <%= b.BIN === bk.bin ? 'selected' : '' %>><%= bk.name %> (<%= bk.bin %>)</option>
+            <% }) %>
+            <option value="khac" <%= custom ? 'selected' : '' %>>Khác (tự nhập mã BIN)</option>
+          </select>
+        </label>
+        <label>Mã BIN (nếu chọn "Khác")<input name="<%= p %>_bin_custom" inputmode="numeric" maxlength="6" value="<%= custom ? b.BIN : '' %>" <%= p === 'bank' ? 'data-qr-bin-custom' : '' %>></label>
+        <label>Tên ngân hàng (nếu chọn "Khác")<input name="<%= p %>_name" maxlength="40" value="<%= custom ? (b.NAME || '') : '' %>"></label>
+      </div>
+      <div class="form-row">
+        <label>Số tài khoản<input name="<%= p %>_account" maxlength="24" value="<%= b.ACCOUNT || '' %>" <%= p === 'bank' ? 'data-qr-account' : '' %>></label>
+        <label>Tên chủ tài khoản<input name="<%= p %>_account_name" maxlength="60" value="<%= b.ACCOUNT_NAME || '' %>"></label>
+      </div>
+    <% }) %>
+    <label>Email ngân hàng gửi thông báo biến động (để tự xác nhận; ví dụ <code>timo.vn</code>)
+      <input name="bank_email_from" maxlength="200" value="<%= cfg.emailFrom %>">
+    </label>
+    <div class="form-row">
+      <div>
+        <p class="muted small">QR thử (2.000đ, nội dung PAYTEST01 — chỉ quét để kiểm tra, không cần chuyển):</p>
+        <% if (b1.BIN && b1.ACCOUNT) { %><img class="qr-preview" alt="QR thử" data-qr-img src="/settings/bank-qr.png?bin=<%= encodeURIComponent(b1.BIN) %>&account=<%= encodeURIComponent(b1.ACCOUNT) %>"><% } else { %><img class="qr-preview" alt="QR thử" data-qr-img><% } %>
+      </div>
+      <label>Nhập lại mật khẩu đăng nhập để xác nhận
+        <input name="password" type="password" required autocomplete="current-password">
+      </label>
+    </div>
+    <div class="actions"><button class="btn btn-primary" type="submit">Lưu ngân hàng</button></div>
+  </form>
+</div>
+
+<div class="form-row">
+  <div class="card">
+    <h3>📧 Gmail tự xác nhận thanh toán</h3>
+    <form method="post" action="/settings/gmail" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>Địa chỉ Gmail nhận email ngân hàng<input name="gmail_user" maxlength="120" value="<%= cfg.gmailUser || '' %>" placeholder="shop.rieng@gmail.com"></label>
+      <label>Mật khẩu ứng dụng Gmail
+        <input name="gmail_app_password" type="password" autocomplete="new-password" placeholder="<%= cfg.gmailPassSet ? 'Đã đặt — để trống nếu không đổi' : 'Chưa đặt — dán 16 chữ cái từ Google' %>">
+      </label>
+      <p class="muted small"><%= cfg.gmailPassSet ? '🔒 Đã đặt (không bao giờ hiện lại).' : 'Chưa đặt.' %></p>
+      <label>Nhập lại mật khẩu đăng nhập để xác nhận<input name="password" type="password" required autocomplete="current-password"></label>
+      <div class="actions"><button class="btn btn-primary" type="submit">Lưu Gmail</button></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>👤 ID Telegram admin</h3>
+    <p class="muted small">Người nhận thông báo đơn mới và dùng được lệnh admin trong Telegram (lấy ID bằng lệnh <code>/myid</code> trong bot).</p>
+    <form method="post" action="/settings/admin" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>ID Telegram admin<input name="admin_id" inputmode="numeric" maxlength="15" value="<%= cfg.adminId || '' %>"></label>
+      <label>Nhập lại mật khẩu đăng nhập để xác nhận<input name="password" type="password" required autocomplete="current-password"></label>
+      <div class="actions"><button class="btn btn-primary" type="submit" >Lưu ID admin</button></div>
+    </form>
+    <p class="muted small">🔒 Vẫn giữ trong file <code>.env</code> (không sửa trên web vì an toàn): token bot, mật khẩu sao lưu, cổng/địa chỉ trang quản lý.</p>
+  </div>
+</div>
+
 <div class="card">
   <h3>📜 Nhật ký thao tác gần đây</h3>
   <% if (!logs.length) { %><p class="muted">Chưa có.</p><% } else { %>

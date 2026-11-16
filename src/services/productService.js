@@ -222,6 +222,13 @@ const productService = {
             .map((r) => ({ id: r.id, preview: reveal ? r.data : '••••••••••' }));
     },
 
+    /** Xóa toàn bộ hàng CHƯA BÁN của một sản phẩm (hàng đã bán giữ lại để gửi lại/đối soát). */
+    clearUnsoldStock(productId, actor = null) {
+        const removed = db.prepare('DELETE FROM stock WHERE product_id = ? AND is_sold = 0').run(productId).changes;
+        require('./auditService').log(actor, 'xoa-kho', { product_id: productId, removed });
+        return removed;
+    },
+
     stockCounts(productId) {
         return db.prepare(`
       SELECT SUM(CASE WHEN is_sold = 0 THEN 1 ELSE 0 END) AS available, COUNT(*) AS total
