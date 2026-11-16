@@ -39,6 +39,8 @@ function build(req, { error = null, values = null } = {}) {
         maintenance: settings.isMaintenance(),
         backupEnabled: !!config.BACKUP.PASSPHRASE,
         cfg: {
+            botName: settings.get('bot_name', ''),
+            botUsername: settings.get('bot_username', ''),
             bank1: config.BANK,
             bank2: config.BANK2,
             emailFrom: (config.EMAIL.FROM || []).join(', '),

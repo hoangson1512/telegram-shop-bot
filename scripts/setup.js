@@ -28,7 +28,7 @@ function page({ key, current, error, values = {} }) {
     const tokenState = current.BOT_TOKEN ? `Đã có (${esc(secrets.mask(current.BOT_TOKEN))}). Để trống = giữ nguyên.` : 'Chưa có — bắt buộc nhập.';
     const backupState = current.BACKUP_PASSPHRASE ? 'Đã có. Để trống = giữ nguyên.' : 'Chưa có (chưa bật sao lưu tự động).';
     return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cài đặt ban đầu · Pikapu Shop Bot</title>
+<title>Cài đặt ban đầu · Shop Bot</title>
 <style>
 body{font-family:system-ui,Segoe UI,Arial,sans-serif;background:#fbf7f2;color:#2b2118;margin:0;padding:24px}
 .card{max-width:620px;margin:0 auto;background:#fff;border:1px solid #eadfd3;border-radius:16px;padding:24px 28px;box-shadow:0 6px 24px #0000000d}

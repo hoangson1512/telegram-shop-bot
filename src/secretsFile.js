@@ -1,7 +1,7 @@
 /**
  * Thông tin BÍ MẬT của bot (token bot, ID admin, mật khẩu sao lưu, mật khẩu ứng dụng Gmail...) được CẤT
  * RA NGOÀI thư mục bot, trong thư mục riêng của tài khoản Windows đang dùng:
- *     Windows: %APPDATA%\PikapuShopBot\bot.env      Linux/VPS: ~/.config/pikapu-shop-bot/bot.env
+ *     Windows: %APPDATA%\ShopBot\bot.env      Linux/VPS: ~/.config/shop-bot/bot.env
  * Lý do: thư mục bot hay bị nén gửi cho người khác / chép sang máy khác / đưa lên mạng → không mang theo bí mật.
  * File được khóa quyền: chỉ tài khoản Windows hiện tại đọc được.
  *
@@ -16,8 +16,8 @@ const PROJECT_ENV = path.join(__dirname, '..', '.env');
 
 function secretPath() {
     if (process.env.BOT_ENV_FILE) return process.env.BOT_ENV_FILE;
-    if (process.platform === 'win32' && process.env.APPDATA) return path.join(process.env.APPDATA, 'PikapuShopBot', 'bot.env');
-    return path.join(os.homedir(), '.config', 'pikapu-shop-bot', 'bot.env');
+    if (process.platform === 'win32' && process.env.APPDATA) return path.join(process.env.APPDATA, 'ShopBot', 'bot.env');
+    return path.join(os.homedir(), '.config', 'shop-bot', 'bot.env');
 }
 
 /** Đọc file KEY=VALUE thành object (bỏ dòng trống, dòng #). */
@@ -76,7 +76,7 @@ function save(values, { secret = secretPath(), project = PROJECT_ENV, migrate = 
         if (/[\r\n]/.test(v)) throw new Error(`Giá trị ${k} không được xuống dòng.`);
     }
     fs.mkdirSync(path.dirname(secret), { recursive: true });
-    const body = '# Thông tin bí mật của Pikapu Shop Bot — KHÔNG gửi file này cho ai.\n' +
+    const body = '# Thông tin bí mật của Shop Bot — KHÔNG gửi file này cho ai.\n' +
         '# Sửa bằng nút "7. Cai dat ban dau" trong thư mục "Dieu khien bot".\n' +
         Object.entries(merged).map(([k, v]) => `${k}=${v}`).join('\n') + '\n';
     const tmp = secret + '.tmp';

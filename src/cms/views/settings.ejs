@@ -48,7 +48,9 @@
   <form method="post" action="/settings" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="form-row">
-      <label>Tên shop<input name="shop_name" required maxlength="60" value="<%= values.shop_name || '' %>"></label>
+      <label>Tên shop<input name="shop_name" required maxlength="60" value="<%= values.shop_name || '' %>">
+        <% if (cfg.botName) { %><span class="muted small">Bot Telegram: <b><%= cfg.botName %></b><%= cfg.botUsername ? ' (@' + cfg.botUsername + ')' : '' %>. Chưa đặt tên shop thì dùng tên bot.</span><% } %>
+      </label>
       <label>Liên hệ Telegram (@username)<input name="support_contact" maxlength="33" value="<%= values.support_contact || '' %>" placeholder="@ten_ho_tro"></label>
     </div>
     <div class="form-row">

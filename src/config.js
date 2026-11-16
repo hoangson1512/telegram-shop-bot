@@ -65,8 +65,10 @@ module.exports = {
     },
 
     // Shop
-    SHOP_NAME: process.env.SHOP_NAME || 'Starizzi Shop',
-    SUPPORT_CONTACT: process.env.SUPPORT_CONTACT || '@starizzi_support',
+    // Tên shop: đặt trên trang quản lý → Cài đặt; chưa đặt thì dùng tên của bot Telegram (lấy khi bot khởi động)
+    SHOP_NAME: process.env.SHOP_NAME || 'Shop',
+    // Telegram hỗ trợ (vd. @ten_admin); để trống thì bot không hiện nút Telegram hỗ trợ. Sửa trên trang quản lý → Cài đặt
+    SUPPORT_CONTACT: process.env.SUPPORT_CONTACT || '',
     // Link Zalo hỗ trợ, ví dụ https://zalo.me/0912345678 (để trống nếu không dùng)
     ZALO_URL: (process.env.ZALO_URL || '').trim(),
 };

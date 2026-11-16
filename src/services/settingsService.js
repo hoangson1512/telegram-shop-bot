@@ -42,8 +42,8 @@ function bankFrom(prefix) {
 
 /** Đưa các cài đặt đã lưu vào `config` (gọi khi khởi động và sau mỗi lần sửa). */
 function applyToConfig() {
-    const shop = get('shop_name');
-    if (shop) config.SHOP_NAME = shop;
+    // Tên shop: trang quản lý → .env cũ → tên bot Telegram (tự lấy khi bot khởi động) → "Shop"
+    config.SHOP_NAME = get('shop_name') || process.env.SHOP_NAME || get('bot_name') || 'Shop';
     const support = get('support_contact');
     if (support !== undefined) config.SUPPORT_CONTACT = support;
     const zalo = get('zalo_url');

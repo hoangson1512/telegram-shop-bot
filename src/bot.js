@@ -76,6 +76,15 @@ function launchBot() {
     launchAttempt++;
     bot.launch(() => {
         launchAttempt = 0;
+        // Nhớ tên + username của bot: tên shop mặc định (khi chủ shop chưa đặt) và hiện trên trang quản lý
+        try {
+            const settings = require('./services/settingsService');
+            if (bot.botInfo) {
+                settings.set('bot_name', bot.botInfo.first_name || bot.botInfo.username || '');
+                settings.set('bot_username', bot.botInfo.username || '');
+                settings.applyToConfig();
+            }
+        } catch (e) { /* không quan trọng */ }
         console.log(`🤖 ${config.SHOP_NAME} Bot đã khởi động! (số bản bot: 1)`);
         // Start Google Sheet auto-sync
         const { startAutoSync } = require('./services/sheetSync');
