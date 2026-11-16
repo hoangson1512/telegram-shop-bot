@@ -124,6 +124,28 @@ module.exports = function registerPaymentConfig(app, { bot } = {}) {
         res.redirect(302, '/settings?msg=gmail_saved');
     }));
 
+    // ── Cách đọc email ngân hàng ──
+    // Thử đọc một email mẫu (không lưu gì): xem bot có nhận ra mã đơn và số tiền không
+    app.post('/settings/email-test', ownerOnly, wrap(async (req, res) => {
+        const sample = String(req.body.sample || '').slice(0, 5000);
+        const r = require('../../services/emailPayment').analyze(sample);
+        view.render(req, res, 200, { emailTest: { sample, ...r } });
+    }));
+
+    // Chữ đứng trước số tiền: ảnh hưởng tới việc bot tự giao hàng → phải xác nhận (mã Telegram / mật khẩu)
+    app.post('/settings/email-format', ownerOnly, wrap(async (req, res) => {
+        if (!(await checkPassword(req))) return fail(req, res, WRONG_PASS);
+        const phrase = String(req.body.email_amount_phrase || '').trim();
+        if (phrase.length > 40) return fail(req, res, 'Chữ đứng trước số tiền tối đa 40 ký tự.');
+        if (/số dư|so du|balance/i.test(phrase)) return fail(req, res, 'Không dùng chữ "Số dư": bot sẽ đọc nhầm số dư tài khoản thành số tiền khách chuyển.');
+        settings.set('email_amount_phrase', phrase);
+        if (!phrase) config.EMAIL.AMOUNT_REGEX = process.env.EMAIL_AMOUNT_REGEX || '';
+        settings.applyToConfig();
+        audit.log(req.user, 'doi-cach-doc-email', { chu_truoc_so_tien: phrase || '(mặc định)' });
+        await alertOwners(req, `⚠️ Cách đọc số tiền trong email ngân hàng vừa đổi thành "${phrase || 'mặc định'}" bởi ${req.user.username} · ${stamp()}.`);
+        res.redirect(302, '/settings?msg=format_saved');
+    }));
+
     // ── ID Telegram admin ──
     app.post('/settings/admin', ownerOnly, wrap(async (req, res) => {
         if (!(await checkPassword(req))) return fail(req, res, WRONG_PASS);

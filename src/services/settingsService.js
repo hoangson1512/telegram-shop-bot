@@ -57,6 +57,9 @@ function applyToConfig() {
     // Ngân hàng nhận tiền
     if (get('bank1_account')) config.BANK = bankFrom('bank1');
     if (isSet('bank2_account')) config.BANK2 = get('bank2_account') ? bankFrom('bank2') : null;
+    // Chữ đứng trước số tiền trong email ngân hàng (chủ shop tự gõ trên trang Cài đặt) → mẫu đọc số tiền
+    const phrase = get('email_amount_phrase');
+    if (phrase) config.EMAIL.AMOUNT_REGEX = require('./emailPayment').phraseToRegex(phrase);
     const from = get('bank_email_from');
     if (from !== undefined) config.EMAIL.FROM = from.split(',').map((s) => s.trim()).filter(Boolean);
 

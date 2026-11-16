@@ -158,6 +158,38 @@
   </form>
 </div>
 
+<div class="card">
+  <h3>📨 Đọc email ngân hàng</h3>
+  <p class="muted small">Bot đọc email báo "tiền vào" của ngân hàng để tự xác nhận. Đã đọc sẵn được kiểu thường gặp: "+50.000 VND", "Số tiền: 50.000 VND", "vừa tăng 50.000 VND".
+    Ngân hàng của bạn viết khác thì <b>dán thử một email thật</b> bên dưới; nếu bot không đọc được số tiền, gõ <b>chữ đứng ngay trước số tiền</b> trong email đó.</p>
+  <div class="form-row">
+    <form method="post" action="/settings/email-test" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>🧪 Thử đọc email (dán nội dung email báo tiền vào; có thể che số tài khoản)
+        <textarea name="sample" maxlength="5000" placeholder="VD: Tài khoản ...1234 vừa tăng 50.000 VND lúc 10:20. Mô tả: PAYABC123"><%= emailTest ? emailTest.sample : '' %></textarea>
+      </label>
+      <div class="actions"><button class="btn" type="submit">Thử đọc</button></div>
+      <% if (emailTest) { %>
+        <table><tbody>
+          <tr><td>Số tiền đọc được</td><td><%- emailTest.amount !== null ? '<span class="chip chip-ok">' + vnd(emailTest.amount) + '</span>' : '<span class="chip chip-bad">Không đọc được</span>' %></td></tr>
+          <tr><td>Mã đơn / mã nạp</td><td><%- emailTest.code ? '<code>' + emailTest.code + '</code>' : '<span class="muted">Không có (email thật của khách sẽ có mã PAY... hoặc NAP...)</span>' %></td></tr>
+          <tr><td>Giống tiền RA?</td><td><%- emailTest.outgoing ? '<span class="chip chip-warn">Có — bot sẽ KHÔNG tự giao</span>' : '<span class="chip chip-ok">Không</span>' %></td></tr>
+        </tbody></table>
+        <% if (emailTest.amount === null) { %><p class="muted small">Không đọc được số tiền: gõ chữ đứng ngay trước số tiền vào ô bên cạnh (vd. <code>Số tiền GD</code>), lưu, rồi thử lại.</p><% } %>
+      <% } %>
+    </form>
+    <form method="post" action="/settings/email-format" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>Chữ đứng ngay trước số tiền (để trống = tự nhận các kiểu thường gặp)
+        <input name="email_amount_phrase" maxlength="40" value="<%= cfg.amountPhrase %>" placeholder="VD: Số tiền GD">
+      </label>
+      <p class="muted small">Không dùng chữ "Số dư" (đó là số dư tài khoản, không phải tiền khách chuyển).</p>
+      <%- include('partials/confirm-field') %>
+      <div class="actions"><button class="btn btn-primary" type="submit">Lưu cách đọc</button></div>
+    </form>
+  </div>
+</div>
+
 <div class="form-row">
   <div class="card">
     <h3>📧 Gmail tự xác nhận thanh toán</h3>

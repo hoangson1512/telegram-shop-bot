@@ -25,9 +25,10 @@ const MESSAGES = {
     channel_test_fail: { type: 'bad', text: 'Không gửi được vào kênh/nhóm. Kiểm tra bot đã là quản trị viên và @tên/ID kênh đúng chưa.' },
     channel_missing: { type: 'warn', text: 'Chưa khai báo kênh/nhóm.' },
     admin_saved: { type: 'ok', text: 'Đã đổi ID Telegram admin. Thông báo và lệnh admin trong Telegram chuyển sang ID mới.' },
+    format_saved: { type: 'ok', text: 'Đã lưu cách đọc số tiền trong email ngân hàng. Hãy dán một email thật vào ô "Thử đọc email" để kiểm tra.' },
 };
 
-function build(req, { error = null, values = null } = {}) {
+function build(req, { error = null, values = null, emailTest = null } = {}) {
     return {
         title: 'Cài đặt',
         values: values || {
@@ -54,6 +55,7 @@ function build(req, { error = null, values = null } = {}) {
             dailyReport: require('../services/reportService').enabled(),
             reportHours: require('../services/reportService').hours().join(','),
             emailPoll: config.EMAIL.INTERVAL,
+            amountPhrase: settings.get('email_amount_phrase', ''),
             channel: {
                 chat: settings.get('channel_chat', ''),
                 link: settings.get('channel_link', ''),
@@ -65,6 +67,7 @@ function build(req, { error = null, values = null } = {}) {
         },
         banks: BANKS,
         logs: audit.recent(30),
+        emailTest,
         error,
         flash: MESSAGES[req.query.msg] || null,
     };

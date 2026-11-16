@@ -85,6 +85,27 @@ function extractAmount(text, customRegex = '') {
 }
 
 /**
+ * Chủ shop không rành kỹ thuật chỉ cần gõ "chữ đứng ngay trước số tiền" trong email ngân hàng của họ
+ * (vd. "Số tiền GD", "Bien dong", "PS:") → bot tự đổi thành mẫu tìm số tiền.
+ */
+function phraseToRegex(phrase) {
+    const p = String(phrase || '').trim();
+    if (!p) return '';
+    const escaped = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    return `${escaped}\\s*[:：]?\\s*\\+?\\s*(\\d{1,3}(?:[.,]\\d{3})+|\\d{4,})`;
+}
+
+/** Thử đọc một email mẫu (nút "Thử đọc email" trên trang Cài đặt): mã đơn, số tiền, có giống tiền ra không. */
+function analyze(text, customRegex = config.EMAIL.AMOUNT_REGEX) {
+    const body = String(text || '');
+    return {
+        code: extractCode(body),
+        amount: extractAmount(body, customRegex),
+        outgoing: looksOutgoing(body),
+    };
+}
+
+/**
  * Chống giả mạo: Gmail ghi kết quả kiểm tra chữ ký vào header Authentication-Results.
  * Chỉ chấp nhận khi DKIM = pass và tên miền ký thuộc tên miền ngân hàng đã khai báo.
  */
@@ -508,4 +529,4 @@ function start(bot, { poll = pollOnce } = {}) {
     return { tick, stop: () => { stopped = true; clearTimeout(timer); } };
 }
 
-module.exports = { start, getHealth, handleEmail, extractCode, extractAmount, htmlToText, isAuthentic, looksOutgoing, createHealthTracker };
+module.exports = { start, getHealth, handleEmail, extractCode, extractAmount, htmlToText, isAuthentic, looksOutgoing, createHealthTracker, phraseToRegex, analyze };
