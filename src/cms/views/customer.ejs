@@ -73,7 +73,7 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label>Số tiền <input name="amount" inputmode="numeric" required value="<%= walletForm.amount || '' %>" placeholder="50000 hoặc -50000"></label>
     <label>Lý do (khách sẽ thấy) <input name="reason" maxlength="200" required value="<%= walletForm.reason || '' %>" placeholder="Ví dụ: Hoàn tiền đơn #12 bị lỗi"></label>
-    <label>Mật khẩu của bạn <input name="password" type="password" required autocomplete="current-password"></label>
+    <%- include('partials/confirm-field') %>
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu điều chỉnh</button></div>
   </form>
 </div>

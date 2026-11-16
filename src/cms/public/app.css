@@ -194,3 +194,7 @@ textarea { min-height: 130px; resize: vertical; font-family: ui-monospace, Conso
 .login-alt summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 14px; }
 .login-alt[open] summary { margin-bottom: 10px; }
 .input-sm { width: 160px !important; min-width: 0 !important; }
+
+/* Ô xác nhận thao tác quan trọng (mã Telegram hoặc mật khẩu) */
+.confirm-field { display: grid; gap: 6px; }
+.confirm-field .btn { justify-self: start; }

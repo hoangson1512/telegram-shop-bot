@@ -78,14 +78,8 @@ module.exports = function registerCustomers(app, { bot } = {}) {
         const walletForm = { amount: String(req.body.amount || ''), reason: String(req.body.reason || '') };
         const fail = (msg) => renderDetail(req, res, customer, { status: 400, error: msg, walletForm });
 
-        const key = 'xac-nhan:' + req.user.username;
-        const me = staffService.findByUsername(req.user.username);
-        const passOk = !loginLimiter.isLocked(req.ip, key) && !!me
-            && (await auth.verifyPasswordAsync(String(req.body.password || ''), me.password_hash));
-        if (!passOk) {
-            loginLimiter.fail(req.ip, key);
-            return fail('Mật khẩu không đúng. Nhập mật khẩu đăng nhập trang quản lý của bạn để xác nhận.');
-        }
+        const { confirmIdentity, WRONG } = require('../confirmIdentity');
+        if (!(await confirmIdentity(req))) return fail(WRONG);
         const raw = walletForm.amount.replace(/[.,\s]/g, '');
         if (!/^[+-]?\d{1,10}$/.test(raw) || Number(raw) === 0) return fail('Số tiền không hợp lệ. Ví dụ: 50000 để cộng, -50000 để trừ.');
         const amount = Number(raw);

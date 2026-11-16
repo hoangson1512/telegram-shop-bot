@@ -43,3 +43,27 @@ document.addEventListener('click', function (e) {
   document.cookie = 'cms_theme=' + next + '; Path=/; Max-Age=31536000; SameSite=Strict';
   btn.textContent = next === 'dark' ? '☀️' : '🌙';
 });
+
+// Nút "📱 Gửi mã qua Telegram" trong ô xác nhận: gửi mã mà không rời trang (giữ nguyên dữ liệu đang nhập)
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest && e.target.closest('[data-send-code]');
+  if (!btn) return;
+  e.preventDefault();
+  var form = btn.form;
+  var status = btn.parentNode.querySelector('[data-code-status]');
+  var csrf = form.querySelector('input[name=_csrf]');
+  btn.disabled = true;
+  if (status) status.textContent = 'Đang gửi mã...';
+  fetch('/confirm-code', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body: '_csrf=' + encodeURIComponent(csrf ? csrf.value : ''),
+    credentials: 'same-origin',
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (status) status.textContent = j.message;
+    var input = form.querySelector('input[name=password]');
+    if (j.ok && input) input.focus();
+  }).catch(function () {
+    if (status) status.textContent = 'Không gửi được mã. Hãy thử lại.';
+  }).then(function () { setTimeout(function () { btn.disabled = false; }, 3000); });
+});

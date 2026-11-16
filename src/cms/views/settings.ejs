@@ -118,7 +118,7 @@
 %>
 <div class="card">
   <h3>🏦 Ngân hàng nhận tiền</h3>
-  <div class="alert alert-warn">Đổi ngân hàng là đổi <b>nơi nhận tiền</b> của shop. Phải nhập lại mật khẩu; bot sẽ nhắn Telegram cho chủ shop mỗi lần đổi. Luôn quét "QR thử" bằng app ngân hàng trước khi bán.</div>
+  <div class="alert alert-warn">Đổi ngân hàng là đổi <b>nơi nhận tiền</b> của shop. Phải xác nhận bằng mã Telegram (hoặc mật khẩu); bot sẽ nhắn Telegram cho chủ shop mỗi lần đổi. Luôn quét "QR thử" bằng app ngân hàng trước khi bán.</div>
   <form method="post" action="/settings/payment" class="form" data-qr-form>
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <% [['bank', b1, 'Ngân hàng 1 (chính)'], ['bank2', b2, 'Ngân hàng 2 (không bắt buộc — để trống số tài khoản để tắt)']].forEach(function (row) {
@@ -150,9 +150,7 @@
         <p class="muted small">QR thử (2.000đ, nội dung PAYTEST01 — chỉ quét để kiểm tra, không cần chuyển):</p>
         <% if (b1.BIN && b1.ACCOUNT) { %><img class="qr-preview" alt="QR thử" data-qr-img src="/settings/bank-qr.png?bin=<%= encodeURIComponent(b1.BIN) %>&account=<%= encodeURIComponent(b1.ACCOUNT) %>"><% } else { %><img class="qr-preview" alt="QR thử" data-qr-img><% } %>
       </div>
-      <label>Nhập lại mật khẩu đăng nhập để xác nhận
-        <input name="password" type="password" required autocomplete="current-password">
-      </label>
+      <%- include('partials/confirm-field') %>
     </div>
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu ngân hàng</button></div>
   </form>
@@ -168,7 +166,7 @@
         <input name="gmail_app_password" type="password" autocomplete="new-password" placeholder="<%= cfg.gmailPassSet ? 'Đã đặt — để trống nếu không đổi' : 'Chưa đặt — dán 16 chữ cái từ Google' %>">
       </label>
       <p class="muted small"><%= cfg.gmailPassSet ? '🔒 Đã đặt (không bao giờ hiện lại).' : 'Chưa đặt.' %></p>
-      <label>Nhập lại mật khẩu đăng nhập để xác nhận<input name="password" type="password" required autocomplete="current-password"></label>
+      <%- include('partials/confirm-field') %>
       <div class="actions"><button class="btn btn-primary" type="submit">Lưu Gmail</button></div>
     </form>
   </div>
@@ -179,7 +177,7 @@
     <form method="post" action="/settings/admin" class="form">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <label>ID Telegram admin<input name="admin_id" inputmode="numeric" maxlength="15" value="<%= cfg.adminId || '' %>"></label>
-      <label>Nhập lại mật khẩu đăng nhập để xác nhận<input name="password" type="password" required autocomplete="current-password"></label>
+      <%- include('partials/confirm-field') %>
       <div class="actions"><button class="btn btn-primary" type="submit" >Lưu ID admin</button></div>
     </form>
     <p class="muted small">🔒 Token bot và mật khẩu sao lưu không sửa trên web (vì an toàn). Sửa trên máy chạy bot: bấm đúp <b>Dieu khien bot → 7. Cai dat ban dau</b>. Thông tin bí mật được cất ngoài thư mục bot, chỉ tài khoản Windows của bạn đọc được.</p>

@@ -15,4 +15,5 @@ module.exports.register = function register(app, deps) {
     require('./settings')(app, deps);
     require('./paymentConfig')(app, deps);
     require('./botOptions')(app, deps);
+    require('../confirmIdentity').registerConfirmCode(app, deps); // mã xác nhận thao tác qua Telegram
 };

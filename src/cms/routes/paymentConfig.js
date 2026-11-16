@@ -51,16 +51,10 @@ module.exports = function registerPaymentConfig(app, { bot } = {}) {
     const getBot = (req) => bot || req.app.locals.bot;
     const fail = (req, res, error) => view.render(req, res, 400, { error });
 
-    /** Nhập lại mật khẩu CMS cho thay đổi nhạy cảm; có giới hạn số lần sai (dùng chung bộ chống dò). */
-    const checkPassword = async (req) => {
-        const key = 'xac-nhan:' + req.user.username;
-        if (loginLimiter.isLocked(req.ip, key)) return false;
-        const me = staffService.findByUsername(req.user.username);
-        const ok = !!me && (await auth.verifyPasswordAsync(String(req.body.password || ''), me.password_hash));
-        if (!ok) loginLimiter.fail(req.ip, key);
-        return ok;
-    };
-    const WRONG_PASS = 'Mật khẩu không đúng. Nhập mật khẩu đăng nhập trang quản lý của bạn để xác nhận thay đổi.';
+    /** Xác nhận lại cho thay đổi nhạy cảm: mã Telegram hoặc mật khẩu; có giới hạn số lần sai. */
+    const { confirmIdentity, WRONG } = require('../confirmIdentity');
+    const checkPassword = (req) => confirmIdentity(req);
+    const WRONG_PASS = WRONG;
 
     /** Báo qua bot cho ID admin + mọi chủ shop có ID Telegram (+ extraIds). */
     const alertOwners = async (req, text, extraIds = []) => {
