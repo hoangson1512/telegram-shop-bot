@@ -43,7 +43,7 @@
       <label>Loại
         <select name="type">
           <% types.forEach(function (t) { %>
-            <option value="<%= t %>" <%= (v.type || 'Account') === t ? 'selected' : '' %>><%= ({ Account: 'Tài khoản (email|mật khẩu)', Key: 'Mã kích hoạt', Link: 'Link nâng cấp (khách bấm link, tự lên chính chủ)' })[t] || t %></option>
+            <option value="<%= t %>" <%= (v.type || 'Account') === t ? 'selected' : '' %>><%= ({ Account: 'Tài khoản (email|mật khẩu)', Key: 'Mã kích hoạt', Link: 'Link nâng cấp (khách chép link, tự lên chính chủ)' })[t] || t %></option>
           <% }) %>
         </select>
       </label>

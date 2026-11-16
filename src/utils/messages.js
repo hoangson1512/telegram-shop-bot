@@ -9,15 +9,14 @@ const shop = () => config.SHOP_NAME;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
- * Danh sách hàng giao cho khách theo loại sản phẩm:
- * - Link (vd. link Gemini khách tự lên chính chủ): để link trần cho Telegram tự biến thành link BẤM ĐƯỢC
- * - Account / Key: bọc <code> để khách chạm là chép
+ * Danh sách hàng giao cho khách. Mọi loại (Tài khoản, Mã kích hoạt, Link nâng cấp) đều bọc <code>
+ * để khách chạm là chép; chỉ tiêu đề đổi theo loại sản phẩm.
  */
 function itemsBlock(items, product, lang = 'vi', { title = true } = {}) {
     const type = ['Account', 'Key', 'Link'].includes(product && product.type) ? product.type : 'Account';
     let out = title ? i18n.t(lang, 'items_' + type) : '';
     items.forEach((it, i) => {
-        out += type === 'Link' ? `${i + 1}) ${esc(it)}\n` : `${i + 1})\n<code>${esc(it)}</code>\n`;
+        out += `${i + 1})\n<code>${esc(it)}</code>\n`;
     });
     return out;
 }
