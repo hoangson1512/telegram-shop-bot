@@ -130,7 +130,8 @@ function registerOrders(app, { bot } = {}) {
         orderService.setHandledBy(order.id, req.user.id);
         audit.log(req.user, 'huy-don', { order_id: order.id });
         try {
-            await getBot(req).telegram.sendMessage(order.user_id, `❌ Đơn hàng #${order.id} của bạn đã bị hủy. Liên hệ hỗ trợ nếu cần.`);
+            const i18n = require('../../i18n');
+            await getBot(req).telegram.sendMessage(order.user_id, i18n.t(i18n.langOf(order.user_id), 'order_cancelled_by_shop_id', { id: order.id }));
         } catch (e) { /* khách có thể đã chặn bot */ }
         back(res, order.id, 'cancelled');
     }));

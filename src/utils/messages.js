@@ -1,5 +1,6 @@
 const config = require('../config');
 const { formatPrice } = require('./keyboard');
+const i18n = require('../i18n');
 
 // Tên shop đọc lúc gọi (đổi từ CMS có hiệu lực ngay, không cần khởi động lại)
 const shop = () => config.SHOP_NAME;
@@ -7,107 +8,52 @@ const shop = () => config.SHOP_NAME;
 /** Escape ký tự đặc biệt để Telegram (parse_mode HTML) không báo lỗi khi mật khẩu/hướng dẫn có < > & */
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/**
+ * Tin nhắn gửi KHÁCH. Tham số cuối `lang` ('vi' | 'zh', mặc định 'vi'); câu chữ nằm trong src/i18n.js.
+ */
 const messages = {
-    welcome: (name) =>
-        `👋 Chào mừng <b>${esc(name)}</b> đến với <b>${esc(shop())}</b>!\n\n` +
-        `🛒 Chuyên cung cấp tài khoản Premium giá rẻ\n\n` +
-        `📋 <b>Danh sách lệnh:</b>\n` +
-        `/start — 🔄 Bắt đầu / Khởi động lại\n` +
-        `/menu — 👤 Thông tin tài khoản\n` +
-        `/product — 📦 Danh sách sản phẩm\n` +
-        `/nap — 💰 Nạp số dư\n` +
-        `/checkpay — 🔍 Kiểm tra thanh toán\n` +
-        `/support — 🆘 Hỗ trợ\n` +
-        `/myid — 🆔 Lấy ID của bạn`,
+    welcome: (name, lang = 'vi') => i18n.t(lang, 'welcome', { name: esc(name), shop: esc(shop()) }),
 
-    accountInfo: (user) =>
-        `👤 <b>Thông tin tài khoản</b>\n\n` +
-        `🆔 ID: <code>${user.telegram_id}</code>\n` +
-        `👤 Tên: ${user.full_name}\n` +
-        `💰 Số dư: <b>${formatPrice(user.balance)}</b>\n` +
-        `📅 Tham gia: ${user.created_at}\n\n` +
-        `💡 Nạp tiền vào ví: /nap [số tiền], ví dụ /nap 50000`,
+    accountInfo: (user, lang = 'vi') => i18n.t(lang, 'account_info', {
+        id: user.telegram_id, name: user.full_name, balance: formatPrice(user.balance || 0), created: user.created_at,
+    }),
 
-    productHeader:
-        '👇 👇 👇  Chọn sản phẩm bạn muốn mua bên dưới:',
+    productHeader: i18n.t('vi', 'product_header'),
 
-    selectQuantity: (product) =>
-        `📦 <b>${product.name}</b>\n` +
-        `💰 Giá: ${formatPrice(product.price)}/cái\n` +
-        `📊 Còn lại: ${product.display_stock || product.stock_count} sản phẩm\n\n` +
-        `Chọn số lượng muốn mua:`,
+    selectQuantity: (product, lang = 'vi') => i18n.t(lang, 'select_quantity', {
+        name: i18n.productName(product, lang), price: formatPrice(product.price), stock: product.display_stock || product.stock_count,
+    }),
 
-    contactOnly: (product) =>
-        `📦 <b>${product.name}</b>\n\n` +
-        `💰 Giá: ${formatPrice(product.price)}\n` +
-        (product.promotion ? `📋 ${product.promotion}\n` : '') +
-        `Liên hệ mua ở phía dưới để mình nâng nha các tình yêu\n\n` +
-        `💬 Sản phẩm này cần liên hệ trực tiếp để mua.\n` +
-        `Bấm nút bên dưới để xem thông tin liên hệ.`,
+    contactOnly: (product, lang = 'vi') => i18n.t(lang, 'contact_only', {
+        name: i18n.productName(product, lang), price: formatPrice(product.price), promo: product.promotion,
+    }),
 
-    paymentQR: (order, product, paymentCode) =>
-        `⏳ <b>Đang chờ thanh toán ${formatPrice(order.total_price)}...</b>\n\n` +
-        `Quét mã QR phía trên để chuyển khoản.\n\n` +
-        `💰 <b>THANH TOÁN ĐƠN HÀNG</b>\n\n` +
-        `📦 Sản phẩm: ${product.name}\n` +
-        `📊 Số lượng: ${order.quantity}\n` +
-        `💵 Tổng tiền: <b>${formatPrice(order.total_price)}</b>\n\n` +
-        `━━━━━━━━━━━━━━━━━\n\n` +
-        `🏦 Quét mã QR để chuyển khoản\n` +
-        `├ Số tiền: <b>${formatPrice(order.total_price)}</b>\n` +
-        `└ Nội dung CK: <code>${paymentCode}</code>`,
-
-    orderSuccess: (product, quantity, accounts) => {
-        let msg =
-            `✅ <b>ĐƠN HÀNG THÀNH CÔNG!</b>\n\n` +
-            `📦 ${product.name} × ${quantity}\n\n` +
-            `🔑 <b>Thông tin tài khoản:</b>\n`;
-
+    orderSuccess: (product, quantity, accounts, lang = 'vi') => {
+        let msg = i18n.t(lang, 'delivered_head', { name: i18n.productName(product, lang), qty: quantity });
         accounts.forEach((acc, i) => {
             msg += `${i + 1})\n<code>${esc(acc)}</code>\n`;
         });
-
-        // Hướng dẫn riêng của từng sản phẩm (admin sửa bằng /setguide)
-        if (product.guide && product.guide.trim()) {
-            msg += `\n📖 <b>Hướng dẫn sử dụng:</b>\n${esc(product.guide.trim())}`;
-        }
-
+        // Hướng dẫn riêng của từng sản phẩm (sửa trên CMS hoặc /setguide); có bản tiếng Trung thì gửi bản đó
+        const guide = i18n.productGuide(product, lang).trim();
+        if (guide) msg += `\n${i18n.t(lang, 'guide_title')}\n${esc(guide)}`;
         return msg;
     },
 
-    orderSuccessNotify: (quantity) =>
-        `✅ Đã mua thành công ${quantity} tài khoản! Kiểm tra tin nhắn bên dưới.`,
+    orderSuccessNotify: (quantity, lang = 'vi') => i18n.t(lang, 'delivered_notify', { n: quantity }),
 
-    noStock:
-        '❌ Rất tiếc, sản phẩm đã hết hàng. Vui lòng thử lại sau.',
+    noStock: i18n.t('vi', 'no_stock'),
 
     invalidQuantity: (available) =>
         `❌ Không đủ hàng. Hiện chỉ còn ${available} sản phẩm.`,
 
-    napInfo: (amount, paymentCode) =>
-        `💰 <b>NẠP SỐ DƯ</b>\n\n` +
-        `Quét mã QR để nạp ${formatPrice(amount)} vào tài khoản.\n\n` +
-        `🏦 Quét mã QR để chuyển khoản\n` +
-        `├ Số tiền: <b>${formatPrice(amount)}</b>\n` +
-        `└ Nội dung CK: <code>${paymentCode}</code>`,
-
-    checkPayStatus: (order) => {
-        const statusMap = {
-            pending: '⏳ Đang chờ thanh toán',
-            paid: '💵 Đã thanh toán',
-            delivered: '✅ Đã giao hàng',
-            expired: '⌛ Hết hạn thanh toán (nếu bạn đã chuyển khoản, hàng vẫn được giao tự động)',
-            cancelled: '❌ Đã hủy',
-        };
-        return (
-            `🔍 <b>Trạng thái đơn hàng #${order.id}</b>\n\n` +
-            `📦 Sản phẩm: ${order.product_name}\n` +
-            `📊 Số lượng: ${order.quantity}\n` +
-            `💵 Tổng tiền: ${formatPrice(order.total_price)}\n` +
-            `📋 Trạng thái: ${statusMap[order.status] || order.status}\n` +
-            `📅 Ngày tạo: ${order.created_at}`
-        );
-    },
+    checkPayStatus: (order, lang = 'vi') => i18n.t(lang, 'checkpay_item', {
+        id: order.id,
+        name: lang === 'zh' && order.product_name_zh ? order.product_name_zh : order.product_name,
+        qty: order.quantity,
+        total: formatPrice(order.total_price),
+        status: i18n.statusText(lang, order.status),
+        created: order.created_at,
+    }),
 
     // getter: luôn đọc cấu hình mới nhất (kể cả sau khi admin đổi bằng /setshop)
     // Liên hệ hỗ trợ chỉ hiện bằng NÚT BẤM (không in số điện thoại / link ra chữ)
@@ -119,25 +65,27 @@ const messages = {
         };
     },
 
-    get supportInfo() {
+    supportFor(lang = 'vi') {
         const links = this.supportLinks();
-        let msg = `🆘 <b>HỖ TRỢ</b>\n\nNếu bạn gặp vấn đề, bấm nút bên dưới để liên hệ:`;
+        let msg = i18n.t(lang, 'support_buttons');
         // Dự phòng: không có nút nào hợp lệ thì mới in tên liên hệ Telegram ra chữ
         if (!links.telegram && !links.zalo && config.SUPPORT_CONTACT) {
-            msg = `🆘 <b>HỖ TRỢ</b>\n\nNếu bạn gặp vấn đề, liên hệ:\n👉 ${esc(config.SUPPORT_CONTACT)}`;
+            msg = i18n.t(lang, 'support_text', { contact: esc(config.SUPPORT_CONTACT) });
         }
-        return msg + `\n\n⏰ Hỗ trợ 24/7`;
+        return msg + i18n.t(lang, 'support_247');
     },
 
-    myId: (id) =>
-        `🆔 <b>Telegram ID của bạn:</b>\n<code>${id}</code>`,
+    get supportInfo() {
+        return this.supportFor('vi');
+    },
+
+    myId: (id, lang = 'vi') => i18n.t(lang, 'my_id', { id }),
 
     adminOnly: '⛔ Bạn không có quyền sử dụng lệnh này.',
 
-    orderCancelled: '❌ Đơn hàng đã bị hủy.',
+    orderCancelled: i18n.t('vi', 'order_cancelled'),
 
-    paymentPending:
-        '⏳ Chưa nhận được thanh toán. Vui lòng chờ hoặc liên hệ hỗ trợ.',
+    paymentPending: i18n.t('vi', 'payment_pending'),
 };
 
 messages.esc = esc;

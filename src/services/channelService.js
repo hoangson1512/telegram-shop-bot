@@ -9,6 +9,7 @@
  */
 const { Markup } = require('telegraf');
 const settings = require('./settingsService');
+const i18n = require('../i18n');
 
 const on = (key) => settings.get(key, '0') === '1';
 const formatPrice = (n) => new Intl.NumberFormat('vi-VN').format(n) + 'đ';
@@ -57,7 +58,6 @@ async function notifyRestock(bot, productId, added) {
 }
 
 const MEMBER = ['creator', 'administrator', 'member'];
-const JOIN_TEXT = '📢 Bạn cần tham gia kênh/nhóm của shop để sử dụng bot. Tham gia xong bấm "✅ Tôi đã tham gia".';
 
 /**
  * Middleware bắt buộc tham gia kênh (chỉ chat riêng với bot). Chủ shop/nhân viên được miễn.
@@ -73,6 +73,9 @@ function forceJoinMiddleware(bot = null) {
         const uid = ctx.from.id;
         if (require('./notifyService').recipients().includes(uid)) return next();
 
+        // Cho khách chọn ngôn ngữ trước, để lời nhắc tham gia kênh hiện đúng tiếng
+        if (ctx.callbackQuery && /^lang_(vi|zh|menu)$/.test(String(ctx.callbackQuery.data))) return next();
+        const lang = i18n.langOf(ctx);
         const isCheck = !!(ctx.callbackQuery && ctx.callbackQuery.data === 'check_join');
         if (!isCheck && (cache.get(uid) || 0) > Date.now()) return next();
 
@@ -83,24 +86,24 @@ function forceJoinMiddleware(bot = null) {
             member = MEMBER.includes(m.status) || (m.status === 'restricted' && m.is_member);
         } catch (err) {
             if (!warned) { console.error('📣 Không kiểm tra được thành viên kênh (bot đã là admin kênh chưa?):', err.message); warned = true; }
-            if (isCheck) { try { await ctx.answerCbQuery('✅ Bạn dùng bot bình thường nhé.'); } catch (e) { /* bỏ qua */ } return; }
+            if (isCheck) { try { await ctx.answerCbQuery(i18n.t(lang, 'join_ok')); } catch (e) { /* bỏ qua */ } return; }
             return next();
         }
 
         if (member) {
             cache.set(uid, Date.now() + 5 * 60 * 1000);
-            if (isCheck) { try { await ctx.answerCbQuery('✅ Cảm ơn bạn đã tham gia! Giờ bạn dùng bot bình thường.'); } catch (e) { /* bỏ qua */ } return; }
+            if (isCheck) { try { await ctx.answerCbQuery(i18n.t(lang, 'join_thanks')); } catch (e) { /* bỏ qua */ } return; }
             return next();
         }
 
         try {
-            if (isCheck) return await ctx.answerCbQuery('Bạn chưa tham gia kênh. Hãy bấm "Tham gia kênh" trước nhé.', { show_alert: true });
+            if (isCheck) return await ctx.answerCbQuery(i18n.t(lang, 'join_not_yet'), { show_alert: true });
             if (ctx.callbackQuery) await ctx.answerCbQuery();
             const rows = [];
             const link = joinLink();
-            if (link) rows.push([Markup.button.url('📢 Tham gia kênh', link)]);
-            rows.push([Markup.button.callback('✅ Tôi đã tham gia', 'check_join')]);
-            await ctx.reply(JOIN_TEXT, Markup.inlineKeyboard(rows));
+            if (link) rows.push([Markup.button.url(i18n.t(lang, 'btn_join'), link)]);
+            rows.push([Markup.button.callback(i18n.t(lang, 'btn_joined'), 'check_join')]);
+            await ctx.reply(i18n.t(lang, 'join_text'), Markup.inlineKeyboard(rows));
         } catch (e) { /* khách có thể đã chặn bot */ }
     };
 }

@@ -1,17 +1,21 @@
 const { Markup } = require('telegraf');
 
+// Nạp chậm để tránh vòng lặp require (i18n → database)
+const t = (lang, key, vars) => require('../i18n').t(lang, key, vars);
+const pName = (p, lang) => require('../i18n').productName(p, lang);
+
 /**
  * Build product list keyboard
  */
-function productListKeyboard(products) {
+function productListKeyboard(products, lang = 'vi') {
     const buttons = products.map((p) => {
         const stock = p.display_stock || p.stock_count;
-        let label = `${p.emoji} ${p.name} - ${formatPrice(p.price)}`;
+        let label = `${p.emoji} ${pName(p, lang)} - ${formatPrice(p.price)}`;
 
         if (p.contact_only && stock === 0) {
-            label += ` — 📬 Liên hệ`;
+            label += t(lang, 'label_contact');
         } else {
-            label += ` (Còn: ${stock})`;
+            label += t(lang, 'label_stock', { n: stock });
         }
 
         if (p.promotion) {
@@ -21,7 +25,7 @@ function productListKeyboard(products) {
         return [Markup.button.callback(label, `product_${p.id}`)];
     });
 
-    buttons.push([Markup.button.callback('🔄 Làm mới', 'refresh_products')]);
+    buttons.push([Markup.button.callback(t(lang, 'btn_refresh'), 'refresh_products')]);
 
     return Markup.inlineKeyboard(buttons);
 }
@@ -29,7 +33,7 @@ function productListKeyboard(products) {
 /**
  * Build quantity selection keyboard
  */
-function quantityKeyboard(productId, maxQty = 10) {
+function quantityKeyboard(productId, maxQty = 10, lang = 'vi') {
     const max = Math.min(maxQty, 10);
     const rows = [];
     let row = [];
@@ -43,7 +47,7 @@ function quantityKeyboard(productId, maxQty = 10) {
     }
     if (row.length > 0) rows.push(row);
 
-    rows.push([Markup.button.callback('❌ Hủy', 'cancel_order')]);
+    rows.push([Markup.button.callback(t(lang, 'btn_cancel'), 'cancel_order')]);
 
     return Markup.inlineKeyboard(rows);
 }
@@ -61,16 +65,16 @@ function orderConfirmKeyboard(orderId) {
 /**
  * Build post-delivery keyboard
  */
-function postDeliveryKeyboard(orderId = null, hasWarranty = false) {
+function postDeliveryKeyboard(orderId = null, hasWarranty = false, lang = 'vi') {
     const rows = [
         [
-            Markup.button.callback('📊 Data chính', 'data_main'),
-            Markup.button.callback('🔄 Mua lại', 'buy_again'),
+            Markup.button.callback(t(lang, 'btn_data_main'), 'data_main'),
+            Markup.button.callback(t(lang, 'btn_buy_again'), 'buy_again'),
         ],
-        [Markup.button.callback('📋 Quay lại danh sách', 'refresh_products')],
+        [Markup.button.callback(t(lang, 'btn_back_list'), 'refresh_products')],
     ];
     // Sản phẩm có bảo hành: khách bấm để gửi yêu cầu (shop duyệt trên trang quản lý)
-    if (orderId && hasWarranty) rows.unshift([Markup.button.callback('🛠 Báo lỗi / Bảo hành', `wr_${orderId}`)]);
+    if (orderId && hasWarranty) rows.unshift([Markup.button.callback(t(lang, 'btn_warranty'), `wr_${orderId}`)]);
     return Markup.inlineKeyboard(rows);
 }
 

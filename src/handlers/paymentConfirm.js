@@ -3,44 +3,47 @@ const orderService = require('../services/orderService');
 const productService = require('../services/productService');
 const messages = require('../utils/messages');
 const { postDeliveryKeyboard } = require('../utils/keyboard');
+const i18n = require('../i18n');
 
 module.exports = (bot) => {
     // User clicks "Đã thanh toán" button
     bot.action(/^check_paid_(\d+)$/, async (ctx) => {
         const orderId = parseInt(ctx.match[1]);
         const order = orderService.getById(orderId);
+        const lang = i18n.langOf(ctx);
 
         // Chỉ chủ đơn mới xem được trạng thái đơn (không lộ thông tin đơn của người khác)
         if (!order || order.user_id !== ctx.from.id) {
-            return ctx.answerCbQuery('❌ Đơn hàng không tồn tại');
+            return ctx.answerCbQuery(i18n.t(lang, 'order_missing'));
         }
 
         if (order.status === 'delivered') {
-            return ctx.answerCbQuery('✅ Đơn hàng đã được giao');
+            return ctx.answerCbQuery(i18n.t(lang, 'order_delivered'));
         }
 
         if (order.status === 'cancelled') {
-            return ctx.answerCbQuery('❌ Đơn hàng đã bị hủy');
+            return ctx.answerCbQuery(i18n.t(lang, 'order_was_cancelled'));
         }
 
         // For now, show pending message (admin needs to confirm)
         ctx.answerCbQuery();
-        ctx.replyWithHTML(messages.paymentPending);
+        ctx.replyWithHTML(i18n.t(lang, 'payment_pending'));
     });
 
     // Data main callback
     bot.action('data_main', (ctx) => {
         ctx.answerCbQuery();
-        ctx.reply('📊 Tính năng đang phát triển...');
+        ctx.reply(i18n.t(i18n.langOf(ctx), 'in_dev'));
     });
 
     // Buy again callback
     bot.action('buy_again', (ctx) => {
         ctx.answerCbQuery();
         // Trigger product listing
+        const lang = i18n.langOf(ctx);
         const products = productService.getForBot();
         const { productListKeyboard } = require('../utils/keyboard');
-        ctx.reply(messages.productHeader, productListKeyboard(products));
+        ctx.reply(i18n.t(lang, 'product_header'), productListKeyboard(products, lang));
     });
 };
 
@@ -63,14 +66,15 @@ async function sendWithRetry(fn) {
  */
 async function sendDelivery(bot, order, accounts) {
     const product = productService.getById(order.product_id);
+    const lang = i18n.langOf(order.user_id);
     try {
         await sendWithRetry(() =>
-            bot.telegram.sendMessage(order.user_id, messages.orderSuccessNotify(order.quantity), { parse_mode: 'HTML' })
+            bot.telegram.sendMessage(order.user_id, messages.orderSuccessNotify(order.quantity, lang), { parse_mode: 'HTML' })
         );
         await sendWithRetry(() =>
-            bot.telegram.sendMessage(order.user_id, messages.orderSuccess(product, order.quantity, accounts), {
+            bot.telegram.sendMessage(order.user_id, messages.orderSuccess(product, order.quantity, accounts, lang), {
                 parse_mode: 'HTML',
-                ...postDeliveryKeyboard(order.id, !!(product && product.warranty_days > 0)),
+                ...postDeliveryKeyboard(order.id, !!(product && product.warranty_days > 0), lang),
             })
         );
         return { ok: true };

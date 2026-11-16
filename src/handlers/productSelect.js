@@ -2,6 +2,7 @@ const productService = require('../services/productService');
 const messages = require('../utils/messages');
 const { quantityKeyboard } = require('../utils/keyboard');
 const config = require('../config');
+const i18n = require('../i18n');
 const { Markup } = require('telegraf');
 
 /**
@@ -10,9 +11,10 @@ const { Markup } = require('telegraf');
  * Trả về false nếu sản phẩm không tồn tại hoặc đang tắt.
  */
 async function showProduct(ctx, productId) {
+    const lang = i18n.langOf(ctx);
     const product = productService.getById(productId);
     if (!product || !product.is_active) {
-        await ctx.reply('❌ Sản phẩm không tồn tại hoặc đã ngừng bán.');
+        await ctx.reply(i18n.t(lang, 'product_missing'));
         return false;
     }
 
@@ -20,22 +22,22 @@ async function showProduct(ctx, productId) {
     if (product.contact_only) {
         const buttons = [];
         const adminUsername = String(config.SUPPORT_CONTACT || '').replace('@', '');
-        if (adminUsername) buttons.push([Markup.button.url('💬 Liên hệ mua', `https://t.me/${adminUsername}`)]);
-        if (product.contact_url) buttons.push([Markup.button.url('📱 Hotline Zalo 24/7', product.contact_url)]);
-        buttons.push([Markup.button.callback('↩️ Quay lại', 'refresh_products')]);
-        await ctx.replyWithHTML(messages.contactOnly(product), Markup.inlineKeyboard(buttons));
+        if (adminUsername) buttons.push([Markup.button.url(i18n.t(lang, 'btn_contact_buy'), `https://t.me/${adminUsername}`)]);
+        if (product.contact_url) buttons.push([Markup.button.url(i18n.t(lang, 'btn_zalo_hotline'), product.contact_url)]);
+        buttons.push([Markup.button.callback(i18n.t(lang, 'btn_back'), 'refresh_products')]);
+        await ctx.replyWithHTML(messages.contactOnly(product, lang), Markup.inlineKeyboard(buttons));
         return true;
     }
 
     // Check stock (use display_stock which falls back to sheet_stock)
     const availableStock = product.display_stock || product.stock_count;
     if (availableStock === 0) {
-        await ctx.reply(messages.noStock);
+        await ctx.reply(i18n.t(lang, 'no_stock'));
         return true;
     }
 
     const maxQty = Math.min(availableStock, 10);
-    await ctx.replyWithHTML(messages.selectQuantity(product), quantityKeyboard(product.id, maxQty));
+    await ctx.replyWithHTML(messages.selectQuantity(product, lang), quantityKeyboard(product.id, maxQty, lang));
     return true;
 }
 
@@ -44,7 +46,7 @@ module.exports = (bot) => {
     bot.action(/^product_(\d+)$/, async (ctx) => {
         const productId = parseInt(ctx.match[1]);
         if (!productService.getById(productId)) {
-            return ctx.answerCbQuery('❌ Sản phẩm không tồn tại');
+            return ctx.answerCbQuery(i18n.t(i18n.langOf(ctx), 'product_missing_short'));
         }
         ctx.answerCbQuery();
         await showProduct(ctx, productId);

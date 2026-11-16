@@ -2,7 +2,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">👤 <%= customer.full_name || 'Khách' %></h1>
-    <p class="page-sub">ID <code><%= customer.telegram_id %></code><% if (customer.username) { %> · @<%= customer.username %><% } %></p>
+    <p class="page-sub">ID <code><%= customer.telegram_id %></code><% if (customer.username) { %> · @<%= customer.username %><% } %> · Ngôn ngữ: <%= customer.language === 'zh' ? '🇨🇳 Tiếng Trung' : (customer.language === 'vi' ? '🇻🇳 Tiếng Việt' : 'chưa chọn') %></p>
   </div>
   <a class="btn btn-ghost" href="/customers">← Người dùng</a>
 </div>

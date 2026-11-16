@@ -56,7 +56,7 @@ const orderService = {
    */
   getRecentByUser(userId, limit = 5) {
     return db.prepare(`
-      SELECT o.*, p.name as product_name
+      SELECT o.*, p.name as product_name, p.name_zh as product_name_zh
       FROM orders o
       JOIN products p ON o.product_id = p.id
       WHERE o.user_id = ?

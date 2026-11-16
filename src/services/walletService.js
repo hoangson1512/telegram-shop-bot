@@ -103,8 +103,10 @@ function creditTopup(topup, amount, ref) {
 async function payOrder(bot, orderId, userId) {
     const orderService = require('./orderService');
     const order = orderService.getById(orderId);
-    if (!order || order.user_id !== userId) return { ok: false, error: 'Không tìm thấy đơn hàng của bạn.' };
-    if (!['pending', 'expired'].includes(order.status)) return { ok: false, error: 'Đơn này đã được xử lý.' };
+    // Lỗi trả về kèm `code` để bot dịch sang ngôn ngữ của khách (i18n: wallet_err_<code>)
+    const fail = (code, vars = {}) => ({ ok: false, code, vars, error: require('../i18n').t('vi', 'wallet_err_' + code, vars) });
+    if (!order || order.user_id !== userId) return fail('not_found');
+    if (!['pending', 'expired'].includes(order.status)) return fail('handled');
 
     let result;
     try {
@@ -114,8 +116,9 @@ async function payOrder(bot, orderId, userId) {
             if (!result.success) throw new Error(result.error);
         })();
     } catch (err) {
-        if (/Không đủ hàng/.test(err.message)) return { ok: false, error: 'Sản phẩm vừa hết hàng nên chưa mua được. Ví của bạn KHÔNG bị trừ.' };
-        if (/đã được xử lý/.test(err.message)) return { ok: false, error: 'Đơn này đã được xử lý.' };
+        if (/Không đủ hàng/.test(err.message)) return fail('no_stock');
+        if (/đã được xử lý/.test(err.message)) return fail('handled');
+        if (/không đủ/.test(err.message)) return fail('insufficient', { need: vnd(order.total_price), have: vnd(getBalance(userId)) });
         return { ok: false, error: err.message };
     }
 

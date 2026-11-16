@@ -157,6 +157,9 @@ const productService = {
 
         const description = String(input.description || '').trim().slice(0, 500) || null;
         const guide = String(input.guide || '').trim().slice(0, 2000) || null;
+        // Bản tiếng Trung (không bắt buộc): để trống thì khách tiếng Trung thấy bản tiếng Việt
+        const nameZh = String(input.name_zh || '').trim().slice(0, 120) || null;
+        const guideZh = String(input.guide_zh || '').trim().slice(0, 2000) || null;
         const isActive = input.is_active === '1' || input.is_active === 1 || input.is_active === true ? 1 : 0;
 
         // Bảo hành: số ngày (0 = không bảo hành) và số lần đổi tối đa cho mỗi tài khoản
@@ -166,15 +169,15 @@ const productService = {
         if (!/^\d{1,2}$/.test(wMaxRaw) || parseInt(wMaxRaw, 10) < 1 || parseInt(wMaxRaw, 10) > 10) throw new Error('Số lần đổi bảo hành phải từ 1 đến 10.');
         const warrantyDays = parseInt(wDaysRaw, 10);
         const warrantyMax = parseInt(wMaxRaw, 10);
-        return { name, price, type, categoryId, description, guide, isActive, warrantyDays, warrantyMax };
+        return { name, price, type, categoryId, description, guide, isActive, warrantyDays, warrantyMax, nameZh, guideZh };
     },
 
     createFromCms(input, actor) {
         const v = this.normalizeCmsInput(input);
         const id = db.prepare(`
-      INSERT INTO products (category_id, name, price, description, type, guide, is_active, emoji, warranty_days, warranty_max)
-      VALUES (?, ?, ?, ?, ?, ?, ?, '📦', ?, ?)
-    `).run(v.categoryId, v.name, v.price, v.description, v.type, v.guide, v.isActive, v.warrantyDays, v.warrantyMax).lastInsertRowid;
+      INSERT INTO products (category_id, name, price, description, type, guide, is_active, emoji, warranty_days, warranty_max, name_zh, guide_zh)
+      VALUES (?, ?, ?, ?, ?, ?, ?, '📦', ?, ?, ?, ?)
+    `).run(v.categoryId, v.name, v.price, v.description, v.type, v.guide, v.isActive, v.warrantyDays, v.warrantyMax, v.nameZh, v.guideZh).lastInsertRowid;
         require('./auditService').log(actor, 'them-san-pham', { id, name: v.name, price: v.price });
         return id;
     },
@@ -183,16 +186,19 @@ const productService = {
         const v = this.normalizeCmsInput(input);
         db.prepare(`
       UPDATE products SET name = ?, price = ?, description = ?, type = ?, guide = ?, is_active = ?, category_id = ?,
-        warranty_days = ?, warranty_max = ?
+        warranty_days = ?, warranty_max = ?, name_zh = ?, guide_zh = ?
       WHERE id = ?
-    `).run(v.name, v.price, v.description, v.type, v.guide, v.isActive, v.categoryId, v.warrantyDays, v.warrantyMax, id);
+    `).run(v.name, v.price, v.description, v.type, v.guide, v.isActive, v.categoryId, v.warrantyDays, v.warrantyMax, v.nameZh, v.guideZh, id);
         require('./auditService').log(actor, 'sua-san-pham', { id, name: v.name, price: v.price, is_active: v.isActive });
         return this.getById(id);
     },
 
-    setGuide(id, guide, actor) {
+    setGuide(id, guide, actor, guideZh) {
         const text = String(guide || '').trim().slice(0, 2000) || null;
         db.prepare('UPDATE products SET guide = ? WHERE id = ?').run(text, id);
+        if (guideZh !== undefined) {
+            db.prepare('UPDATE products SET guide_zh = ? WHERE id = ?').run(String(guideZh || '').trim().slice(0, 2000) || null, id);
+        }
         require('./auditService').log(actor, 'sua-huong-dan', { id });
     },
 

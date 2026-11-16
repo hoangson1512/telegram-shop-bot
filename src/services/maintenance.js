@@ -23,9 +23,11 @@ function middleware() {
         if (!settings.isMaintenance() || !isPurchaseEntry(ctx)) return next();
         const id = ctx.from && ctx.from.id;
         if (id && require('./notifyService').recipients().includes(id)) return next();
+        const i18n = require('../i18n');
+        const text = i18n.t(i18n.langOf(ctx), 'maintenance');
         try {
-            if (ctx.callbackQuery) await ctx.answerCbQuery(MESSAGE, { show_alert: true });
-            else await ctx.reply(MESSAGE);
+            if (ctx.callbackQuery) await ctx.answerCbQuery(text, { show_alert: true });
+            else await ctx.reply(text);
         } catch (e) { /* khách có thể đã chặn bot */ }
     };
 }

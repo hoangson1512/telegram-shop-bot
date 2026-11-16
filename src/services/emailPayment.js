@@ -9,6 +9,7 @@ const config = require('../config');
 const db = require('../database');
 const orderService = require('./orderService');
 const wallet = require('./walletService');
+const i18n = require('../i18n');
 
 // PAYxxxxxx = mã đơn hàng, NAPxxxxxx = mã nạp ví
 const CODE_REGEX = /\b(?:PAY|NAP)[A-Z0-9]{6}\b/;
@@ -143,7 +144,8 @@ function walletPayKeyboard(userId) {
         WHERE user_id = ? AND status IN ('pending', 'expired') AND total_price <= ?
         ORDER BY id DESC LIMIT 1
     `).get(userId, bal);
-    return o ? { inline_keyboard: [[{ text: `💰 Trả đơn #${o.id} bằng số dư (${fmt(o.total_price)})`, callback_data: `paywallet_${o.id}` }]] } : null;
+    const text = i18n.t(i18n.langOf(userId), 'btn_pay_order', { id: o && o.id, total: o && fmt(o.total_price) });
+    return o ? { inline_keyboard: [[{ text, callback_data: `paywallet_${o.id}` }]] } : null;
 }
 
 /** Email báo tiền vào cho mã nạp NAPxxxxxx: cộng đúng số tiền thực nhận vào ví. */
@@ -162,8 +164,7 @@ async function handleTopup(bot, code, amount, ref) {
     if (!wallet.creditTopup(topup, amount, ref)) return 'topup'; // email này đã cộng rồi
     const bal = wallet.getBalance(topup.user_id);
     await notifyCustomer(bot, topup.user_id,
-        `✅ Đã nạp ${fmt(amount)} vào ví.\nSố dư hiện tại: <b>${fmt(bal)}</b>.\n` +
-            `Khi mua hàng, bấm "💰 Trả bằng số dư" để nhận hàng ngay.`,
+        i18n.t(i18n.langOf(topup.user_id), 'topup_done', { amount: fmt(amount), bal: fmt(bal) }),
         walletPayKeyboard(topup.user_id));
     const diff = amount !== topup.amount_requested ? ` (khách đặt nạp ${fmt(topup.amount_requested)})` : '';
     await notifyAdmin(bot, `💰 <b>NẠP VÍ tự động</b>\nKhách <code>${topup.user_id}</code> nạp ${fmt(amount)}${diff} — mã ${code}.\nSố dư mới: ${fmt(bal)}.`);
@@ -232,9 +233,9 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
         // Chuyển trùng / chuyển sau khi đơn đã xong: tiền vào ví khách, không mất
         const kept = amount !== null && wallet.credit(order.user_id, amount, 'duplicate', { ref, note: `Đơn #${order.id} (${code})` });
         if (kept) {
-            await notifyCustomer(bot, order.user_id,
-                `💰 Đơn #${order.id} đã được xử lý trước đó, nên khoản chuyển thêm ${fmt(amount)} đã được cộng vào ví của bạn.\n` +
-                    `Số dư hiện tại: <b>${fmt(wallet.getBalance(order.user_id))}</b> — dùng để mua đơn sau.`);
+            await notifyCustomer(bot, order.user_id, i18n.t(i18n.langOf(order.user_id), 'duplicate', {
+                id: order.id, amount: fmt(amount), bal: fmt(wallet.getBalance(order.user_id)),
+            }));
         }
         await notifyAdmin(
             bot,
@@ -258,11 +259,10 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
         const kept = wallet.credit(order.user_id, amount, 'underpay', { ref, note: `Đơn #${order.id} (${code})` });
         if (kept) {
             const missing = order.total_price - amount;
-            await notifyCustomer(bot, order.user_id,
-                `⚠️ Đơn #${order.id}: shop nhận ${fmt(amount)}, còn <b>thiếu ${fmt(missing)}</b> nên chưa giao hàng.\n` +
-                    `Số tiền bạn đã chuyển được giữ trong ví — số dư hiện tại: <b>${fmt(wallet.getBalance(order.user_id))}</b>.\n` +
-                    `Nạp thêm bằng lệnh <code>/nap ${Math.max(missing, wallet.MIN_TOPUP)}</code>, rồi bấm "💰 Trả bằng số dư".`,
-                walletPayKeyboard(order.user_id));
+            await notifyCustomer(bot, order.user_id, i18n.t(i18n.langOf(order.user_id), 'underpay', {
+                id: order.id, amount: fmt(amount), missing: fmt(missing),
+                bal: fmt(wallet.getBalance(order.user_id)), suggest: Math.max(missing, wallet.MIN_TOPUP),
+            }), walletPayKeyboard(order.user_id));
         }
         await notifyAdmin(
             bot,
@@ -282,9 +282,9 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
         const over = amount - order.total_price;
         if (wallet.credit(order.user_id, over, 'overpay', { ref, note: `Đơn #${order.id} (${code})` })) {
             extra = `\n💡 Khách chuyển dư ${fmt(over)} — đã cộng vào ví khách.`;
-            await notifyCustomer(bot, order.user_id,
-                `💰 Bạn chuyển thừa ${fmt(over)} cho đơn #${order.id}. Phần thừa đã được cộng vào ví.\n` +
-                    `Số dư hiện tại: <b>${fmt(wallet.getBalance(order.user_id))}</b>.`);
+            await notifyCustomer(bot, order.user_id, i18n.t(i18n.langOf(order.user_id), 'overpay', {
+                id: order.id, over: fmt(over), bal: fmt(wallet.getBalance(order.user_id)),
+            }));
         }
     }
 
@@ -303,7 +303,7 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
     try {
         await bot.telegram.sendMessage(
             order.user_id,
-            '✅ Shop đã nhận được thanh toán của bạn. Hàng đang được chuẩn bị, admin sẽ gửi cho bạn sớm nhất.'
+            i18n.t(i18n.langOf(order.user_id), 'paid_no_stock')
         );
     } catch (e) {
         /* khách có thể đã chặn bot */

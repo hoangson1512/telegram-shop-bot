@@ -7,6 +7,7 @@ const messages = require('../utils/messages');
 const config = require('../config');
 const { Markup } = require('telegraf');
 const { formatPrice } = require('../utils/keyboard');
+const i18n = require('../i18n');
 
 module.exports = (bot) => {
     // Handle quantity selection: qty_{productId}_{quantity}
@@ -14,15 +15,16 @@ module.exports = (bot) => {
         const productId = parseInt(ctx.match[1]);
         const quantity = parseInt(ctx.match[2]);
         const product = productService.getById(productId);
+        const lang = i18n.langOf(ctx);
 
         if (!product) {
-            return ctx.answerCbQuery('❌ Sản phẩm không tồn tại');
+            return ctx.answerCbQuery(i18n.t(lang, 'product_missing_short'));
         }
 
         // Check stock availability (display_stock includes sheet_stock fallback)
         const availableStock = product.display_stock || product.stock_count;
         if (availableStock < quantity) {
-            return ctx.answerCbQuery(`❌ Chỉ còn ${availableStock} sản phẩm`);
+            return ctx.answerCbQuery(i18n.t(lang, 'only_left', { n: availableStock }));
         }
 
         const banks = paymentService.getBanks();
@@ -34,18 +36,15 @@ module.exports = (bot) => {
             const bankButtons = banks.map((b, i) =>
                 [Markup.button.callback(`🏦 ${b.NAME}`, `bank_${productId}_${quantity}_${i}`)]
             );
-            bankButtons.push([Markup.button.callback('❌ Hủy', 'cancel_order')]);
+            bankButtons.push([Markup.button.callback(i18n.t(lang, 'btn_cancel'), 'cancel_order')]);
 
             ctx.replyWithHTML(
-                `📦 <b>${product.name}</b>\n` +
-                `📊 Số lượng: ${quantity}\n` +
-                `💵 Tổng tiền: <b>${formatPrice(totalPrice)}</b>\n\n` +
-                `🏦 Chọn ngân hàng thanh toán:`,
+                i18n.t(lang, 'choose_bank', { name: i18n.productName(product, lang), qty: quantity, total: formatPrice(totalPrice) }),
                 Markup.inlineKeyboard(bankButtons)
             );
         } else {
             // Single bank → create order directly
-            ctx.answerCbQuery('⏳ Đang tạo đơn hàng...');
+            ctx.answerCbQuery(i18n.t(lang, 'creating_order'));
             await createOrderAndPay(ctx, bot, product, quantity, 0);
         }
     });
@@ -56,17 +55,18 @@ module.exports = (bot) => {
         const quantity = parseInt(ctx.match[2]);
         const bankIndex = parseInt(ctx.match[3]);
         const product = productService.getById(productId);
+        const lang = i18n.langOf(ctx);
 
         if (!product) {
-            return ctx.answerCbQuery('❌ Sản phẩm không tồn tại');
+            return ctx.answerCbQuery(i18n.t(lang, 'product_missing_short'));
         }
 
         const availableStock = product.display_stock || product.stock_count;
         if (availableStock < quantity) {
-            return ctx.answerCbQuery(`❌ Chỉ còn ${availableStock} sản phẩm`);
+            return ctx.answerCbQuery(i18n.t(lang, 'only_left', { n: availableStock }));
         }
 
-        ctx.answerCbQuery('⏳ Đang tạo đơn hàng...');
+        ctx.answerCbQuery(i18n.t(lang, 'creating_order'));
         await createOrderAndPay(ctx, bot, product, quantity, bankIndex);
     });
 
@@ -75,12 +75,13 @@ module.exports = (bot) => {
     // ════════════════════════════════════
     async function createOrderAndPay(ctx, bot, product, quantity, bankIndex) {
         userService.findOrCreate(ctx.from);
+        const lang = i18n.langOf(ctx);
 
         // ── Chống bấm nhầm / bấm lại: đã có đơn chờ GIỐNG HỆT thì gửi lại đúng QR đó, không tạo đơn mới ──
         const existing = orderService.findReusablePending(ctx.from.id, product.id, quantity);
         if (existing) {
             const again = paymentService.generatePayment(existing.total_price, bankIndex, existing.payment_code);
-            await sendPaymentQR(ctx, existing, product, again, 'ℹ️ Bạn đã có đơn này đang chờ thanh toán, mình gửi lại mã QR (không tạo đơn mới).\n\n');
+            await sendPaymentQR(ctx, existing, product, again, i18n.t(lang, 'order_reused'));
             return;
         }
 
@@ -90,11 +91,8 @@ module.exports = (bot) => {
             const recent = orderService.countCreatedByUserSince(ctx.from.id, 10);
             if (pending >= config.ORDER_MAX_PENDING_PER_USER || recent >= config.ORDER_MAX_PER_10MIN) {
                 return ctx.replyWithHTML(
-                    `⚠️ Bạn đang có khá nhiều đơn chờ thanh toán (${pending} đơn).\n\n` +
-                        `• Kiểm tra bằng /checkpay.\n` +
-                        `• Nếu đặt nhầm, bấm nút bên dưới để hủy hết rồi đặt lại.\n` +
-                        `• <b>Đã chuyển khoản</b> cho đơn nào thì <b>đừng hủy</b>, hàng sẽ tự giao sau vài chục giây.`,
-                    Markup.inlineKeyboard([[Markup.button.callback('🗑 Hủy hết đơn chờ', 'cancel_all_pending')]])
+                    i18n.t(lang, 'too_many_pending', { n: pending }),
+                    Markup.inlineKeyboard([[Markup.button.callback(i18n.t(lang, 'btn_cancel_all'), 'cancel_all_pending')]])
                 );
             }
         }
@@ -121,31 +119,24 @@ module.exports = (bot) => {
     async function sendPaymentQR(ctx, order, product, payment, note) {
         const totalPrice = order.total_price;
         const quantity = order.quantity;
-        const caption =
-            note +
-            `⏳ <b>Đang chờ thanh toán ${formatPrice(totalPrice)}...</b>\n\n` +
-            `Quét mã QR phía trên để chuyển khoản.\n\n` +
-            `💰 <b>THANH TOÁN ĐƠN HÀNG</b>\n\n` +
-            `📦 Sản phẩm: ${messages.esc(product.name)}\n` +
-            `📊 Số lượng: ${quantity}\n` +
-            `💵 Tổng tiền: <b>${formatPrice(totalPrice)}</b>\n\n` +
-            `━━━━━━━━━━━━━━━━━\n\n` +
-            `🏦 Quét mã QR để chuyển khoản\n` +
-            `├ Số tiền: <b>${formatPrice(totalPrice)}</b>\n` +
-            `└ Nội dung CK: <code>${payment.paymentCode}</code>\n\n` +
-            `⏰ Đơn chờ thanh toán trong <b>${config.ORDER_EXPIRE_MINUTES} phút</b>\n` +
-            `🚫 <b>KHÔNG</b> thay đổi nội dung chuyển khoản\n` +
-            `✅ Sau khi CK thành công, hàng sẽ được\ngiao <b>tự động</b> trong vòng dưới 60 giây`;
+        const lang = i18n.langOf(ctx);
+        const caption = note + i18n.t(lang, 'payment_caption', {
+            total: formatPrice(totalPrice),
+            name: messages.esc(i18n.productName(product, lang)),
+            qty: quantity,
+            code: payment.paymentCode,
+            minutes: config.ORDER_EXPIRE_MINUTES,
+        });
 
         // Ví đủ tiền → thêm nút trả bằng số dư (nhận hàng ngay, không cần chuyển khoản)
         const balance = wallet.getBalance(order.user_id);
         const rows = [];
         let walletNote = '';
         if (balance >= totalPrice) {
-            rows.push([Markup.button.callback(`💰 Trả bằng số dư (${formatPrice(balance)})`, `paywallet_${order.id}`)]);
-            walletNote = `\n\n💰 Ví của bạn có <b>${formatPrice(balance)}</b> — bấm "Trả bằng số dư" để nhận hàng ngay.`;
+            rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_wallet', { bal: formatPrice(balance) }), `paywallet_${order.id}`)]);
+            walletNote = i18n.t(lang, 'wallet_note', { bal: formatPrice(balance) });
         }
-        rows.push([Markup.button.callback('❌ Hủy thanh toán', `cancel_order_${order.id}`)]);
+        rows.push([Markup.button.callback(i18n.t(lang, 'btn_cancel_payment'), `cancel_order_${order.id}`)]);
 
         const qrImage = await paymentService.generateQRImage(totalPrice, payment.paymentCode, payment.bank);
         await ctx.replyWithPhoto({ source: qrImage }, {
@@ -158,14 +149,16 @@ module.exports = (bot) => {
     // Trả đơn bằng số dư ví: trừ ví + giao hàng cùng lúc (hết hàng thì ví không bị trừ)
     bot.action(/^paywallet_(\d+)$/, async (ctx) => {
         const orderId = parseInt(ctx.match[1]);
+        const lang = i18n.langOf(ctx);
         const r = await wallet.payOrder(bot, orderId, ctx.from.id);
         if (r.ok) {
-            await ctx.answerCbQuery('✅ Đã trả bằng số dư, hàng đang được gửi.');
+            await ctx.answerCbQuery(i18n.t(lang, 'paid_by_wallet'));
             return;
         }
-        await ctx.answerCbQuery(r.error.slice(0, 190), { show_alert: true });
-        const hint = /không đủ/.test(r.error) ? '\n\nNạp thêm bằng lệnh /nap [số tiền], ví dụ: /nap 50000' : '';
-        await ctx.reply('❌ ' + r.error + hint);
+        const error = r.code ? i18n.t(lang, 'wallet_err_' + r.code, r.vars) : r.error;
+        await ctx.answerCbQuery(error.slice(0, 190), { show_alert: true });
+        const hint = r.code === 'insufficient' ? i18n.t(lang, 'topup_hint') : '';
+        await ctx.reply('❌ ' + error + hint);
     });
 
     // Báo admin có đơn mới (escape tên khách/sản phẩm để Telegram không từ chối tin vì ký tự < > &)
@@ -279,35 +272,38 @@ module.exports = (bot) => {
         // Notify customer
         const order = orderService.getById(orderId);
         if (order) {
-            bot.telegram.sendMessage(order.user_id, '❌ Đơn hàng của bạn đã bị hủy. Liên hệ hỗ trợ nếu cần.').catch(() => { });
+            bot.telegram.sendMessage(order.user_id, i18n.t(i18n.langOf(order.user_id), 'order_cancelled_by_shop')).catch(() => { });
         }
     });
 
     // Handle cancel order (customer side)
     bot.action('cancel_order', (ctx) => {
-        ctx.answerCbQuery('❌ Đã hủy');
-        ctx.editMessageText('❌ Đơn hàng đã bị hủy.');
+        const lang = i18n.langOf(ctx);
+        ctx.answerCbQuery(i18n.t(lang, 'cancelled_short'));
+        ctx.editMessageText(i18n.t(lang, 'order_cancelled'));
     });
 
     // Khách hủy tất cả đơn chờ của chính mình (khi lỡ bấm nhầm nhiều lần)
     bot.action('cancel_all_pending', (ctx) => {
+        const lang = i18n.langOf(ctx);
         const n = orderService.cancelAllPendingByUser(ctx.from.id);
-        ctx.answerCbQuery(`🗑 Đã hủy ${n} đơn`);
-        ctx.reply(`🗑 Đã hủy ${n} đơn chờ thanh toán. Bạn có thể đặt lại bằng /product.`);
+        ctx.answerCbQuery(i18n.t(lang, 'cancelled_n', { n }));
+        ctx.reply(i18n.t(lang, 'cancelled_n_long', { n }));
     });
 
     bot.action(/^cancel_order_(\d+)$/, (ctx) => {
         const orderId = parseInt(ctx.match[1]);
         const order = orderService.getById(orderId);
+        const lang = i18n.langOf(ctx);
         // Chỉ chủ đơn (hoặc admin) mới được hủy; tránh hủy đơn của người khác bằng cách đoán số đơn
         if (!order || (order.user_id !== ctx.from.id && ctx.from.id !== config.ADMIN_ID)) {
-            return ctx.answerCbQuery('⛔ Không thể hủy đơn này');
+            return ctx.answerCbQuery(i18n.t(lang, 'cannot_cancel'));
         }
         if (order.status !== 'pending') {
-            return ctx.answerCbQuery('⚠️ Đơn này không thể hủy nữa');
+            return ctx.answerCbQuery(i18n.t(lang, 'cannot_cancel_now'));
         }
         orderService.cancel(orderId);
-        ctx.answerCbQuery('❌ Đã hủy đơn hàng');
-        ctx.reply('❌ Đơn hàng đã bị hủy.');
+        ctx.answerCbQuery(i18n.t(lang, 'order_cancelled_answer'));
+        ctx.reply(i18n.t(lang, 'order_cancelled'));
     });
 };

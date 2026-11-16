@@ -7,6 +7,16 @@
  */
 const db = require('../database');
 const audit = require('./auditService');
+const i18n = require('../i18n');
+
+/** Kết quả "không được" kèm mã lỗi để bot dịch sang ngôn ngữ của khách (i18n: wr_err_<code>). */
+const no = (code, vars = {}) => ({ ok: false, code, vars, error: i18n.t('vi', 'wr_err_' + code, vars) });
+function fail(code, vars = {}) {
+    const err = new Error(i18n.t('vi', 'wr_err_' + code, vars));
+    err.code = code;
+    err.vars = vars;
+    return err;
+}
 
 const REASONS = {
     login: 'Không đăng nhập được',
@@ -18,11 +28,11 @@ const MAX_OPEN_PER_USER = 3;
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function supportKeyboard() {
+function supportKeyboard(lang = 'vi') {
     const { Markup } = require('telegraf');
     const links = require('../utils/messages').supportLinks();
     const row = [];
-    if (links.telegram) row.push(Markup.button.url('💬 Liên hệ admin', links.telegram));
+    if (links.telegram) row.push(Markup.button.url(i18n.t(lang, 'btn_contact_admin'), links.telegram));
     if (links.zalo) row.push(Markup.button.url('💬 Zalo', links.zalo));
     return row.length ? Markup.inlineKeyboard([row]) : {};
 }
@@ -50,19 +60,19 @@ function remainingFor(order, product) {
 /** Kiểm tra khách có gửi yêu cầu bảo hành cho đơn này được không. */
 function eligibility(orderId, userId, now = Date.now()) {
     const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
-    if (!order) return { ok: false, error: 'Không tìm thấy đơn hàng.' };
-    if (order.user_id !== Number(userId)) return { ok: false, error: 'Đây không phải đơn của bạn.' };
-    if (order.status !== 'delivered' || !order.delivered_at) return { ok: false, error: 'Đơn này chưa được giao nên chưa bảo hành được.' };
+    if (!order) return no('not_found');
+    if (order.user_id !== Number(userId)) return no('not_yours');
+    if (order.status !== 'delivered' || !order.delivered_at) return no('not_delivered');
     const product = db.prepare('SELECT * FROM products WHERE id = ?').get(order.product_id);
-    if (!product || !(product.warranty_days > 0)) return { ok: false, error: 'Sản phẩm này không có bảo hành.' };
+    if (!product || !(product.warranty_days > 0)) return no('no_warranty');
     const deliveredMs = new Date(String(order.delivered_at).replace(' ', 'T') + 'Z').getTime();
     const endMs = deliveredMs + product.warranty_days * 24 * 3600 * 1000;
-    if (now > endMs) return { ok: false, error: `Đơn đã hết hạn bảo hành (${product.warranty_days} ngày kể từ lúc giao).` };
+    if (now > endMs) return no('expired', { days: product.warranty_days });
     if (db.prepare("SELECT 1 FROM warranty_claims WHERE order_id = ? AND status = 'open'").get(order.id)) {
-        return { ok: false, error: 'Đơn này đã có yêu cầu bảo hành đang chờ xử lý. Shop sẽ phản hồi sớm.' };
+        return no('open');
     }
     const remaining = remainingFor(order, product);
-    if (remaining <= 0) return { ok: false, error: 'Đơn này đã hết lượt đổi bảo hành.' };
+    if (remaining <= 0) return no('used_up');
     return { ok: true, order, product, remaining, daysLeft: Math.ceil((endMs - now) / (24 * 3600 * 1000)) };
 }
 
@@ -80,9 +90,9 @@ function eligibleOrders(userId, now = Date.now()) {
 async function createClaim(bot, { orderId, userId, reason, note = '' }) {
     if (!REASONS[reason]) throw new Error('Lý do không hợp lệ.');
     const e = eligibility(orderId, userId);
-    if (!e.ok) throw new Error(e.error);
+    if (!e.ok) throw fail(e.code, e.vars);
     const open = db.prepare("SELECT COUNT(*) AS c FROM warranty_claims WHERE user_id = ? AND status = 'open'").get(userId).c;
-    if (open >= MAX_OPEN_PER_USER) throw new Error('Bạn đang có nhiều yêu cầu bảo hành chờ xử lý. Vui lòng đợi shop phản hồi.');
+    if (open >= MAX_OPEN_PER_USER) throw fail('too_many');
     const text = String(note || '').trim().slice(0, 500) || null;
     const id = db.prepare('INSERT INTO warranty_claims (order_id, user_id, product_id, reason, note) VALUES (?, ?, ?, ?, ?)')
         .run(e.order.id, userId, e.product.id, reason, text).lastInsertRowid;
@@ -147,11 +157,13 @@ async function replace(bot, claimId, count, actor) {
     })();
     audit.log(actor, 'duyet-bao-hanh', { claim_id: claimId, order_id: claim.order_id, so_tai_khoan: n });
 
-    let text = `🛠 <b>Bảo hành đơn #${claim.order_id} đã được duyệt</b>\n📦 ${esc(product.name)}\n\n🔑 <b>Tài khoản mới:</b>\n`;
+    const lang = i18n.langOf(claim.user_id);
+    let text = i18n.t(lang, 'wr_replaced_head', { id: claim.order_id, name: esc(i18n.productName(product, lang)) });
     accounts.forEach((a, i) => { text += `${i + 1})\n<code>${esc(a)}</code>\n`; });
-    if (product.guide) text += `\n📖 <b>Hướng dẫn sử dụng:</b>\n${esc(product.guide)}`;
+    const guide = i18n.productGuide(product, lang);
+    if (guide) text += `\n${i18n.t(lang, 'guide_title')}\n${esc(guide)}`;
     try {
-        await bot.telegram.sendMessage(claim.user_id, text, { parse_mode: 'HTML', ...supportKeyboard() });
+        await bot.telegram.sendMessage(claim.user_id, text, { parse_mode: 'HTML', ...supportKeyboard(lang) });
         return { sent: true };
     } catch (err) {
         return { sent: false, error: err.description || err.message };
@@ -169,9 +181,8 @@ async function reject(bot, claimId, response, actor) {
         .run(why, actor && actor.id ? actor.id : null, claimId);
     audit.log(actor, 'tu-choi-bao-hanh', { claim_id: claimId, order_id: claim.order_id });
     try {
-        await bot.telegram.sendMessage(claim.user_id,
-            `❌ Yêu cầu bảo hành đơn #${claim.order_id} chưa được chấp nhận.\nLý do: ${why}\n\nNếu cần trao đổi thêm, bạn liên hệ admin nhé.`,
-            supportKeyboard());
+        const lang = i18n.langOf(claim.user_id);
+        await bot.telegram.sendMessage(claim.user_id, i18n.t(lang, 'wr_rejected', { id: claim.order_id, why }), supportKeyboard(lang));
     } catch (e) { /* khách có thể đã chặn bot */ }
 }
 

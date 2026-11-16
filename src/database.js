@@ -203,6 +203,11 @@ db.exec(`
   );
 `);
 
+// ── Ngôn ngữ: khách chọn Tiếng Việt / 中文; sản phẩm có thể có tên + hướng dẫn tiếng Trung ──
+try { db.exec('ALTER TABLE users ADD COLUMN language TEXT'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE products ADD COLUMN name_zh TEXT'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE products ADD COLUMN guide_zh TEXT'); } catch (e) { /* already exists */ }
+
 // Seed data - only if categories table is empty
 const catCount = db.prepare('SELECT COUNT(*) as c FROM categories').get();
 if (catCount.c === 0) {

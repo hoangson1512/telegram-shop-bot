@@ -79,7 +79,7 @@ module.exports = function registerProducts(app) {
     app.post('/products/:id/guide', wrap(async (req, res) => {
         const product = findOr404(req, res);
         if (!product) return;
-        productService.setGuide(product.id, req.body.guide, req.user);
+        productService.setGuide(product.id, req.body.guide, req.user, req.body.guide_zh);
         res.redirect(302, '/products?msg=guide');
     }));
 

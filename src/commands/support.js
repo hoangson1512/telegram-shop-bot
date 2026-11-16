@@ -1,5 +1,6 @@
 const { Markup } = require('telegraf');
 const messages = require('../utils/messages');
+const i18n = require('../i18n');
 
 /** Nút bấm mở thẳng Telegram / Zalo hỗ trợ (chỉ tạo nút khi link hợp lệ, vì Telegram từ chối URL sai). */
 function supportButtons() {
@@ -12,7 +13,7 @@ function supportButtons() {
 
 module.exports = (bot) => {
     bot.command('support', (ctx) => {
-        ctx.replyWithHTML(messages.supportInfo, { disable_web_page_preview: true, ...supportButtons() });
+        ctx.replyWithHTML(messages.supportFor(i18n.langOf(ctx)), { disable_web_page_preview: true, ...supportButtons() });
     });
 };
 

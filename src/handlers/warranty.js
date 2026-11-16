@@ -4,49 +4,54 @@
  */
 const { Markup } = require('telegraf');
 const warranty = require('../services/warrantyService');
+const i18n = require('../i18n');
 
-const contactRow = () => {
-    const kb = warranty.supportKeyboard();
+const contactRow = (lang) => {
+    const kb = warranty.supportKeyboard(lang);
     return kb.reply_markup ? kb.reply_markup.inline_keyboard[0] : [];
 };
 
-const withContact = (rows) => {
-    const c = contactRow();
+const withContact = (rows, lang) => {
+    const c = contactRow(lang);
     return Markup.inlineKeyboard(c.length ? [...rows, c] : rows);
 };
 
+/** Lỗi bảo hành theo ngôn ngữ khách (dịch theo mã lỗi; không có mã thì giữ nguyên câu). */
+const errText = (lang, e) => (e && e.code ? i18n.t(lang, 'wr_err_' + e.code, e.vars || {}) : (e && (e.error || e.message)) || '');
+
 async function askReason(ctx, orderId) {
+    const lang = i18n.langOf(ctx);
     const e = warranty.eligibility(orderId, ctx.from.id);
-    if (!e.ok) return ctx.reply('⚠️ ' + e.error, withContact([]));
-    const rows = Object.entries(warranty.REASONS).map(([key, label]) => [Markup.button.callback(label, `wrr_${orderId}_${key}`)]);
+    if (!e.ok) return ctx.reply('⚠️ ' + errText(lang, e), withContact([], lang));
+    const rows = Object.keys(warranty.REASONS).map((key) => [Markup.button.callback(i18n.t(lang, 'reason_' + key), `wrr_${orderId}_${key}`)]);
     return ctx.reply(
-        `🛠 Bảo hành đơn #${orderId} · ${e.product.name}\n` +
-        `Còn ${e.daysLeft} ngày bảo hành. Bạn gặp lỗi gì?\n\n` +
-        'Shop sẽ kiểm tra và phản hồi. Cần gấp thì bấm liên hệ admin bên dưới.',
-        withContact(rows)
+        i18n.t(lang, 'wr_ask', { id: orderId, name: i18n.productName(e.product, lang), days: e.daysLeft }),
+        withContact(rows, lang)
     );
 }
 
 async function submit(ctx, orderId, reason, note) {
+    const lang = i18n.langOf(ctx);
     try {
         const c = await warranty.createClaim(ctx.telegram ? { telegram: ctx.telegram } : ctx, { orderId, userId: ctx.from.id, reason, note });
-        await ctx.reply(
-            `✅ Đã gửi yêu cầu bảo hành #${c.id} cho đơn #${orderId}.\nShop sẽ kiểm tra và gửi tài khoản mới hoặc phản hồi cho bạn sớm nhất.`,
-            withContact([])
-        );
+        await ctx.reply(i18n.t(lang, 'wr_sent', { claim: c.id, id: orderId }), withContact([], lang));
     } catch (err) {
-        await ctx.reply('⚠️ ' + err.message, withContact([]));
+        await ctx.reply('⚠️ ' + errText(lang, err), withContact([], lang));
     }
 }
 
 module.exports = (bot) => {
     bot.command('baohanh', async (ctx) => {
+        const lang = i18n.langOf(ctx);
         const list = warranty.eligibleOrders(ctx.from.id);
         if (!list.length) {
-            return ctx.reply('Bạn chưa có đơn nào còn hạn bảo hành. Cần hỗ trợ thì liên hệ admin nhé.', withContact([]));
+            return ctx.reply(i18n.t(lang, 'wr_none'), withContact([], lang));
         }
-        const rows = list.map((e) => [Markup.button.callback(`🛠 Đơn #${e.order.id} · ${e.product.name} (còn ${e.daysLeft} ngày)`, `wr_${e.order.id}`)]);
-        return ctx.reply('Chọn đơn cần bảo hành:', withContact(rows));
+        const rows = list.map((e) => [Markup.button.callback(
+            i18n.t(lang, 'wr_btn_order', { id: e.order.id, name: i18n.productName(e.product, lang), days: e.daysLeft }),
+            `wr_${e.order.id}`
+        )]);
+        return ctx.reply(i18n.t(lang, 'wr_choose'), withContact(rows, lang));
     });
 
     bot.action(/^wr_(\d+)$/, async (ctx) => {
@@ -56,14 +61,15 @@ module.exports = (bot) => {
 
     bot.action(/^wrr_(\d+)_([a-z]+)$/, async (ctx) => {
         try { await ctx.answerCbQuery(); } catch (e) { /* bỏ qua */ }
+        const lang = i18n.langOf(ctx);
         const orderId = parseInt(ctx.match[1], 10);
         const reason = ctx.match[2];
         if (reason === 'other') {
             const e = warranty.eligibility(orderId, ctx.from.id);
-            if (!e.ok) return ctx.reply('⚠️ ' + e.error, withContact([]));
+            if (!e.ok) return ctx.reply('⚠️ ' + errText(lang, e), withContact([], lang));
             ctx.session = ctx.session || {};
             ctx.session.warrantyNote = { orderId };
-            return ctx.reply('✍️ Hãy gõ mô tả lỗi trong MỘT tin nhắn (ví dụ: báo sai mật khẩu, bị đăng xuất...).');
+            return ctx.reply(i18n.t(lang, 'wr_describe'));
         }
         await submit(ctx, orderId, reason, '');
     });

@@ -25,7 +25,8 @@ bot.use(require('./services/channelService').forceJoinMiddleware(bot));
 bot.catch((err, ctx) => {
     console.error(`❌ Error for ${ctx.updateType}:`, err.message);
     try {
-        ctx.reply('❌ Đã xảy ra lỗi. Vui lòng thử lại sau.');
+        const i18n = require('./i18n');
+        ctx.reply(i18n.t(i18n.langOf(ctx), 'error'));
     } catch (e) {
         // ignore
     }
@@ -47,17 +48,10 @@ require('./handlers/quantitySelect')(bot);
 require('./handlers/paymentConfirm')(bot);
 require('./handlers/adminActions')(bot);
 
-// Set bot commands for menu
-bot.telegram.setMyCommands([
-    { command: 'start', description: '🔄 Bắt đầu / Khởi động lại' },
-    { command: 'menu', description: '👤 Thông tin tài khoản' },
-    { command: 'product', description: '📦 Danh sách sản phẩm' },
-    { command: 'nap', description: '💰 Nạp số dư' },
-    { command: 'checkpay', description: '🔍 Kiểm tra thanh toán' },
-    { command: 'baohanh', description: '🛠 Bảo hành đơn đã mua' },
-    { command: 'support', description: '🆘 Hỗ trợ' },
-    { command: 'myid', description: '🆔 Lấy ID của bạn' },
-]);
+// Danh sách lệnh trong menu Telegram: mặc định tiếng Việt; máy cài tiếng Trung thấy tiếng Trung
+const { COMMANDS } = require('./i18n');
+bot.telegram.setMyCommands(COMMANDS.vi).catch((e) => console.error('Không đặt được menu lệnh:', e.message));
+bot.telegram.setMyCommands(COMMANDS.zh, { language_code: 'zh' }).catch((e) => console.error('Không đặt được menu lệnh (zh):', e.message));
 
 // Launch bot
 bot.launch()
