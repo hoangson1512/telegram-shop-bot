@@ -161,7 +161,7 @@ async function replace(bot, claimId, count, actor) {
 
     const lang = i18n.langOf(claim.user_id);
     let text = i18n.t(lang, 'wr_replaced_head', { id: claim.order_id, name: esc(i18n.productName(product, lang)) });
-    accounts.forEach((a, i) => { text += `${i + 1})\n<code>${esc(a)}</code>\n`; });
+    text += require('../utils/messages').itemsBlock(accounts, product, lang, { title: false });
     const guide = i18n.productGuide(product, lang);
     if (guide) text += `\n${i18n.t(lang, 'guide_title')}\n${esc(guide)}`;
     try {

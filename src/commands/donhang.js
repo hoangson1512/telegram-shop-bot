@@ -66,11 +66,11 @@ async function showOrder(ctx, orderId) {
     let text = i18n.t(lang, 'my_order_head', {
         id: order.id, name: messages.esc(i18n.productName(product, lang)), qty: order.quantity, date: when(order.delivered_at, true),
     });
-    if (accounts.length) accounts.forEach((a, i) => { text += `${i + 1})\n<code>${messages.esc(a)}</code>\n`; });
+    if (accounts.length) text += messages.itemsBlock(accounts, product, lang);
     else if (!replaced.length) text += i18n.t(lang, 'my_order_manual');
     if (replaced.length) {
         text += i18n.t(lang, 'my_order_warranty_title');
-        replaced.forEach((a, i) => { text += `${i + 1})\n<code>${messages.esc(a)}</code>\n`; });
+        text += messages.itemsBlock(replaced, product, lang, { title: false });
     }
     const guide = i18n.productGuide(product, lang).trim();
     if (guide) text += `\n${i18n.t(lang, 'guide_title')}\n${messages.esc(guide)}`;

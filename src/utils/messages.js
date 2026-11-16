@@ -9,6 +9,20 @@ const shop = () => config.SHOP_NAME;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
+ * Danh sách hàng giao cho khách theo loại sản phẩm:
+ * - Link (vd. link Gemini khách tự lên chính chủ): để link trần cho Telegram tự biến thành link BẤM ĐƯỢC
+ * - Account / Key: bọc <code> để khách chạm là chép
+ */
+function itemsBlock(items, product, lang = 'vi', { title = true } = {}) {
+    const type = ['Account', 'Key', 'Link'].includes(product && product.type) ? product.type : 'Account';
+    let out = title ? i18n.t(lang, 'items_' + type) : '';
+    items.forEach((it, i) => {
+        out += type === 'Link' ? `${i + 1}) ${esc(it)}\n` : `${i + 1})\n<code>${esc(it)}</code>\n`;
+    });
+    return out;
+}
+
+/**
  * Tin nhắn gửi KHÁCH. Tham số cuối `lang` ('vi' | 'zh', mặc định 'vi'); câu chữ nằm trong src/i18n.js.
  */
 const messages = {
@@ -30,9 +44,7 @@ const messages = {
 
     orderSuccess: (product, quantity, accounts, lang = 'vi') => {
         let msg = i18n.t(lang, 'delivered_head', { name: i18n.productName(product, lang), qty: quantity });
-        accounts.forEach((acc, i) => {
-            msg += `${i + 1})\n<code>${esc(acc)}</code>\n`;
-        });
+        msg += itemsBlock(accounts, product, lang);
         // Hướng dẫn riêng của từng sản phẩm (sửa trên CMS hoặc /setguide); có bản tiếng Trung thì gửi bản đó
         const guide = i18n.productGuide(product, lang).trim();
         if (guide) msg += `\n${i18n.t(lang, 'guide_title')}\n${esc(guide)}`;
@@ -89,5 +101,6 @@ const messages = {
 };
 
 messages.esc = esc;
+messages.itemsBlock = itemsBlock;
 
 module.exports = messages;
