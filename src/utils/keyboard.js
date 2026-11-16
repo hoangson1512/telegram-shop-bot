@@ -68,7 +68,7 @@ function orderConfirmKeyboard(orderId) {
 function postDeliveryKeyboard(orderId = null, hasWarranty = false, lang = 'vi') {
     const rows = [
         [
-            Markup.button.callback(t(lang, 'btn_data_main'), 'data_main'),
+            Markup.button.callback(t(lang, 'btn_bought'), 'myorders_0'),
             Markup.button.callback(t(lang, 'btn_buy_again'), 'buy_again'),
         ],
         [Markup.button.callback(t(lang, 'btn_back_list'), 'refresh_products')],

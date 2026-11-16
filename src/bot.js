@@ -38,6 +38,7 @@ require('./commands/menu')(bot);
 require('./commands/product')(bot);
 require('./commands/nap')(bot);
 require('./commands/checkpay')(bot);
+require('./commands/donhang')(bot);
 require('./commands/support')(bot);
 require('./commands/myid')(bot);
 

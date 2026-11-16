@@ -33,7 +33,8 @@ module.exports = (bot) => {
     // Data main callback
     bot.action('data_main', (ctx) => {
         ctx.answerCbQuery();
-        ctx.reply(i18n.t(i18n.langOf(ctx), 'in_dev'));
+        // Nút "📊 Data chính" trong tin giao hàng cũ: giờ mở danh sách đơn đã mua
+        return require('../commands/donhang').showList(ctx, 0);
     });
 
     // Buy again callback

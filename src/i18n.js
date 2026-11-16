@@ -40,6 +40,7 @@ const vi = {
         `/product — 📦 Danh sách sản phẩm\n` +
         `/nap — 💰 Nạp số dư\n` +
         `/checkpay — 🔍 Kiểm tra thanh toán\n` +
+        `/donhang — 📦 Đơn đã mua (xem lại tài khoản)\n` +
         `/baohanh — 🛠 Bảo hành đơn đã mua\n` +
         `/support — 🆘 Hỗ trợ\n` +
         `/myid — 🆔 Lấy ID của bạn\n` +
@@ -144,6 +145,18 @@ const vi = {
     btn_buy_again: '🔄 Mua lại',
     btn_back_list: '📋 Quay lại danh sách',
     btn_warranty: '🛠 Báo lỗi / Bảo hành',
+    my_orders_none: '📋 Bạn chưa có đơn nào đã giao. Đơn đang chờ thanh toán xem bằng /checkpay.',
+    my_orders_head: (v) => `📦 <b>ĐƠN ĐÃ MUA</b> (${v.n} đơn)\nBấm vào đơn để xem lại tài khoản:`,
+    my_orders_btn: (v) => `📦 #${v.id} · ${v.name} · ${v.date}`,
+    btn_prev: '⬅️ Trước',
+    btn_next: 'Sau ➡️',
+    my_order_head: (v) => `📦 <b>Đơn #${v.id}</b> · ${v.name} × ${v.qty}\n📅 Giao lúc ${v.date}\n\n🔑 <b>Tài khoản:</b>\n`,
+    my_order_warranty_title: '\n🛠 <b>Tài khoản đổi bảo hành:</b>\n',
+    my_order_manual: '(Đơn này shop giao tay nên bot không lưu tài khoản. Cần xem lại thì liên hệ admin.)\n',
+    my_order_not_found: '❌ Không tìm thấy đơn này trong các đơn của bạn.',
+    btn_my_orders: '📋 Đơn khác',
+    btn_bought: '📦 Đơn đã mua',
+    private_only: '🔒 Để bảo mật, hãy nhắn riêng với bot để xem lại tài khoản đã mua.',
     checkpay_none: '📋 Bạn chưa có đơn hàng nào.',
     checkpay_head: '🔍 <b>ĐƠN HÀNG GẦN ĐÂY</b>\n\n',
     checkpay_item: (v) =>
@@ -245,6 +258,7 @@ const zh = {
         `/product — 📦 商品列表\n` +
         `/nap — 💰 充值余额\n` +
         `/checkpay — 🔍 查询付款\n` +
+        `/donhang — 📦 已购订单（查看账号）\n` +
         `/baohanh — 🛠 已购订单保修\n` +
         `/support — 🆘 客服\n` +
         `/myid — 🆔 获取您的 ID\n` +
@@ -344,6 +358,18 @@ const zh = {
     btn_buy_again: '🔄 再次购买',
     btn_back_list: '📋 返回列表',
     btn_warranty: '🛠 报错 / 保修',
+    my_orders_none: '📋 您还没有已发货的订单。待付款订单请用 /checkpay 查看。',
+    my_orders_head: (v) => `📦 <b>已购订单</b>（共 ${v.n} 个）\n点击订单查看账号信息：`,
+    my_orders_btn: (v) => `📦 #${v.id} · ${v.name} · ${v.date}`,
+    btn_prev: '⬅️ 上一页',
+    btn_next: '下一页 ➡️',
+    my_order_head: (v) => `📦 <b>订单 #${v.id}</b> · ${v.name} × ${v.qty}\n📅 发货时间 ${v.date}\n\n🔑 <b>账号信息：</b>\n`,
+    my_order_warranty_title: '\n🛠 <b>保修更换的账号：</b>\n',
+    my_order_manual: '（此订单为人工发货，机器人未保存账号。如需查看请联系客服。）\n',
+    my_order_not_found: '❌ 在您的订单中找不到此订单。',
+    btn_my_orders: '📋 其他订单',
+    btn_bought: '📦 已购订单',
+    private_only: '🔒 为了安全，请私聊机器人查看已购账号。',
     checkpay_none: '📋 您还没有订单。',
     checkpay_head: '🔍 <b>最近订单</b>\n\n',
     checkpay_item: (v) =>
@@ -490,6 +516,7 @@ const COMMANDS = {
         { command: 'product', description: '📦 Danh sách sản phẩm' },
         { command: 'nap', description: '💰 Nạp số dư' },
         { command: 'checkpay', description: '🔍 Kiểm tra thanh toán' },
+        { command: 'donhang', description: '📦 Đơn đã mua' },
         { command: 'baohanh', description: '🛠 Bảo hành đơn đã mua' },
         { command: 'support', description: '🆘 Hỗ trợ' },
         { command: 'myid', description: '🆔 Lấy ID của bạn' },
@@ -501,6 +528,7 @@ const COMMANDS = {
         { command: 'product', description: '📦 商品列表' },
         { command: 'nap', description: '💰 充值余额' },
         { command: 'checkpay', description: '🔍 查询付款' },
+        { command: 'donhang', description: '📦 已购订单' },
         { command: 'baohanh', description: '🛠 已购订单保修' },
         { command: 'support', description: '🆘 客服' },
         { command: 'myid', description: '🆔 获取您的 ID' },
