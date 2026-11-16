@@ -7,20 +7,49 @@
 
   <% if (!ownerExists) { %>
     <div class="alert alert-warn">
-      Chưa có tài khoản chủ shop. Trên máy chạy bot, mở cửa sổ lệnh trong thư mục bot và chạy:
-      <code>npm run cms:tao-chu-shop</code>
+      Lần đầu dùng: nhập <b>ID Telegram của chủ shop</b> (ID admin của bot) để nhận mã. Nhập đúng mã là tài khoản chủ shop được tạo luôn.
+      <div class="small muted">Cách khác (tạo bằng mật khẩu): trên máy chạy bot, gõ <code>npm run cms:tao-chu-shop</code>.</div>
     </div>
   <% } %>
 
-  <form method="post" action="/login" class="form" autocomplete="on">
-    <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <label>Tên đăng nhập
-      <input name="username" required maxlength="64" autocomplete="username" autofocus>
-    </label>
-    <label>Mật khẩu
-      <input name="password" type="password" required autocomplete="current-password">
-    </label>
-    <button class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
-  </form>
+  <% if (step === 'code') { %>
+    <p class="muted">Nếu ID <b><%= tgId %></b> có quyền vào trang quản lý, bot của shop vừa gửi cho bạn một <b>mã 6 số</b> trên Telegram (hết hạn sau 5 phút).</p>
+    <form method="post" action="/login/tg/verify" class="form" autocomplete="off">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="telegram_id" value="<%= tgId %>">
+      <label>Mã đăng nhập
+        <input name="code" required inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" autofocus placeholder="123456">
+      </label>
+      <button class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
+    </form>
+    <form method="post" action="/login/tg/send" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="telegram_id" value="<%= tgId %>">
+      <div class="actions"><button class="btn btn-ghost" type="submit">Gửi lại mã</button> <a class="btn btn-ghost" href="/login">Đổi ID</a></div>
+    </form>
+  <% } else { %>
+    <form method="post" action="/login/tg/send" class="form" autocomplete="on">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>ID Telegram của bạn
+        <input name="telegram_id" required inputmode="numeric" maxlength="15" value="<%= tgId %>" autofocus placeholder="Gõ /myid cho bot để xem ID">
+      </label>
+      <button class="btn btn-primary btn-block" type="submit">📱 Gửi mã qua Telegram</button>
+    </form>
+    <p class="muted small">Bot sẽ nhắn cho bạn một mã 6 số trên Telegram. Không cần nhớ mật khẩu. Máy này sẽ nhớ ID cho lần sau.</p>
+  <% } %>
+
+  <details class="login-alt">
+    <summary>🔑 Đăng nhập bằng mật khẩu</summary>
+    <form method="post" action="/login" class="form" autocomplete="on">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>Tên đăng nhập
+        <input name="username" required maxlength="64" autocomplete="username">
+      </label>
+      <label>Mật khẩu
+        <input name="password" type="password" required autocomplete="current-password">
+      </label>
+      <button class="btn btn-block" type="submit">Đăng nhập</button>
+    </form>
+  </details>
 </div>
 <%- include('partials/footer') %>

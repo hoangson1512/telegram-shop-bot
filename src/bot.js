@@ -55,22 +55,32 @@ const { COMMANDS } = require('./i18n');
 bot.telegram.setMyCommands(COMMANDS.vi).catch((e) => console.error('Không đặt được menu lệnh:', e.message));
 bot.telegram.setMyCommands(COMMANDS.zh, { language_code: 'zh' }).catch((e) => console.error('Không đặt được menu lệnh (zh):', e.message));
 
-// Launch bot
-bot.launch()
-    .then(() => {
-        console.log(`🤖 ${config.SHOP_NAME} Bot đã khởi động!`);
-        console.log(`👤 Admin ID: ${config.ADMIN_ID}`);
-        console.log(`🏦 Bank: ${config.BANK.NAME} - ${config.BANK.ACCOUNT}`);
-
+// Khởi động bot. Mạng chập chờn (mất kết nối, Telegram chậm) thì TỰ THỬ LẠI thay vì tắt hẳn;
+// chỉ dừng khi token sai (Telegram trả 401/404).
+let launchAttempt = 0;
+function launchBot() {
+    launchAttempt++;
+    bot.launch(() => {
+        launchAttempt = 0;
+        console.log(`🤖 ${config.SHOP_NAME} Bot đã khởi động! (số bản bot: 1)`);
         // Start Google Sheet auto-sync
         const { startAutoSync } = require('./services/sheetSync');
         startAutoSync();
-    })
-    .catch((err) => {
-        console.error('❌ Không thể khởi động bot:', err.message);
-        console.error('💡 Kiểm tra lại BOT_TOKEN trong file .env');
-        process.exit(1);
+    }).catch((err) => {
+        const code = err.response && err.response.error_code;
+        if (code === 401 || code === 404) {
+            console.error('❌ Không thể khởi động bot:', err.message);
+            console.error('💡 Kiểm tra lại BOT_TOKEN trong file .env');
+            process.exit(1);
+        }
+        // 409 = đang có bản bot khác chạy cùng token: đợi lâu hơn để bản kia dừng hẳn
+        const wait = code === 409 ? 40 : Math.min(60, 10 * launchAttempt);
+        console.error(`⚠️ Bot mất kết nối Telegram (${err.message}). Thử lại sau ${wait} giây...`);
+        try { bot.stop('relaunch'); } catch (e) { /* chưa chạy thì bỏ qua */ }
+        setTimeout(launchBot, wait * 1000);
     });
+}
+launchBot();
 
 // Tự động chuyển đơn quá hạn sang "expired"
 require('./services/orderExpiry').start(bot);

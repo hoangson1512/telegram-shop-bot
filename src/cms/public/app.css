@@ -188,3 +188,8 @@ textarea { min-height: 130px; resize: vertical; font-family: ui-monospace, Conso
   .nav-group { display: none; }
   .content, .topbar { padding-left: 16px; padding-right: 16px; }
 }
+
+/* Trang đăng nhập: cách đăng nhập khác (mật khẩu) */
+.login-alt { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.login-alt summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 14px; }
+.login-alt[open] summary { margin-bottom: 10px; }
