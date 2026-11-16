@@ -86,8 +86,10 @@ const orderService = {
 
       productService.markSold(stock.map((s) => s.id), order.user_id, orderId);
 
+      // unit_cost: giá vốn lúc bán (đổi giá vốn sau này không làm sai lãi của đơn cũ)
       db.prepare(`
-        UPDATE orders SET status = 'delivered', paid_at = CURRENT_TIMESTAMP, delivered_at = CURRENT_TIMESTAMP
+        UPDATE orders SET status = 'delivered', paid_at = CURRENT_TIMESTAMP, delivered_at = CURRENT_TIMESTAMP,
+          unit_cost = (SELECT cost_price FROM products WHERE id = orders.product_id)
         WHERE id = ?
       `).run(orderId);
 

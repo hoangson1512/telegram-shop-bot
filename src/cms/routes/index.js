@@ -10,6 +10,7 @@ module.exports.register = function register(app, deps) {
     require('./orders')(app, deps);
     require('./warranty')(app, deps);
     require('./transactions')(app, deps);
+    require('./profit')(app, deps);
     require('./staff')(app, deps);
     require('./settings')(app, deps);
     require('./paymentConfig')(app, deps);

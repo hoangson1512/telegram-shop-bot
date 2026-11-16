@@ -49,6 +49,7 @@ module.exports = function registerDashboard(app) {
             chart: isOwner ? buildChart(stats.dailyRevenue(days)) : null,
             recent: isOwner ? orderService.search({ status: 'all', pageSize: 8 }).rows : [],
             topCustomers: isOwner ? stats.topCustomers(5) : [],
+            profitToday: isOwner ? (() => { const p = require('../../services/profitService'); const r = p.range('today'); return p.summary(r.since, r.until); })() : null,
         });
     }));
 };

@@ -11,6 +11,7 @@
   <div class="stat"><div class="stat-label">Đơn đã giao hôm nay</div><div class="stat-value"><%= today.orders %></div></div>
   <% if (isOwner) { %>
   <div class="stat"><div class="stat-label">Doanh thu hôm nay</div><div class="stat-value"><%= vnd(today.revenue) %></div></div>
+  <div class="stat"><div class="stat-label">Lợi nhuận hôm nay</div><div class="stat-value"><a href="/profit?period=today"><%= vnd(profitToday.profit) %></a></div><% if (profitToday.missingCost) { %><div class="cell-sub"><%= profitToday.missingCost %> đơn chưa có giá vốn</div><% } %></div>
   <% } %>
   <div class="stat"><div class="stat-label">Đơn chờ thanh toán</div><div class="stat-value"><a href="/orders?status=pending"><%= today.pending %></a></div></div>
   <div class="stat"><div class="stat-label">Sắp hết hàng</div><div class="stat-value"><%= today.lowStock.length %></div></div>

@@ -151,7 +151,8 @@ async function replace(bot, claimId, count, actor) {
         if (stock.length < n) throw new Error(`Không đủ hàng trong kho (còn ${stock.length}). Hãy nhập thêm hàng rồi duyệt lại.`);
         const mark = db.prepare('UPDATE stock SET is_sold = 1, sold_to = ?, sold_at = CURRENT_TIMESTAMP, claim_id = ? WHERE id = ?');
         for (const s of stock) mark.run(claim.user_id, claimId, s.id);
-        db.prepare("UPDATE warranty_claims SET status = 'replaced', replaced_count = ?, staff_id = ?, resolved_at = CURRENT_TIMESTAMP WHERE id = ?")
+        db.prepare(`UPDATE warranty_claims SET status = 'replaced', replaced_count = ?, staff_id = ?, resolved_at = CURRENT_TIMESTAMP,
+            unit_cost = (SELECT cost_price FROM products WHERE id = warranty_claims.product_id) WHERE id = ?`)
             .run(n, actor && actor.id ? actor.id : null, claimId);
         accounts = stock.map((s) => s.data);
     })();

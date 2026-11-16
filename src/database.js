@@ -208,6 +208,11 @@ try { db.exec('ALTER TABLE users ADD COLUMN language TEXT'); } catch (e) { /* al
 try { db.exec('ALTER TABLE products ADD COLUMN name_zh TEXT'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE products ADD COLUMN guide_zh TEXT'); } catch (e) { /* already exists */ }
 
+// Giá vốn & lợi nhuận: giá vốn mỗi sản phẩm; "chụp" giá vốn vào đơn / phiếu bảo hành lúc lấy hàng khỏi kho
+try { db.exec('ALTER TABLE products ADD COLUMN cost_price INTEGER'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE orders ADD COLUMN unit_cost INTEGER'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE warranty_claims ADD COLUMN unit_cost INTEGER'); } catch (e) { /* already exists */ }
+
 // Báo sắp hết hàng: mức đã báo (0 = bình thường, 1 = đã báo sắp hết, 2 = đã báo hết)
 try { db.exec('ALTER TABLE products ADD COLUMN stock_alert_level INTEGER DEFAULT 0'); } catch (e) { /* already exists */ }
 

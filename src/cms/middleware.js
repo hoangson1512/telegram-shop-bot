@@ -65,7 +65,10 @@ function attachUser(req, res, next) {
 /** Menu trái theo spec 5.1; mục ownerOnly bị ẩn với nhân viên. */
 function buildMenu(role) {
     const groups = [
-        { title: 'Tổng quan', items: [{ href: '/', icon: '📊', label: 'Dashboard' }] },
+        { title: 'Tổng quan', items: [
+            { href: '/', icon: '📊', label: 'Dashboard' },
+            { href: '/profit', icon: '📈', label: 'Lợi nhuận', ownerOnly: true },
+        ] },
         { title: 'Sản phẩm', items: [
             { href: '/categories', icon: '📁', label: 'Danh mục' },
             { href: '/products', icon: '📦', label: 'Sản phẩm' },

@@ -1,0 +1,58 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">📈 Lợi nhuận</h1>
+    <p class="page-sub">Lãi = doanh thu − giá vốn − chi phí đổi bảo hành · <%= label %></p>
+  </div>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+<form class="toolbar" method="get" action="/profit">
+  <div class="seg">
+    <% periods.forEach(function (p) { if (p[0] === 'custom') return; %><a href="?period=<%= p[0] %>" class="<%= period === p[0] ? 'on' : '' %>"><%= p[1] %></a><% }) %>
+  </div>
+  <input type="hidden" name="period" value="custom">
+  <label class="small">Từ <input type="date" name="from" value="<%= from %>"></label>
+  <label class="small">Đến <input type="date" name="to" value="<%= to %>"></label>
+  <button class="btn btn-sm" type="submit">Xem</button>
+</form>
+
+<div class="grid">
+  <div class="stat"><div class="stat-label">Doanh thu</div><div class="stat-value"><%= vnd(s.revenue) %></div><div class="cell-sub"><%= s.orders %> đơn</div></div>
+  <div class="stat"><div class="stat-label">Giá vốn hàng bán</div><div class="stat-value"><%= vnd(s.cost) %></div></div>
+  <div class="stat"><div class="stat-label">Chi phí đổi bảo hành</div><div class="stat-value"><%= vnd(s.warrantyCost) %></div></div>
+  <div class="stat"><div class="stat-label">Lợi nhuận</div><div class="stat-value"><%= vnd(s.profit) %></div><% if (s.margin !== null) { %><div class="cell-sub">Biên lãi <%= s.margin %>%</div><% } %></div>
+</div>
+
+<% if (s.missingCost) { %>
+<div class="alert alert-warn"><%= s.missingCost %> đơn thuộc sản phẩm <b>chưa nhập giá vốn</b> nên không tính vào lãi. Vào Sản phẩm → Sửa để nhập giá vốn.</div>
+<% } %>
+
+<div class="grid">
+  <% quick.forEach(function (q) { %>
+  <div class="stat"><div class="stat-label">Lãi <%= q.label.toLowerCase() %></div><div class="stat-value"><%= vnd(q.profit) %></div></div>
+  <% }) %>
+</div>
+
+<div class="table-wrap">
+  <% if (!s.products.length) { %>
+    <div class="empty">Chưa có đơn đã giao trong khoảng này.</div>
+  <% } else { %>
+  <table>
+    <thead><tr><th>Sản phẩm</th><th class="right">Đã bán</th><th class="right">Doanh thu</th><th class="right">Giá vốn</th><th class="right">Lãi</th></tr></thead>
+    <tbody>
+    <% s.products.forEach(function (p) { %>
+      <tr>
+        <td><a href="/products/<%= p.id %>/edit"><%= p.name %></a><% if (p.missing) { %><div class="cell-sub"><span class="chip chip-warn"><%= p.missing %> đơn chưa có giá vốn</span></div><% } %></td>
+        <td class="right"><%= p.qty %></td>
+        <td class="right nowrap"><%= vnd(p.revenue) %></td>
+        <td class="right nowrap"><%= vnd(p.cost) %></td>
+        <td class="right nowrap"><b><%= vnd(p.profit) %></b></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+<%- include('partials/footer') %>

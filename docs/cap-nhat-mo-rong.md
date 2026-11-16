@@ -20,7 +20,7 @@ ví khách + nạp tiền tự động (2026-11-16), tiếng Trung cho khách (c
 ### Bán hàng
 1. ~~Báo sắp hết hàng, báo doanh thu hằng ngày~~ — **đã làm 2026-11-16**.
 2. ~~Khách xem lại tài khoản đã mua (`/donhang`)~~ — **đã làm 2026-11-16**.
-3. **Giá vốn & lợi nhuận**: chi phí mỗi sản phẩm → báo cáo lãi theo hôm nay / tuần / tháng.
+3. ~~**Giá vốn & lợi nhuận**~~ — **đã làm 2026-11-16** (trang Lợi nhuận, thẻ Dashboard, dòng lãi trong báo cáo Telegram).
 4. **Thông báo hàng loạt nâng cao**: hẹn giờ, lặp lại, kèm ảnh, lưu nháp, lịch sử.
 5. **Sản phẩm "nâng cấp chính chủ"**: bot hỏi email/SĐT của khách thay vì giao tài khoản trong kho.
 6. **Thuộc tính sản phẩm**: ảnh, đặt trước khi hết hàng, lưu trữ (ẩn nhưng giữ lịch sử).

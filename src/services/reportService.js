@@ -43,6 +43,14 @@ function ownerIds() {
     return [...new Set([Number(config.ADMIN_ID), ...owners])].filter((id) => Number.isSafeInteger(id) && id > 0);
 }
 
+/** Dòng lợi nhuận (lãi = doanh thu − giá vốn − đổi bảo hành), nhắc nếu có đơn chưa nhập giá vốn. */
+function profitLine(since, until) {
+    const p = require('./profitService').summary(since, until);
+    let line = `📈 Lợi nhuận: <b>${vnd(p.profit)}</b> (giá vốn ${vnd(p.cost)}${p.warrantyCost ? `, đổi bảo hành ${vnd(p.warrantyCost)}` : ''})\n`;
+    if (p.missingCost) line += `   ⚠️ ${p.missingCost} đơn chưa nhập giá vốn nên chưa tính lãi\n`;
+    return line;
+}
+
 /** Nội dung báo cáo cho khoảng [since, until) (giờ máy). */
 function build(since, until) {
     const a = toUtc(since), b = toUtc(until);
@@ -74,6 +82,7 @@ function build(since, until) {
         `🕐 Từ ${show(since)} đến ${show(until)}\n\n` +
         `✅ Đơn đã giao: <b>${orders.length}</b>\n` +
         `💰 Doanh thu: <b>${vnd(revenue)}</b>\n` +
+        profitLine(since, until) +
         `👥 Khách mua: ${buyers}\n` +
         `💳 Nạp ví: ${topup.c} lần · ${vnd(topup.total)}\n` +
         `⏳ Đơn đang chờ thanh toán: ${pending}\n`;

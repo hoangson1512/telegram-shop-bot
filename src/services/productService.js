@@ -126,7 +126,7 @@ const productService = {
     listWithStock() {
         return db.prepare(`
       SELECT p.id, p.name, p.description, p.emoji, p.category_id, c.name AS category_name, c.emoji AS category_emoji,
-        p.price, COALESCE(p.type, 'Account') AS type, p.is_active, p.guide, p.contact_only,
+        p.price, p.cost_price, COALESCE(p.type, 'Account') AS type, p.is_active, p.guide, p.contact_only,
         (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0) AS stock_available,
         (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id) AS stock_total
       FROM products p LEFT JOIN categories c ON c.id = p.category_id
@@ -145,6 +145,16 @@ const productService = {
         }
         const price = parseInt(rawPrice.replace(/[.,]/g, ''), 10);
         if (price > 1e9) throw new Error('Giá phải là số nguyên không âm (tối đa 1 tỷ).');
+
+        // Giá vốn (chỉ chủ shop): không gửi lên = giữ như cũ; để trống = chưa có giá vốn
+        let costPrice;
+        if (input.cost_price !== undefined) {
+            const rawCost = String(input.cost_price).trim();
+            if (rawCost === '') costPrice = null;
+            else if (!/^(\d+|\d{1,3}([.,]\d{3})+)$/.test(rawCost) || parseInt(rawCost.replace(/[.,]/g, ''), 10) > 1e9) {
+                throw new Error('Giá vốn phải là số nguyên không âm (ví dụ 18000 hoặc 18.000), hoặc để trống.');
+            } else costPrice = parseInt(rawCost.replace(/[.,]/g, ''), 10);
+        }
 
         const type = input.type || 'Account';
         if (!this.TYPES.includes(type)) throw new Error('Loại sản phẩm không hợp lệ.');
@@ -169,15 +179,16 @@ const productService = {
         if (!/^\d{1,2}$/.test(wMaxRaw) || parseInt(wMaxRaw, 10) < 1 || parseInt(wMaxRaw, 10) > 10) throw new Error('Số lần đổi bảo hành phải từ 1 đến 10.');
         const warrantyDays = parseInt(wDaysRaw, 10);
         const warrantyMax = parseInt(wMaxRaw, 10);
-        return { name, price, type, categoryId, description, guide, isActive, warrantyDays, warrantyMax, nameZh, guideZh };
+        return { name, price, type, categoryId, description, guide, isActive, warrantyDays, warrantyMax, nameZh, guideZh, costPrice };
     },
 
     createFromCms(input, actor) {
         const v = this.normalizeCmsInput(input);
         const id = db.prepare(`
-      INSERT INTO products (category_id, name, price, description, type, guide, is_active, emoji, warranty_days, warranty_max, name_zh, guide_zh)
-      VALUES (?, ?, ?, ?, ?, ?, ?, '📦', ?, ?, ?, ?)
-    `).run(v.categoryId, v.name, v.price, v.description, v.type, v.guide, v.isActive, v.warrantyDays, v.warrantyMax, v.nameZh, v.guideZh).lastInsertRowid;
+      INSERT INTO products (category_id, name, price, description, type, guide, is_active, emoji, warranty_days, warranty_max, name_zh, guide_zh, cost_price)
+      VALUES (?, ?, ?, ?, ?, ?, ?, '📦', ?, ?, ?, ?, ?)
+    `).run(v.categoryId, v.name, v.price, v.description, v.type, v.guide, v.isActive, v.warrantyDays, v.warrantyMax, v.nameZh, v.guideZh,
+        v.costPrice === undefined ? null : v.costPrice).lastInsertRowid;
         require('./auditService').log(actor, 'them-san-pham', { id, name: v.name, price: v.price });
         return id;
     },
@@ -189,7 +200,10 @@ const productService = {
         warranty_days = ?, warranty_max = ?, name_zh = ?, guide_zh = ?
       WHERE id = ?
     `).run(v.name, v.price, v.description, v.type, v.guide, v.isActive, v.categoryId, v.warrantyDays, v.warrantyMax, v.nameZh, v.guideZh, id);
-        require('./auditService').log(actor, 'sua-san-pham', { id, name: v.name, price: v.price, is_active: v.isActive });
+        if (v.costPrice !== undefined) db.prepare('UPDATE products SET cost_price = ? WHERE id = ?').run(v.costPrice, id);
+        require('./auditService').log(actor, 'sua-san-pham', {
+            id, name: v.name, price: v.price, is_active: v.isActive, ...(v.costPrice !== undefined ? { gia_von: v.costPrice } : {}),
+        });
         return this.getById(id);
     },
 

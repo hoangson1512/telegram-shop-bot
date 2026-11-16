@@ -25,7 +25,7 @@
           <% if (p.description) { %><div class="cell-sub"><%= p.description %></div><% } %>
         </td>
         <td class="nowrap"><%= p.category_emoji || '' %> <%= p.category_name || '—' %></td>
-        <td class="nowrap"><b><%= vnd(p.price) %></b></td>
+        <td class="nowrap"><b><%= vnd(p.price) %></b><% if (isOwner) { %><div class="cell-sub"><%= p.cost_price !== null && p.cost_price !== undefined ? 'Giá vốn ' + vnd(p.cost_price) + ' · lãi ' + vnd(p.price - p.cost_price) : 'Chưa nhập giá vốn' %></div><% } %></td>
         <td><span class="chip chip-info"><%= p.type === 'Key' ? '🔑' : (p.type === 'Link' ? '🔗' : '🪪') %> <%= p.type %></span></td>
         <td><span class="chip <%= p.stock_available > 0 ? 'chip-ok' : 'chip-bad' %>"><%= p.stock_available %> / <%= p.stock_total %></span></td>
         <td>
