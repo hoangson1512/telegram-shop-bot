@@ -1,36 +1,37 @@
 const paymentService = require('../services/paymentService');
-const messages = require('../utils/messages');
+const wallet = require('../services/walletService');
 const { formatPrice } = require('../utils/keyboard');
+
+const HELP =
+    '💰 <b>NẠP TIỀN VÀO VÍ</b>\n\n' +
+    'Cách dùng: /nap [số tiền]\n' +
+    'Ví dụ: /nap 50000\n\n' +
+    `💡 Nạp từ ${formatPrice(wallet.MIN_TOPUP)} đến ${formatPrice(wallet.MAX_TOPUP)}.\n` +
+    'Tiền vào ví dùng để mua hàng, bấm "💰 Trả bằng số dư" là nhận hàng ngay.\n' +
+    'Xem số dư: /menu';
 
 module.exports = (bot) => {
     bot.command('nap', async (ctx) => {
-        const text = ctx.message.text.split(' ');
-        if (text.length < 2 || isNaN(text[1])) {
-            return ctx.replyWithHTML(
-                '💰 <b>NẠP SỐ DƯ</b>\n\n' +
-                'Cách dùng: /nap [số tiền]\n' +
-                'Ví dụ: /nap 50000\n\n' +
-                '💡 Số tiền tối thiểu: 10.000đ'
-            );
+        const raw = String((ctx.message && ctx.message.text) || '').split(/\s+/)[1] || '';
+        const amount = /^\d{1,12}$/.test(raw.replace(/[.,]/g, '')) ? parseInt(raw.replace(/[.,]/g, ''), 10) : NaN;
+        if (!Number.isSafeInteger(amount)) return ctx.replyWithHTML(HELP);
+        if (amount < wallet.MIN_TOPUP || amount > wallet.MAX_TOPUP) {
+            return ctx.replyWithHTML(`❌ Số tiền nạp phải từ ${formatPrice(wallet.MIN_TOPUP)} đến ${formatPrice(wallet.MAX_TOPUP)}.\n\n` + HELP);
         }
 
-        const amount = parseInt(text[1]);
-        if (amount < 10000) {
-            return ctx.reply('❌ Số tiền tối thiểu là 10.000đ');
-        }
-
-        const payment = paymentService.generatePayment(amount);
-
-        // Send QR image
-        const qrImage = await paymentService.generateQRImage(amount, payment.paymentCode, payment.bank);
-        ctx.replyWithPhoto({ source: qrImage }, {
+        const topup = wallet.createTopup(ctx.from.id, amount);
+        const payment = paymentService.generatePayment(amount, 0, topup.code);
+        const qrImage = await paymentService.generateQRImage(amount, topup.code, payment.bank);
+        await ctx.replyWithPhoto({ source: qrImage }, {
             caption:
-                `💰 <b>NẠP SỐ DƯ</b>\n\n` +
-                `Quét mã QR để nạp ${formatPrice(amount)} vào tài khoản.\n\n` +
-                `🏦 Quét mã QR để chuyển khoản\n` +
+                `💰 <b>NẠP TIỀN VÀO VÍ</b>\n\n` +
+                `Quét mã QR phía trên để nạp <b>${formatPrice(amount)}</b>.\n\n` +
+                `🏦 Thông tin chuyển khoản\n` +
                 `├ Số tiền: <b>${formatPrice(amount)}</b>\n` +
-                `└ Nội dung CK: <code>${payment.paymentCode}</code>\n\n` +
-                `⏳ Sau khi chuyển khoản, số dư sẽ được cập nhật tự động.`,
+                `└ Nội dung CK: <code>${topup.code}</code>\n\n` +
+                `🚫 <b>KHÔNG</b> thay đổi nội dung chuyển khoản\n` +
+                `✅ Tiền vào ví <b>tự động</b> sau khoảng 1 phút (cộng đúng số tiền bạn chuyển).\n` +
+                `Số dư hiện tại: ${formatPrice(wallet.getBalance(ctx.from.id))}`,
             parse_mode: 'HTML',
         });
     });

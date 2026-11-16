@@ -175,6 +175,34 @@ try { db.exec('ALTER TABLE products ADD COLUMN warranty_days INTEGER DEFAULT 0')
 try { db.exec('ALTER TABLE products ADD COLUMN warranty_max INTEGER DEFAULT 1'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE stock ADD COLUMN claim_id INTEGER'); } catch (e) { /* already exists */ }
 
+// ── Ví khách: sổ cái (mỗi dòng ghi số dư sau giao dịch) + lệnh nạp tiền ──
+db.exec(`
+  CREATE TABLE IF NOT EXISTS wallet_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    amount INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    ref TEXT,
+    balance_after INTEGER NOT NULL,
+    note TEXT,
+    staff_id INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_wallet_ref ON wallet_transactions(ref) WHERE ref IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS idx_wallet_user ON wallet_transactions(user_id);
+
+  CREATE TABLE IF NOT EXISTS topups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    amount_requested INTEGER NOT NULL,
+    code TEXT UNIQUE NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    amount_received INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    paid_at DATETIME
+  );
+`);
+
 // Seed data - only if categories table is empty
 const catCount = db.prepare('SELECT COUNT(*) as c FROM categories').get();
 if (catCount.c === 0) {

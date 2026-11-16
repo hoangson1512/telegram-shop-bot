@@ -34,7 +34,7 @@ function list({ q = '', page = 1, pageSize = 25 } = {}) {
     const pg = Math.max(parseInt(page, 10) || 1, 1);
     const total = db.prepare(`SELECT COUNT(*) AS c FROM users u ${where.sql}`).get(...where.params).c;
     const rows = db.prepare(`
-        SELECT u.telegram_id, u.full_name, u.username, u.created_at,
+        SELECT u.telegram_id, u.full_name, u.username, u.created_at, COALESCE(u.balance, 0) AS balance,
           COUNT(o.id) AS orders, COALESCE(SUM(o.total_price), 0) AS total_spent,
           MIN(o.delivered_at) AS first_order_at, MAX(o.delivered_at) AS last_order_at
         FROM users u
@@ -65,7 +65,7 @@ function history(telegramId, limit = 200) {
 /** Tổng hợp của MỘT khách, tra đúng theo ID (không tìm kiếm tự do để khỏi lẫn khách khác). */
 function summary(telegramId) {
     const row = db.prepare(`
-        SELECT u.telegram_id, u.full_name, u.username, u.created_at,
+        SELECT u.telegram_id, u.full_name, u.username, u.created_at, COALESCE(u.balance, 0) AS balance,
           COUNT(o.id) AS orders, COALESCE(SUM(o.total_price), 0) AS total_spent,
           MIN(o.delivered_at) AS first_order_at, MAX(o.delivered_at) AS last_order_at
         FROM users u

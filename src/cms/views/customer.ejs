@@ -14,6 +14,7 @@
   <% if (isOwner) { %>
   <div class="stat"><div class="stat-label">Tổng tiền</div><div class="stat-value"><%= vnd(summary ? summary.total_spent : 0) %></div></div>
   <% } %>
+  <div class="stat"><div class="stat-label">Số dư ví</div><div class="stat-value"><%= vnd(balance) %></div></div>
   <div class="stat"><div class="stat-label">Đã mua gì</div><div><%= (summary && summary.purchased) || '—' %></div></div>
 </div>
 
@@ -38,6 +39,45 @@
   </table>
   <% } %>
 </div>
+
+<div class="card">
+  <h3>💰 Lịch sử ví</h3>
+  <p class="muted small">Mọi lần cộng/trừ ví của khách: nạp tiền, mua bằng số dư, tiền chuyển thừa/thiếu/trùng, điều chỉnh tay. Khách không rút được tiền ra.</p>
+  <% if (!walletHistory.length) { %>
+    <div class="empty">Ví chưa có giao dịch nào.</div>
+  <% } else { %>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Thời gian</th><th>Loại</th><th>Số tiền</th><th>Số dư sau</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+    <% walletHistory.forEach(function (w) { %>
+      <tr>
+        <td class="nowrap"><%= dt(w.created_at) %></td>
+        <td><span class="chip <%= w.amount > 0 ? 'chip-ok' : 'chip-info' %>"><%= walletTypes[w.type] || w.type %></span></td>
+        <td class="nowrap"><b><%= w.amount > 0 ? '+' : '−' %><%= vnd(Math.abs(w.amount)) %></b></td>
+        <td class="nowrap"><%= vnd(w.balance_after) %></td>
+        <td><%= w.note || '' %><% if (w.staff_name) { %> <span class="muted small">· <%= w.staff_name %></span><% } %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</div>
+
+<% if (isOwner) { %>
+<div class="card">
+  <h3>🛠 Điều chỉnh ví</h3>
+  <p class="muted small">Số dương để cộng (ví dụ <code>50000</code>), số âm để trừ (ví dụ <code>-50000</code>). Khách và chủ shop đều nhận tin báo qua bot.</p>
+  <form method="post" action="/customers/<%= customer.telegram_id %>/wallet" class="form" data-confirm="Điều chỉnh ví của khách này?">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Số tiền <input name="amount" inputmode="numeric" required value="<%= walletForm.amount || '' %>" placeholder="50000 hoặc -50000"></label>
+    <label>Lý do (khách sẽ thấy) <input name="reason" maxlength="200" required value="<%= walletForm.reason || '' %>" placeholder="Ví dụ: Hoàn tiền đơn #12 bị lỗi"></label>
+    <label>Mật khẩu của bạn <input name="password" type="password" required autocomplete="current-password"></label>
+    <div class="actions"><button class="btn btn-primary" type="submit">Lưu điều chỉnh</button></div>
+  </form>
+</div>
+<% } %>
 
 <div class="card">
   <h3>✉️ Nhắn cho khách</h3>

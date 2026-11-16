@@ -26,10 +26,11 @@ const RESULTS = {
     delivered: { text: 'Đã giao tự động', chip: 'chip-ok' },
     delivered_send_failed: { text: 'Đã trừ kho, chưa gửi được', chip: 'chip-bad' },
     paid_no_stock: { text: 'Đã nhận tiền, hết hàng', chip: 'chip-warn' },
-    underpaid: { text: 'Chuyển thiếu', chip: 'chip-bad' },
+    underpaid: { text: 'Chuyển thiếu (đã vào ví khách)', chip: 'chip-warn' },
+    topup: { text: 'Nạp ví', chip: 'chip-ok' },
     no_amount: { text: 'Không đọc được số tiền', chip: 'chip-warn' },
     not_found: { text: 'Không khớp đơn', chip: 'chip-warn' },
-    not_pending: { text: 'Đơn không còn chờ (có thể trả 2 lần)', chip: 'chip-warn' },
+    not_pending: { text: 'Chuyển trùng (đã vào ví khách)', chip: 'chip-warn' },
     outgoing_suspect: { text: 'Nghi là tiền ra', chip: 'chip-muted' },
 };
 const resultOf = (r) => RESULTS[r] || { text: r, chip: 'chip-muted' };

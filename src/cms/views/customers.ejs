@@ -19,7 +19,7 @@
   <% } else { %>
   <table>
     <thead>
-      <tr><th>Khách</th><th>ID Telegram</th><th>Số đơn</th><th>Đã mua gì</th><% if (isOwner) { %><th>Tổng tiền</th><% } %><th>Mua gần nhất</th><th></th></tr>
+      <tr><th>Khách</th><th>ID Telegram</th><th>Số đơn</th><th>Số dư</th><th>Đã mua gì</th><% if (isOwner) { %><th>Tổng tiền</th><% } %><th>Mua gần nhất</th><th></th></tr>
     </thead>
     <tbody>
     <% rows.forEach(function (c) { %>
@@ -30,6 +30,7 @@
         </td>
         <td class="nowrap"><code><%= c.telegram_id %></code></td>
         <td><span class="chip <%= c.orders > 1 ? 'chip-info' : (c.orders ? 'chip-ok' : 'chip-muted') %>"><%= c.orders %><%= c.orders > 1 ? ' · khách cũ' : '' %></span></td>
+        <td class="nowrap"><%= c.balance ? vnd(c.balance) : '—' %></td>
         <td><%= c.purchased || '—' %></td>
         <% if (isOwner) { %><td class="nowrap"><b><%= vnd(c.total_spent) %></b></td><% } %>
         <td class="nowrap"><%= dt(c.last_order_at) %></td>

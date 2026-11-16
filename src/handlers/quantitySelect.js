@@ -2,6 +2,7 @@ const productService = require('../services/productService');
 const orderService = require('../services/orderService');
 const paymentService = require('../services/paymentService');
 const userService = require('../services/userService');
+const wallet = require('../services/walletService');
 const messages = require('../utils/messages');
 const config = require('../config');
 const { Markup } = require('telegraf');
@@ -136,15 +137,36 @@ module.exports = (bot) => {
             `🚫 <b>KHÔNG</b> thay đổi nội dung chuyển khoản\n` +
             `✅ Sau khi CK thành công, hàng sẽ được\ngiao <b>tự động</b> trong vòng dưới 60 giây`;
 
+        // Ví đủ tiền → thêm nút trả bằng số dư (nhận hàng ngay, không cần chuyển khoản)
+        const balance = wallet.getBalance(order.user_id);
+        const rows = [];
+        let walletNote = '';
+        if (balance >= totalPrice) {
+            rows.push([Markup.button.callback(`💰 Trả bằng số dư (${formatPrice(balance)})`, `paywallet_${order.id}`)]);
+            walletNote = `\n\n💰 Ví của bạn có <b>${formatPrice(balance)}</b> — bấm "Trả bằng số dư" để nhận hàng ngay.`;
+        }
+        rows.push([Markup.button.callback('❌ Hủy thanh toán', `cancel_order_${order.id}`)]);
+
         const qrImage = await paymentService.generateQRImage(totalPrice, payment.paymentCode, payment.bank);
         await ctx.replyWithPhoto({ source: qrImage }, {
-            caption,
+            caption: caption + walletNote,
             parse_mode: 'HTML',
-            ...Markup.inlineKeyboard([
-                [Markup.button.callback('❌ Hủy thanh toán', `cancel_order_${order.id}`)],
-            ]),
+            ...Markup.inlineKeyboard(rows),
         });
     }
+
+    // Trả đơn bằng số dư ví: trừ ví + giao hàng cùng lúc (hết hàng thì ví không bị trừ)
+    bot.action(/^paywallet_(\d+)$/, async (ctx) => {
+        const orderId = parseInt(ctx.match[1]);
+        const r = await wallet.payOrder(bot, orderId, ctx.from.id);
+        if (r.ok) {
+            await ctx.answerCbQuery('✅ Đã trả bằng số dư, hàng đang được gửi.');
+            return;
+        }
+        await ctx.answerCbQuery(r.error.slice(0, 190), { show_alert: true });
+        const hint = /không đủ/.test(r.error) ? '\n\nNạp thêm bằng lệnh /nap [số tiền], ví dụ: /nap 50000' : '';
+        await ctx.reply('❌ ' + r.error + hint);
+    });
 
     // Báo admin có đơn mới (escape tên khách/sản phẩm để Telegram không từ chối tin vì ký tự < > &)
     async function notifyAdminNewOrder(ctx, bot, order, product, quantity, totalPrice, payment) {

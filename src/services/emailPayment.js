@@ -8,8 +8,10 @@
 const config = require('../config');
 const db = require('../database');
 const orderService = require('./orderService');
+const wallet = require('./walletService');
 
-const CODE_REGEX = /\bPAY[A-Z0-9]{6}\b/;
+// PAYxxxxxx = mã đơn hàng, NAPxxxxxx = mã nạp ví
+const CODE_REGEX = /\b(?:PAY|NAP)[A-Z0-9]{6}\b/;
 
 /** Biến HTML thành text thô (khi email không có phần text/plain). */
 function htmlToText(html) {
@@ -125,6 +127,49 @@ const markProcessed = (messageId, result) =>
 
 const fmt = (n) => new Intl.NumberFormat('vi-VN').format(n) + 'đ';
 
+async function notifyCustomer(bot, userId, text, keyboard) {
+    try {
+        await bot.telegram.sendMessage(userId, text, { parse_mode: 'HTML', ...(keyboard ? { reply_markup: keyboard } : {}) });
+    } catch (e) {
+        /* khách có thể đã chặn bot */
+    }
+}
+
+/** Nút "Trả bằng số dư" cho đơn chờ mới nhất mà ví khách đã đủ tiền (nếu có). */
+function walletPayKeyboard(userId) {
+    const bal = wallet.getBalance(userId);
+    const o = db.prepare(`
+        SELECT id, total_price FROM orders
+        WHERE user_id = ? AND status IN ('pending', 'expired') AND total_price <= ?
+        ORDER BY id DESC LIMIT 1
+    `).get(userId, bal);
+    return o ? { inline_keyboard: [[{ text: `💰 Trả đơn #${o.id} bằng số dư (${fmt(o.total_price)})`, callback_data: `paywallet_${o.id}` }]] } : null;
+}
+
+/** Email báo tiền vào cho mã nạp NAPxxxxxx: cộng đúng số tiền thực nhận vào ví. */
+async function handleTopup(bot, code, amount, ref) {
+    const topup = db.prepare('SELECT * FROM topups WHERE code = ?').get(code);
+    if (!topup) {
+        await notifyAdmin(bot, `⚠️ <b>Nhận tiền với mã nạp không tồn tại</b>\nMã: <code>${code}</code>\nHãy kiểm tra ngân hàng và xử lý tay.`);
+        return 'not_found';
+    }
+    if (amount === null) {
+        await notifyAdmin(bot,
+            `⚠️ <b>Không đọc được số tiền trong email nạp ví</b>\nMã: <code>${code}</code> (khách ${topup.user_id}).\n` +
+                `Hãy kiểm tra ngân hàng rồi cộng tay trên trang quản lý (Khách hàng → Điều chỉnh ví).`);
+        return 'no_amount';
+    }
+    if (!wallet.creditTopup(topup, amount, ref)) return 'topup'; // email này đã cộng rồi
+    const bal = wallet.getBalance(topup.user_id);
+    await notifyCustomer(bot, topup.user_id,
+        `✅ Đã nạp ${fmt(amount)} vào ví.\nSố dư hiện tại: <b>${fmt(bal)}</b>.\n` +
+            `Khi mua hàng, bấm "💰 Trả bằng số dư" để nhận hàng ngay.`,
+        walletPayKeyboard(topup.user_id));
+    const diff = amount !== topup.amount_requested ? ` (khách đặt nạp ${fmt(topup.amount_requested)})` : '';
+    await notifyAdmin(bot, `💰 <b>NẠP VÍ tự động</b>\nKhách <code>${topup.user_id}</code> nạp ${fmt(amount)}${diff} — mã ${code}.\nSố dư mới: ${fmt(bal)}.`);
+    return 'topup';
+}
+
 /**
  * Xử lý một email. Trả về chuỗi kết quả (dùng để ghi log / test).
  * Các kết quả: no_code | not_found | not_pending | no_amount | underpaid | delivered | paid_no_stock
@@ -168,27 +213,37 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
         return 'outgoing_suspect';
     }
 
+    const amount = extractAmount(body, config.EMAIL.AMOUNT_REGEX);
+    const ref = 'email:' + messageId;
+
+    if (code.startsWith('NAP')) return handleTopup(bot, code, amount, ref);
+
     const order = orderService.getByPaymentCode(code);
     if (!order) {
-        // Có thể là khách dùng /nap (chưa lưu đơn) hoặc nhập sai
         await notifyAdmin(
             bot,
             `⚠️ <b>Nhận tiền nhưng không có đơn khớp</b>\nMã: <code>${code}</code>\n` +
-                `Hãy kiểm tra ngân hàng và xử lý tay (có thể là khách dùng /nap).`
+                `Hãy kiểm tra ngân hàng và xử lý tay.`
         );
         return 'not_found';
     }
 
     if (!['pending', 'expired'].includes(order.status)) {
+        // Chuyển trùng / chuyển sau khi đơn đã xong: tiền vào ví khách, không mất
+        const kept = amount !== null && wallet.credit(order.user_id, amount, 'duplicate', { ref, note: `Đơn #${order.id} (${code})` });
+        if (kept) {
+            await notifyCustomer(bot, order.user_id,
+                `💰 Đơn #${order.id} đã được xử lý trước đó, nên khoản chuyển thêm ${fmt(amount)} đã được cộng vào ví của bạn.\n` +
+                    `Số dư hiện tại: <b>${fmt(wallet.getBalance(order.user_id))}</b> — dùng để mua đơn sau.`);
+        }
         await notifyAdmin(
             bot,
             `⚠️ <b>Email thanh toán cho đơn không còn chờ</b>\nĐơn #${order.id} (${code}) đang ở trạng thái <b>${order.status}</b>.\n` +
-                `Có thể khách chuyển tiền hai lần. Hãy kiểm tra và hoàn tiền nếu cần.`
+                (kept ? `Đã cộng ${fmt(amount)} vào ví khách (chuyển trùng).` : `Có thể khách chuyển tiền hai lần. Hãy kiểm tra.`)
         );
         return 'not_pending';
     }
 
-    const amount = extractAmount(body, config.EMAIL.AMOUNT_REGEX);
     if (amount === null) {
         await notifyAdmin(
             bot,
@@ -199,10 +254,20 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
     }
 
     if (amount < order.total_price) {
+        // Chuyển thiếu: chưa giao, số đã chuyển giữ trong ví để khách nạp thêm rồi trả bằng số dư
+        const kept = wallet.credit(order.user_id, amount, 'underpay', { ref, note: `Đơn #${order.id} (${code})` });
+        if (kept) {
+            const missing = order.total_price - amount;
+            await notifyCustomer(bot, order.user_id,
+                `⚠️ Đơn #${order.id}: shop nhận ${fmt(amount)}, còn <b>thiếu ${fmt(missing)}</b> nên chưa giao hàng.\n` +
+                    `Số tiền bạn đã chuyển được giữ trong ví — số dư hiện tại: <b>${fmt(wallet.getBalance(order.user_id))}</b>.\n` +
+                    `Nạp thêm bằng lệnh <code>/nap ${Math.max(missing, wallet.MIN_TOPUP)}</code>, rồi bấm "💰 Trả bằng số dư".`,
+                walletPayKeyboard(order.user_id));
+        }
         await notifyAdmin(
             bot,
             `⚠️ <b>Khách chuyển THIẾU tiền</b>\nĐơn #${order.id} (${code}): nhận ${fmt(amount)}, cần ${fmt(order.total_price)}.\n` +
-                `Chưa giao hàng. Liên hệ khách để chuyển bù hoặc /cancelorder ${order.id}.`
+                `Chưa giao hàng. ${kept ? 'Số đã chuyển đã vào ví khách; khách nạp thêm rồi trả bằng số dư.' : ''}`
         );
         return 'underpaid';
     }
@@ -211,8 +276,19 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
     const { deliverOrder } = require('../handlers/paymentConfirm');
     const result = await deliverOrder(bot, order.id);
 
+    // Chuyển thừa: phần dư vào ví (kể cả khi hết hàng — tiền đơn được giữ, phần dư vẫn của khách)
+    let extra = '';
+    if (amount > order.total_price) {
+        const over = amount - order.total_price;
+        if (wallet.credit(order.user_id, over, 'overpay', { ref, note: `Đơn #${order.id} (${code})` })) {
+            extra = `\n💡 Khách chuyển dư ${fmt(over)} — đã cộng vào ví khách.`;
+            await notifyCustomer(bot, order.user_id,
+                `💰 Bạn chuyển thừa ${fmt(over)} cho đơn #${order.id}. Phần thừa đã được cộng vào ví.\n` +
+                    `Số dư hiện tại: <b>${fmt(wallet.getBalance(order.user_id))}</b>.`);
+        }
+    }
+
     if (result.success) {
-        const extra = amount > order.total_price ? `\n💡 Khách chuyển dư ${fmt(amount - order.total_price)}.` : '';
         // Đã trừ kho nhưng gửi cho khách thất bại: deliverOrder đã báo admin riêng, không báo "thành công" nữa
         if (result.sent === false) return 'delivered_send_failed';
         await notifyAdmin(

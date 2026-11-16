@@ -117,3 +117,5 @@ async function deliverOrder(bot, orderId) {
 
 module.exports.deliverOrder = deliverOrder;
 module.exports.sendDelivery = sendDelivery;
+
+module.exports.alertSendFailure = alertSendFailure;

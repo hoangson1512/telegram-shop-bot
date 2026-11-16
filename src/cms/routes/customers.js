@@ -1,11 +1,19 @@
 const customerService = require('../../services/customerService');
 const audit = require('../../services/auditService');
-const { wrap } = require('../middleware');
+const wallet = require('../../services/walletService');
+const staffService = require('../../services/staffService');
+const config = require('../../config');
+const auth = require('../auth');
+const { wrap, requireRole, loginLimiter } = require('../middleware');
 
-function renderDetail(req, res, customer, { status = 200, error = null, flash = null, text = '' } = {}) {
+function renderDetail(req, res, customer, { status = 200, error = null, flash = null, text = '', walletForm = {} } = {}) {
     res.status(status).render('customer', {
         title: 'Khách ' + customer.telegram_id,
         customer,
+        balance: wallet.getBalance(customer.telegram_id),
+        walletHistory: wallet.history(customer.telegram_id, 30),
+        walletTypes: wallet.TYPES,
+        walletForm,
         summary: customerService.summary(customer.telegram_id),
         // Nhân viên chỉ thấy đơn cần xử lý và đơn mình đã xử lý (giống trang Đơn hàng)
         orders: customerService.history(customer.telegram_id).filter((o) => req.user.role === 'owner'
@@ -36,7 +44,9 @@ module.exports = function registerCustomers(app, { bot } = {}) {
     app.get('/customers/:id', wrap(async (req, res) => {
         const customer = load(req, res);
         if (!customer) return;
-        renderDetail(req, res, customer, { flash: req.query.sent ? { type: 'ok', text: 'Đã gửi tin cho khách.' } : null });
+        const flash = req.query.sent ? { type: 'ok', text: 'Đã gửi tin cho khách.' }
+            : req.query.wallet ? { type: 'ok', text: 'Đã điều chỉnh ví và báo cho khách.' } : null;
+        renderDetail(req, res, customer, { flash });
     }));
 
     // Nhắn riêng cho một khách qua bot (chữ thường, không HTML)
@@ -59,5 +69,51 @@ module.exports = function registerCustomers(app, { bot } = {}) {
         }
         audit.log(req.user, 'nhan-tin-khach', { telegram_id: customer.telegram_id, length: text.length });
         res.redirect(302, `/customers/${customer.telegram_id}?sent=1`);
+    }));
+
+    // Chủ shop điều chỉnh ví khách (cộng/trừ tay): phải ghi lý do + nhập lại mật khẩu; báo khách và chủ shop
+    app.post('/customers/:id/wallet', requireRole('owner'), wrap(async (req, res) => {
+        const customer = load(req, res);
+        if (!customer) return;
+        const walletForm = { amount: String(req.body.amount || ''), reason: String(req.body.reason || '') };
+        const fail = (msg) => renderDetail(req, res, customer, { status: 400, error: msg, walletForm });
+
+        const key = 'xac-nhan:' + req.user.username;
+        const me = staffService.findByUsername(req.user.username);
+        const passOk = !loginLimiter.isLocked(req.ip, key) && !!me
+            && (await auth.verifyPasswordAsync(String(req.body.password || ''), me.password_hash));
+        if (!passOk) {
+            loginLimiter.fail(req.ip, key);
+            return fail('Mật khẩu không đúng. Nhập mật khẩu đăng nhập trang quản lý của bạn để xác nhận.');
+        }
+        const raw = walletForm.amount.replace(/[.,\s]/g, '');
+        if (!/^[+-]?\d{1,10}$/.test(raw) || Number(raw) === 0) return fail('Số tiền không hợp lệ. Ví dụ: 50000 để cộng, -50000 để trừ.');
+        const amount = Number(raw);
+        try {
+            wallet.adjust(customer.telegram_id, amount, walletForm.reason, req.user);
+        } catch (err) {
+            return fail(err.message);
+        }
+
+        const telegram = (bot || req.app.locals.bot).telegram;
+        const bal = wallet.getBalance(customer.telegram_id);
+        const sign = amount > 0 ? '+' : '-';
+        const reason = walletForm.reason.trim().slice(0, 200);
+        try {
+            await telegram.sendMessage(customer.telegram_id,
+                `💰 Ví của bạn vừa được ${amount > 0 ? 'cộng' : 'trừ'} ${wallet.vnd(Math.abs(amount))}.\n` +
+                `Lý do: ${reason}\nSố dư hiện tại: ${wallet.vnd(bal)}`);
+        } catch (e) { /* khách có thể đã chặn bot */ }
+        const owners = staffService.list().filter((s) => s.role === 'owner' && s.active && s.telegram_id).map((s) => Number(s.telegram_id));
+        const ids = [...new Set([Number(config.ADMIN_ID), ...owners])].filter((id) => Number.isSafeInteger(id) && id > 0);
+        for (const id of ids) {
+            try {
+                await telegram.sendMessage(id,
+                    `⚠️ Điều chỉnh ví khách ${customer.telegram_id}: ${sign}${wallet.vnd(Math.abs(amount))}\n` +
+                    `Lý do: ${reason}\nNgười làm: ${req.user.username} · ${new Date().toLocaleString('vi-VN')}\n` +
+                    `Số dư mới: ${wallet.vnd(bal)}`);
+            } catch (e) { /* có thể chặn bot */ }
+        }
+        res.redirect(302, `/customers/${customer.telegram_id}?wallet=1`);
     }));
 };

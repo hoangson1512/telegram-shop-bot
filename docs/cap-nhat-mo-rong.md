@@ -42,7 +42,7 @@ Danh sách các việc đã bàn nhưng **chưa làm ngay**. Cập nhật lần 
 
 Còn lại (theo thứ tự nên làm):
 1. **Khuyến mãi sản phẩm**: mua tặng, giảm %, giá theo số lượng (không bán dưới giá mong muốn); mã giảm giá.
-2. **Ví khách + nạp tiền tự động** (khớp email như đơn hàng), lịch sử biến động số dư; chương trình khuyến mãi nạp ví.
+2. ~~**Ví khách + nạp tiền tự động**~~ — **đã làm 2026-11-16**: `/nap`, trả bằng số dư, tiền thừa/thiếu/trùng vào ví, lịch sử ví và điều chỉnh tay trên CMS. Còn lại: chương trình khuyến mãi nạp ví (nạp X tặng Y).
 3. **Giá vốn & lợi nhuận**: "chi phí nội bộ" mỗi sản phẩm → báo cáo doanh thu/lợi nhuận theo kỳ (hôm nay, tuần, tháng, tùy chọn), lãi 7/30/90 ngày.
 4. **Thông báo hàng loạt nâng cao**: lên lịch, lặp lại hằng ngày/tuần, đính kèm ảnh, lưu nháp, lịch sử chiến dịch.
 5. **Sản phẩm "nâng cấp chính chủ"**: thu thông tin khách (email, SĐT, username) thay vì giao tài khoản kho; nút Hoàn tất/Hủy cho admin.

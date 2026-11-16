@@ -25,7 +25,8 @@ const messages = {
         `🆔 ID: <code>${user.telegram_id}</code>\n` +
         `👤 Tên: ${user.full_name}\n` +
         `💰 Số dư: <b>${formatPrice(user.balance)}</b>\n` +
-        `📅 Tham gia: ${user.created_at}`,
+        `📅 Tham gia: ${user.created_at}\n\n` +
+        `💡 Nạp tiền vào ví: /nap [số tiền], ví dụ /nap 50000`,
 
     productHeader:
         '👇 👇 👇  Chọn sản phẩm bạn muốn mua bên dưới:',
