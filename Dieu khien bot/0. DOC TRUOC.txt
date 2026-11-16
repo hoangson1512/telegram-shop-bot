@@ -1,12 +1,14 @@
 ﻿HUONG DAN NHANH - bam dup vao file
 
+0. Cai dat lan dau       : (may moi) kiem tra Node.js va cai thu vien - lam 1 lan
+7. Cai dat ban dau       : nhap token bot, ID Telegram chu shop, mat khau sao luu - lam 1 lan
 1. Chay bot              : bat bot (khoang 20 giay sau bot hoat dong)
 2. Dung bot              : tat bot
 3. Mo trang quan ly      : mo trang quan ly (dang nhap bang ma gui qua Telegram)
-4. Bat tu chay khi mo may: tu gio mo may la bot tu chay (nen bam 1 lan)
+4. Bat tu chay khi mo may: tu gio mo may la bot tu chay
 5. Tat tu chay khi mo may: bo tu chay
 6. Xem nhat ky bot       : xem loi khi can nho ky thuat
-7. Cai dat ban dau       : nhap token bot, ID chu shop, mat khau sao luu (lam 1 lan)
+8. Dong goi gui nguoi khac: tao file zip sach (khong co du lieu, mat khau) de gui cho shop khac
 
-An toan: khong dua ai file .env, ma dang nhap, mat khau Gmail.
-Huong dan day du: docs\huong-dan-chu-shop.md
+An toan: khong dua ai ma dang nhap, mat khau Gmail, token bot.
+Huong dan cai dat tu dau: HUONG-DAN-CAI-DAT.md (trong thu muc bot)

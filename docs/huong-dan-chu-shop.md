@@ -11,6 +11,8 @@ Mọi nút bấm nằm trong thư mục **`Dieu khien bot`** (trong thư mục b
 | `5. Tat tu chay khi mo may` | Bỏ tự chạy khi mở máy. |
 | `6. Xem nhat ky bot` | Mở nhật ký. Khi nhờ kỹ thuật kiểm tra lỗi, gửi vài dòng cuối. |
 | `7. Cai dat ban dau` | Nhập / đổi **token bot**, **ID Telegram chủ shop**, **mật khẩu sao lưu** (mở trang riêng trên máy). |
+| `0. Cai dat lan dau` | (Máy mới) kiểm tra Node.js và cài thư viện cho bot. |
+| `8. Dong goi gui nguoi khac` | Tạo file zip **sạch** (không có dữ liệu khách, đơn, mật khẩu, token) để gửi cho shop khác tự cài. Gói nằm trong thư mục `dist`. |
 
 ## Thông tin bí mật cất ở đâu
 - Token bot, ID admin, mật khẩu sao lưu, mật khẩu Gmail… được cất **ngoài thư mục bot**, tại

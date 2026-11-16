@@ -221,9 +221,11 @@ try { db.exec('ALTER TABLE warranty_claims ADD COLUMN refund_amount INTEGER'); }
 // Báo sắp hết hàng: mức đã báo (0 = bình thường, 1 = đã báo sắp hết, 2 = đã báo hết)
 try { db.exec('ALTER TABLE products ADD COLUMN stock_alert_level INTEGER DEFAULT 0'); } catch (e) { /* already exists */ }
 
-// Seed data - only if categories table is empty
+// Dữ liệu mẫu (sản phẩm ChatGPT/Capcut của repo gốc): chỉ tạo khi chạy test hoặc khi đặt SEED_SAMPLE=1.
+// Shop mới cài thật bắt đầu với danh sách sản phẩm TRỐNG.
+const wantSample = process.env.SEED_SAMPLE === '1' || (process.env.SEED_SAMPLE !== '0' && !!process.env.NODE_TEST_CONTEXT);
 const catCount = db.prepare('SELECT COUNT(*) as c FROM categories').get();
-if (catCount.c === 0) {
+if (catCount.c === 0 && wantSample) {
   console.log('📦 Seeding initial data...');
 
   // Insert categories

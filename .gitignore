@@ -26,3 +26,6 @@ backups/
 
 # Sổ tiến độ làm việc
 .superpowers/
+
+# Gói gửi người khác (tạo bằng nút 8)
+dist/
