@@ -1,12 +1,26 @@
+require('./logToFile').setup(); // chạy bằng nút "Chay bot": ghi nhật ký ra bot.log
 const { Telegraf, session } = require('telegraf');
 const config = require('./config');
+
+// Mã thoát: 0 = dừng bình thường / đã có bot khác đang chạy; 2 = cấu hình sai (không tự chạy lại);
+// mã khác = lỗi bất thường → file "Chay bot" tự chạy lại sau 10 giây.
+const EXIT_CONFIG = 2;
 
 // Validate token
 if (!config.BOT_TOKEN || config.BOT_TOKEN === 'your_bot_token_here') {
     console.error('❌ BOT_TOKEN chưa được cấu hình! Hãy cập nhật file .env');
-    process.exit(1);
+    process.exit(EXIT_CONFIG);
 }
 
+require('./singleInstance').acquire().then((lock) => {
+    if (!lock) {
+        console.log('ℹ️ Bot đang chạy rồi (mỗi máy chỉ chạy 1 bản). Không mở thêm.');
+        process.exit(0);
+    }
+    main();
+});
+
+function main() {
 const bot = new Telegraf(config.BOT_TOKEN);
 
 // Enable session for admin stock input
@@ -71,7 +85,7 @@ function launchBot() {
         if (code === 401 || code === 404) {
             console.error('❌ Không thể khởi động bot:', err.message);
             console.error('💡 Kiểm tra lại BOT_TOKEN trong file .env');
-            process.exit(1);
+            process.exit(EXIT_CONFIG);
         }
         // 409 = đang có bản bot khác chạy cùng token: đợi lâu hơn để bản kia dừng hẳn
         const wait = code === 409 ? 40 : Math.min(60, 10 * launchAttempt);
@@ -101,6 +115,11 @@ try {
 // Tự động xác nhận thanh toán qua email biến động số dư (Gmail)
 require('./services/emailPayment').start(bot);
 
+// Graceful shutdown
+process.once('SIGINT', () => { bot.stop('SIGINT'); process.exit(0); });
+process.once('SIGTERM', () => { bot.stop('SIGTERM'); process.exit(0); });
+}
+
 // Prevent crash on network errors
 process.on('unhandledRejection', (err) => {
     console.error('⚠️ Unhandled rejection (ignored):', err.message || err);
@@ -114,6 +133,3 @@ process.on('uncaughtException', (err) => {
     process.exit(1);
 });
 
-// Graceful shutdown
-process.once('SIGINT', () => bot.stop('SIGINT'));
-process.once('SIGTERM', () => bot.stop('SIGTERM'));
