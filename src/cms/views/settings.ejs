@@ -66,7 +66,13 @@
     <h3>🤖 Tùy chọn bot</h3>
     <form method="post" action="/settings/bot-options" class="form">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <label class="checkbox"><input type="checkbox" name="hide_out_of_stock" value="1" <%= cfg.hideOutOfStock ? 'checked' : '' %>> Ẩn sản phẩm hết hàng trên bot (SP "liên hệ" vẫn hiện)</label>
+      <label class="checkbox"><input type="checkbox" name="hide_out_of_stock" value="1" <%= cfg.hideOutOfStock ? 'checked' : '' %>> Ẩn sản phẩm hết hàng trên bot (SP "liên hệ" vẫn hiện; muốn khách đặt trước thì để TẮT ô này)</label>
+      <input type="hidden" name="preorder_present" value="1">
+      <label class="checkbox"><input type="checkbox" name="preorder_enabled" value="1" <%= cfg.preorderEnabled ? 'checked' : '' %>> ⏳ Cho khách ĐẶT TRƯỚC khi hết hàng (trả bằng số dư ví; nhập hàng / nguồn sỉ có hàng là bot tự giao, ai đặt trước giao trước; khách hủy được, tiền hoàn vào ví)</label>
+      <label>👛 Nạp ví tối thiểu (đồng)
+        <input name="min_topup" inputmode="numeric" maxlength="11" value="<%= cfg.minTopup %>">
+      </label>
+      <p class="muted small">Khách gõ /nap hoặc bấm nạp để đặt trước phải nạp từ số này trở lên. Mặc định 50.000đ.</p>
       <label class="checkbox"><input type="checkbox" name="notify_new_order" value="1" <%= cfg.notifyNewOrder ? 'checked' : '' %>> Báo đơn mới qua Telegram cho chủ shop và nhân viên</label>
       <label class="checkbox"><input type="checkbox" name="notify_low_stock" value="1" <%= cfg.notifyLowStock ? 'checked' : '' %>> Báo sắp hết hàng / hết hàng qua Telegram cho chủ shop và nhân viên</label>
       <label>Báo "sắp hết" khi kho còn từ … trở xuống (0–1000)

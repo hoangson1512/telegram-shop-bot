@@ -33,6 +33,16 @@ module.exports = function registerBotOptions(app, { bot } = {}) {
                 return fail(req, res, err.message);
             }
         }
+        // Đặt trước + mức nạp ví tối thiểu (không gửi lên thì giữ như cũ)
+        let minTopup = null;
+        if (req.body.min_topup !== undefined) {
+            const raw = String(req.body.min_topup).trim().replace(/[.,\s]/g, '');
+            const v = /^\d{1,9}$/.test(raw) ? parseInt(raw, 10) : NaN;
+            if (!(v >= 1000 && v <= 10000000)) return fail(req, res, 'Mức nạp ví tối thiểu phải từ 1.000đ đến 10.000.000đ, ví dụ 50000.');
+            minTopup = v;
+        }
+        if (req.body.preorder_present === '1') settings.set('preorder_enabled', flag(req.body.preorder_enabled));
+        if (minTopup !== null) settings.set('min_topup', String(minTopup));
         settings.set('hide_out_of_stock', flag(req.body.hide_out_of_stock));
         settings.set('notify_new_order', flag(req.body.notify_new_order));
         settings.set('notify_low_stock', flag(req.body.notify_low_stock));
@@ -57,6 +67,7 @@ module.exports = function registerBotOptions(app, { bot } = {}) {
             an_het_hang: flag(req.body.hide_out_of_stock), bao_don_moi: flag(req.body.notify_new_order), doc_gmail_giay: seconds,
             bao_sap_het: flag(req.body.notify_low_stock), nguong_sap_het: rawLow === null ? '(giữ)' : rawLow,
             bao_cao: flag(req.body.daily_report), gio_bao_cao: reportHours === null ? '(giữ)' : reportHours,
+            dat_truoc: req.body.preorder_present === '1' ? flag(req.body.preorder_enabled) : '(giữ)', nap_toi_thieu: minTopup === null ? '(giữ)' : minTopup,
         });
         res.redirect(302, '/settings?msg=options_saved');
     }));

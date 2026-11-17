@@ -276,6 +276,7 @@ for (const sql of [
     'ALTER TABLE orders ADD COLUMN pay_method TEXT',
     'ALTER TABLE orders ADD COLUMN usdt_amount INTEGER',
     'ALTER TABLE orders ADD COLUMN usdt_txid TEXT',
+    'ALTER TABLE orders ADD COLUMN preorder INTEGER DEFAULT 0', // đơn đặt trước khi hết hàng (trả bằng ví)
 ]) {
     try { db.exec(sql); } catch (e) { /* already exists */ }
 }

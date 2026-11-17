@@ -14,6 +14,8 @@ function productListKeyboard(products, lang = 'vi') {
 
         if (p.contact_only && stock === 0) {
             label += t(lang, 'label_contact');
+        } else if (stock <= 0 && require('../services/preorderService').canPreorder(p)) {
+            label += t(lang, 'label_preorder');
         } else {
             label += t(lang, 'label_stock', { n: stock });
         }

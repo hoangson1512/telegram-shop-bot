@@ -3,7 +3,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">🧾 Đơn #<%= order.id %></h1>
-    <p class="page-sub"><span class="chip <%= st.chip %>"><%= st.text %></span></p>
+    <p class="page-sub"><span class="chip <%= st.chip %>"><%= st.text %></span><% if (order.preorder) { %> <span class="chip chip-warn">⏳ Đặt trước (đã trừ ví khách)</span><% } %></p>
   </div>
   <a class="btn btn-ghost" href="/orders">← Đơn hàng</a>
 </div>

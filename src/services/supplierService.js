@@ -446,9 +446,12 @@ function remove(id, actor) {
 }
 
 /** Đồng bộ định kỳ (mặc định 5 phút). */
-function start() {
+function start(bot) {
     const minutes = Math.max(2, parseInt(require('./settingsService').get('supplier_sync_minutes', '5'), 10) || 5);
-    const run = () => syncAll().catch((e) => console.error('🔗 Lỗi đồng bộ nguồn sỉ:', e.message));
+    // Đồng bộ xong: nguồn có hàng lại → tự giao các đơn đặt trước
+    const run = () => syncAll()
+        .then(() => require('./preorderService').deliverSupplierWaiting(bot))
+        .catch((e) => console.error('🔗 Lỗi đồng bộ nguồn sỉ:', e.message));
     setTimeout(run, 15000);
     setInterval(run, minutes * 60 * 1000);
     const n = db.prepare('SELECT COUNT(*) AS c FROM suppliers WHERE active = 1').get().c;

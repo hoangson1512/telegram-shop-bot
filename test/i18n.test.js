@@ -142,9 +142,9 @@ test('khách tiếng Trung: giao hàng, hướng dẫn tiếng Trung, tin nạp 
   assert.ok(/购买成功|成功/.test(toMe) && /登录后修改密码/.test(toMe) && !/Đăng nhập rồi/.test(toMe), toMe);
   assert.ok(/保修/.test(toMe), 'nút bảo hành tiếng Trung');
 
-  const t = wallet.createTopup(900, 20000);
+  const t = wallet.createTopup(900, 50000);
   sent.length = 0;
-  await email.handleEmail({ telegram }, { messageId: 'zh-nap-' + seq, subject: '', text: `vừa tăng 20.000 VND. Mô tả: ${t.code}` });
+  await email.handleEmail({ telegram }, { messageId: 'zh-nap-' + seq, subject: '', text: `vừa tăng 50.000 VND. Mô tả: ${t.code}` });
   assert.ok(sent.some((s) => s.id === 900 && /已充值/.test(s.text)));
 
   assert.ok(/余额/.test(all(await cmd('menu', 900))));

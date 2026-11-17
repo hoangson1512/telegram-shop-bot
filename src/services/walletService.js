@@ -8,8 +8,14 @@ const db = require('../database');
 const audit = require('./auditService');
 
 const genCode = customAlphabet('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', 6);
-const MIN_TOPUP = 10000;
+const DEFAULT_MIN_TOPUP = 50000;
 const MAX_TOPUP = 50000000;
+
+/** Mức nạp ví tối thiểu (chủ shop đặt trên trang quản lý, mặc định 50.000đ). */
+function minTopup() {
+    const v = parseInt(require('./settingsService').get('min_topup', String(DEFAULT_MIN_TOPUP)), 10);
+    return Number.isSafeInteger(v) && v >= 1000 && v <= MAX_TOPUP ? v : DEFAULT_MIN_TOPUP;
+}
 
 const TYPES = {
     topup: 'Nạp tiền',
@@ -78,8 +84,8 @@ function history(userId, limit = 20) {
 
 /** Tạo lệnh nạp tiền với mã riêng NAPxxxxxx (dùng làm nội dung chuyển khoản). */
 function createTopup(userId, amount) {
-    if (!(Number.isSafeInteger(amount) && amount >= MIN_TOPUP && amount <= MAX_TOPUP)) {
-        throw new Error(`Số tiền nạp từ ${vnd(MIN_TOPUP)} đến ${vnd(MAX_TOPUP)}.`);
+    if (!(Number.isSafeInteger(amount) && amount >= minTopup() && amount <= MAX_TOPUP)) {
+        throw new Error(`Số tiền nạp từ ${vnd(minTopup())} đến ${vnd(MAX_TOPUP)}.`);
     }
     ensureUser(userId);
     const code = 'NAP' + genCode();
@@ -228,6 +234,8 @@ function adjust(userId, amount, reason, actor) {
 }
 
 module.exports = {
-    TYPES, MIN_TOPUP, MAX_TOPUP, getBalance, credit, debit, history, createTopup, creditTopup, payOrder, adjust, vnd,
+    TYPES, MAX_TOPUP, DEFAULT_MIN_TOPUP, minTopup, getBalance, credit, debit, history, createTopup, creditTopup, payOrder, adjust, vnd,
     heldFor, reclaimUnderpay, refundOrder,
 };
+// Giữ tên cũ: wallet.MIN_TOPUP luôn đọc mức đang cài
+Object.defineProperty(module.exports, 'MIN_TOPUP', { get: minTopup, enumerable: true });

@@ -60,6 +60,7 @@ require('./commands/myid')(bot);
 require('./handlers/warranty')(bot); // trước các bộ xử lý tin nhắn khác (mô tả lỗi bảo hành)
 require('./handlers/productSelect')(bot);
 require('./handlers/quantitySelect')(bot);
+require('./handlers/preorder')(bot); // đặt trước khi hết hàng
 require('./handlers/paymentConfirm')(bot);
 require('./handlers/adminActions')(bot);
 require('./services/reportService').register(bot); // /baocao cho chủ shop
@@ -115,7 +116,7 @@ require('./services/backupService').start(bot);
 require('./services/reportService').start(bot);
 
 // Nguồn hàng sỉ: đồng bộ giá + kho định kỳ
-require('./services/supplierService').start();
+require('./services/supplierService').start(bot);
 
 // Thanh toán USDT (TRC20) cho khách 中文: đọc ví mỗi 30 giây
 require('./services/usdtPayment').start(bot);

@@ -23,7 +23,7 @@ ví khách + nạp tiền tự động (2026-11-16), tiếng Trung cho khách (c
 3. ~~**Giá vốn & lợi nhuận**~~ — **đã làm 2026-11-16** (trang Lợi nhuận, thẻ Dashboard, dòng lãi trong báo cáo Telegram).
 4. **Thông báo hàng loạt nâng cao**: hẹn giờ, lặp lại, kèm ảnh, lưu nháp, lịch sử.
 5. **Sản phẩm "nâng cấp chính chủ"**: bot hỏi email/SĐT của khách thay vì giao tài khoản trong kho.
-6. **Thuộc tính sản phẩm**: ảnh, đặt trước khi hết hàng, lưu trữ (ẩn nhưng giữ lịch sử).
+6. **Thuộc tính sản phẩm**: ảnh, lưu trữ (ẩn nhưng giữ lịch sử). ~~Đặt trước khi hết hàng~~ — **đã làm 2026-11-17** (trả bằng ví, tự giao khi nhập hàng / nguồn có hàng, khách hủy được → hoàn ví).
 7. **CTV / đại lý**: chiết khấu riêng, hoa hồng giới thiệu.
 8. **Trung tâm hướng dẫn** trong CMS.
 
@@ -45,7 +45,7 @@ ví khách + nạp tiền tự động (2026-11-16), tiếng Trung cho khách (c
 20. Đồng bộ thông báo "hàng về" từ bot nguồn.
 21. Sản phẩm nâng cấp chính chủ (hỏi email/SĐT) + mẫu tin hoàn tất có biến {shop}{order_code}{product}{email}.
 22. Affiliate (hoa hồng % mỗi đơn vào ví).
-23. Bộ lọc đặc biệt (quốc gia / bang / BIN), mua tối thiểu, nạp tối thiểu.
+23. Bộ lọc đặc biệt (quốc gia / bang / BIN), mua tối thiểu. ~~Nạp tối thiểu~~ — **đã làm 2026-11-17** (mặc định 50.000đ, đổi ở Cài đặt → Tùy chọn bot).
 24. Để sau: cổng PayOS / Pay2s / Web2m, USDT (Binance, OKX, TRC20…), banner shop, tiền USD.
 
 ### Để rất sau

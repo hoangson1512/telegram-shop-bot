@@ -32,6 +32,11 @@ async function showProduct(ctx, productId) {
     // Check stock (use display_stock which falls back to sheet_stock)
     const availableStock = product.display_stock || product.stock_count;
     if (availableStock === 0) {
+        // Shop cho đặt trước: khách trả bằng ví, có hàng bot tự giao
+        if (require('../services/preorderService').canPreorder(product)) {
+            await require('./preorder').showPreorder(ctx, product);
+            return true;
+        }
         await ctx.reply(i18n.t(lang, 'no_stock'));
         return true;
     }

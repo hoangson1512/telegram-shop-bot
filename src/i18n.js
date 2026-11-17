@@ -137,6 +137,28 @@ const vi = {
     wallet_err_insufficient: (v) => `Số dư không đủ (cần ${v.need}, hiện có ${v.have}).`,
     topup_hint: '\n\nNạp thêm bằng lệnh /nap [số tiền], ví dụ: /nap 50000',
 
+    // Đặt trước khi hết hàng (trả bằng ví)
+    label_preorder: ' (⏳ Hết — đặt trước)',
+    preorder_intro: (v) => `⏳ <b>${v.name}</b> đang hết hàng.\n💵 Giá: <b>${v.price}</b>\n\n` +
+        `Bạn có thể <b>ĐẶT TRƯỚC</b>: trả bằng số dư ví, có hàng là bot tự gửi cho bạn (ai đặt trước nhận trước).\n` +
+        `Chưa nhận hàng thì hủy được bất cứ lúc nào, tiền hoàn lại vào ví.\n\n` +
+        `👛 Số dư ví: <b>${v.bal}</b> · nạp ví tối thiểu ${v.min}\n\n👇 Chọn số lượng muốn đặt trước:`,
+    preorder_summary: (v) => `⏳ Đặt trước <b>${v.name}</b> × ${v.qty} = <b>${v.total}</b>\n\n`,
+    preorder_confirm: (v) => `⏳ Đặt trước <b>${v.name}</b> × ${v.qty}\n💰 Trừ ví: <b>${v.total}</b> (số dư hiện có ${v.bal})\n\nCó hàng là bot tự gửi cho bạn. Xác nhận?`,
+    btn_preorder_pay: (v) => `✅ Trả ${v.total} từ ví & đặt trước`,
+    btn_topup_amount: (v) => `💳 Nạp ${v.amount} vào ví`,
+    btn_preorder_cancel: '❌ Hủy đặt trước (hoàn tiền vào ví)',
+    preorder_done_short: '✅ Đã đặt trước',
+    preorder_done: (v) => `✅ <b>ĐÃ ĐẶT TRƯỚC — Đơn #${v.id}</b>\n\n📦 ${v.name} × ${v.qty}\n💰 Đã trừ ví: <b>${v.total}</b>\n` +
+        `🔢 Thứ tự chờ: <b>${v.pos}</b>\n👛 Số dư còn: ${v.bal}\n\nCó hàng là bot tự gửi cho bạn ngay. Muốn đổi ý thì bấm nút dưới để hủy và nhận lại tiền vào ví.`,
+    preorder_cancelled: (v) => `↩️ Đã hủy đặt trước đơn #${v.id}. Đã hoàn <b>${v.amount}</b> vào ví.\n👛 Số dư hiện tại: <b>${v.bal}</b>`,
+    preorder_cancel_fail: 'Đơn này không hủy được nữa (đã giao hoặc đang được xử lý).',
+    preorder_err_off: 'Sản phẩm này hiện không nhận đặt trước.',
+    preorder_err_qty: 'Số lượng không hợp lệ.',
+    preorder_err_too_many: (v) => `Bạn đang có ${v.n} đơn đặt trước chờ hàng. Đợi nhận hàng hoặc hủy bớt rồi đặt tiếp nhé.`,
+    preorder_err_insufficient: (v) => `👛 Ví của bạn còn <b>${v.have}</b>, cần <b>${v.need}</b>.\n` +
+        `Nạp thêm vào ví (tối thiểu ${v.min}) rồi bấm đặt trước lại. Bấm nút dưới để nạp ${v.topup}, hoặc gõ /nap [số tiền].`,
+
     // Hủy đơn
     cancelled_short: '❌ Đã hủy',
     order_cancelled: '❌ Đơn hàng đã bị hủy.',
@@ -372,6 +394,28 @@ const zh = {
     wallet_err_no_stock: '商品刚刚售罄，购买未成功。您的钱包没有扣款。',
     wallet_err_insufficient: (v) => `余额不足（需要 ${v.need}，当前 ${v.have}）。`,
     topup_hint: '\n\n使用 /nap [金额] 充值，例如：/nap 50000',
+
+    // 缺货预订（用钱包余额支付）
+    label_preorder: '（⏳ 缺货 — 可预订）',
+    preorder_intro: (v) => `⏳ <b>${v.name}</b> 暂时缺货。\n💵 价格：<b>${v.price}</b>\n\n` +
+        `您可以<b>预订</b>：用钱包余额支付，到货后机器人自动发货给您（先订先发）。\n` +
+        `收货前可随时取消，款项退回钱包。\n\n` +
+        `👛 钱包余额：<b>${v.bal}</b> · 最低充值 ${v.min}\n\n👇 请选择预订数量：`,
+    preorder_summary: (v) => `⏳ 预订 <b>${v.name}</b> × ${v.qty} = <b>${v.total}</b>\n\n`,
+    preorder_confirm: (v) => `⏳ 预订 <b>${v.name}</b> × ${v.qty}\n💰 从钱包扣款：<b>${v.total}</b>（当前余额 ${v.bal}）\n\n到货后机器人自动发货给您。确认吗？`,
+    btn_preorder_pay: (v) => `✅ 用钱包支付 ${v.total} 并预订`,
+    btn_topup_amount: (v) => `💳 充值 ${v.amount} 到钱包`,
+    btn_preorder_cancel: '❌ 取消预订（退款到钱包）',
+    preorder_done_short: '✅ 预订成功',
+    preorder_done: (v) => `✅ <b>预订成功 — 订单 #${v.id}</b>\n\n📦 ${v.name} × ${v.qty}\n💰 已从钱包扣款：<b>${v.total}</b>\n` +
+        `🔢 排队顺序：<b>${v.pos}</b>\n👛 剩余余额：${v.bal}\n\n到货后机器人会立即发货给您。如需取消，请点击下方按钮，款项将退回钱包。`,
+    preorder_cancelled: (v) => `↩️ 已取消预订订单 #${v.id}，已退还 <b>${v.amount}</b> 到钱包。\n👛 当前余额：<b>${v.bal}</b>`,
+    preorder_cancel_fail: '该订单已无法取消（已发货或正在处理）。',
+    preorder_err_off: '该商品目前不接受预订。',
+    preorder_err_qty: '数量无效。',
+    preorder_err_too_many: (v) => `您已有 ${v.n} 个预订订单在等待到货。请等待收货或取消部分订单后再预订。`,
+    preorder_err_insufficient: (v) => `👛 您的钱包余额 <b>${v.have}</b>，需要 <b>${v.need}</b>。\n` +
+        `请先充值到钱包（最低 ${v.min}），然后重新预订。点击下方按钮充值 ${v.topup}，或输入 /nap [金额]。`,
 
     cancelled_short: '❌ 已取消',
     order_cancelled: '❌ 订单已取消。',

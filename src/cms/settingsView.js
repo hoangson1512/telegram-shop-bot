@@ -50,6 +50,8 @@ function build(req, { error = null, values = null, emailTest = null } = {}) {
             gmailPassSet: !!config.EMAIL.APP_PASSWORD,
             adminId: config.ADMIN_ID,
             hideOutOfStock: settings.get('hide_out_of_stock', '0') === '1',
+            preorderEnabled: require('../services/preorderService').enabled(),
+            minTopup: require('../services/walletService').minTopup(),
             notifyNewOrder: settings.get('notify_new_order', '1') !== '0',
             notifyLowStock: require('../services/stockAlert').enabled(),
             lowStockThreshold: require('../services/stockAlert').threshold(),

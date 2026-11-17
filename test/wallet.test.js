@@ -112,10 +112,10 @@ test('/nap: số tiền sai báo hướng dẫn; mã nạp lạ thì báo admin,
 });
 
 test('email nạp cùng một thư xử lý hai lần chỉ cộng một lần', async () => {
-  const t = wallet.createTopup(701, 20000);
-  await mail(t.code, 20000, 'trung-1');
-  await mail(t.code, 20000, 'trung-1');
-  assert.strictEqual(balance(701), 20000);
+  const t = wallet.createTopup(701, 50000);
+  await mail(t.code, 50000, 'trung-1');
+  await mail(t.code, 50000, 'trung-1');
+  assert.strictEqual(balance(701), 50000);
 });
 
 // ── Tiền lệch vào ví ──
