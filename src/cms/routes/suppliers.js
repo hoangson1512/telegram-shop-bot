@@ -32,13 +32,16 @@ module.exports = function registerSuppliers(app) {
 
     const renderOne = (req, res, s, status = 200, extra = {}) => {
         const products = require('../../database').prepare(
-            'SELECT id, name, price, supplier_price, supplier_stock, supplier_item_id, markup_type, markup_value, is_active FROM products WHERE supplier_id = ? ORDER BY id'
+            `SELECT p.id, p.name, p.price, p.supplier_price, p.supplier_stock, p.supplier_item_id, p.markup_type, p.markup_value, p.is_active,
+               c.name AS category_name, c.emoji AS category_emoji
+             FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.supplier_id = ? ORDER BY p.id`
         ).all(s.id);
         const linkedIds = new Map(products.map((p) => [String(p.supplier_item_id), p.id]));
         const syncMsg = req.query.sync === 'ok' ? { type: 'ok', text: `Kết nối tốt. Đã đồng bộ ${req.query.n || 0} sản phẩm.` }
             : req.query.sync === 'fail' ? { type: 'bad', text: 'Không kết nối được nguồn: ' + String(req.query.err || '').slice(0, 200) } : null;
         res.status(status).render('supplier', {
             title: s.name, s, products, linkedIds, items: sup.items(s.id),
+            categories: require('../../services/categoryService').list(),
             cfg: JSON.parse(s.config), configText: JSON.stringify(JSON.parse(s.config), null, 2),
             markupText: sup.markupText(s.markup_type, s.markup_value),
             sellPrice: (src) => sup.sellPrice(src, s.markup_type, s.markup_value),
@@ -96,7 +99,7 @@ module.exports = function registerSuppliers(app) {
         const s = load(req, res);
         if (!s) return;
         try {
-            await sup.linkProduct({ supplierId: s.id, itemId: req.body.item_id, markup: req.body.markup }, req.user);
+            await sup.linkProduct({ supplierId: s.id, itemId: req.body.item_id, markup: req.body.markup, categoryId: req.body.category_id }, req.user);
         } catch (err) {
             return back(res, s.id, 'err=' + encodeURIComponent(err.message));
         }

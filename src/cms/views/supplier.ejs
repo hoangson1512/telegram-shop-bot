@@ -29,7 +29,7 @@
     <tbody>
     <% products.forEach(function (p) { %>
       <tr>
-        <td><a href="/products/<%= p.id %>/edit"><%= p.name %></a><div class="cell-sub">Mã bên nguồn: <code><%= p.supplier_item_id %></code><%= p.is_active ? '' : ' · đang tắt' %></div></td>
+        <td><a href="/products/<%= p.id %>/edit"><%= p.name %></a><div class="cell-sub"><%= p.category_name ? (p.category_emoji || '📁') + ' ' + p.category_name + ' · ' : 'Chưa có danh mục · ' %>Mã bên nguồn: <code><%= p.supplier_item_id %></code><%= p.is_active ? '' : ' · đang tắt' %></div></td>
         <td class="right nowrap"><%= p.supplier_price !== null ? vnd(p.supplier_price) : '—' %></td>
         <td>
           <form method="post" action="/suppliers/<%= s.id %>/markup" class="toolbar">
@@ -59,6 +59,7 @@
 
 <div class="card">
   <h3>🗂 Sản phẩm của nguồn<%= items.length ? ' (' + items.length + ')' : '' %></h3>
+  <p class="muted small">Chọn <b>danh mục</b> trước khi bấm "Bán món này" để món nằm đúng nhóm trên bot (ví dụ ChatGPT, Gemini). Chưa có danh mục thì tạo ở <a href="/categories">Danh mục</a>; đổi danh mục sau ở trang sửa sản phẩm.</p>
   <% if (cfg.list) { %>
     <% if (!items.length) { %><p class="muted">Chưa có danh sách. Bấm "Kiểm tra kết nối & đồng bộ ngay".</p><% } else { %>
     <div class="table-wrap">
@@ -77,6 +78,10 @@
             <form method="post" action="/suppliers/<%= s.id %>/link" class="inline">
               <input type="hidden" name="_csrf" value="<%= csrf %>">
               <input type="hidden" name="item_id" value="<%= it.item_id %>">
+              <select name="category_id" class="input-sm" aria-label="Danh mục trên bot">
+                <option value="">— Danh mục —</option>
+                <% categories.forEach(function (c) { %><option value="<%= c.id %>"><%= c.emoji %> <%= c.name %></option><% }) %>
+              </select>
               <button class="btn btn-sm" type="submit">＋ Bán món này</button>
             </form>
             <% } %>
@@ -93,7 +98,11 @@
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <input name="item_id" required maxlength="120" placeholder="Mã sản phẩm bên nguồn">
       <input name="markup" class="input-xs" maxlength="6" placeholder="% riêng">
-      <button class="btn" type="submit">＋ Bán món này</button>
+      <select name="category_id" class="input-sm" aria-label="Danh mục trên bot">
+                <option value="">— Danh mục —</option>
+                <% categories.forEach(function (c) { %><option value="<%= c.id %>"><%= c.emoji %> <%= c.name %></option><% }) %>
+              </select>
+              <button class="btn" type="submit">＋ Bán món này</button>
     </form>
   <% } %>
 </div>

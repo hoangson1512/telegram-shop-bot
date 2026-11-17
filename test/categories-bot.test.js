@@ -1,0 +1,100 @@
+// Danh mục trên bot: /product hiện danh mục trước (ChatGPT, Gemini...), bấm vào mới thấy sản phẩm, có nút quay lại
+const test = require('node:test');
+const assert = require('node:assert');
+const os = require('os');
+const path = require('path');
+const fs = require('fs');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shopbot-cat-'));
+process.env.DB_PATH = path.join(tmp, 'cat.db');
+process.env.ADMIN_ID = '111';
+process.env.BOT_TOKEN = 'x';
+process.env.SEED_SAMPLE = '0';
+
+const db = require('../src/database');
+const i18n = require('../src/i18n');
+const settings = require('../src/services/settingsService');
+
+const telegram = { sendMessage: async () => {} };
+const h = { actions: [], commands: {} };
+const fake = new Proxy({ telegram }, {
+  get: (t, p) => (p in t ? t[p] : p === 'action' ? (pt, fn) => h.actions.push({ pt, fn }) : p === 'command' ? (n, fn) => { for (const x of [].concat(n)) h.commands[x] = fn; } : () => {}),
+});
+require('../src/commands/product')(fake);
+require('../src/handlers/paymentConfirm')(fake);
+
+const ctxFor = (id, extra = {}) => {
+  const log = [];
+  const push = async (t, e) => log.push({ t, e });
+  return { log, telegram, from: { id }, chat: { type: 'private', id }, reply: push, replyWithHTML: push, editMessageText: push, answerCbQuery: async () => {}, ...extra };
+};
+const kb = (c) => JSON.stringify(c.log.map((x) => x.e));
+const txt = (c) => c.log.map((x) => x.t).join('\n');
+const cmd = async (uid) => { const c = ctxFor(uid, { message: { text: '/product' } }); await h.commands.product(c); return c; };
+const press = async (data, uid) => {
+  const a = h.actions.find((x) => (typeof x.pt === 'string' ? x.pt === data : x.pt.test(data)));
+  assert.ok(a, 'không có handler ' + data);
+  const c = ctxFor(uid, { match: typeof a.pt === 'string' ? [data] : data.match(a.pt), callbackQuery: { data } });
+  await a.fn(c);
+  return c;
+};
+const addProduct = (name, cat, stock = 2) => {
+  const id = db.prepare('INSERT INTO products (category_id, name, price, is_active) VALUES (?, ?, 10000, 1)').run(cat, name).lastInsertRowid;
+  for (let i = 0; i < stock; i++) db.prepare('INSERT INTO stock (product_id, data) VALUES (?, ?)').run(id, name + i);
+  return id;
+};
+
+test('chưa có sản phẩm nào thuộc danh mục: hiện thẳng danh sách sản phẩm như cũ', async () => {
+  addProduct('Món lẻ', null);
+  const c = await cmd(700);
+  assert.ok(/product_\d+/.test(kb(c)) && !/cat_\d+/.test(kb(c)));
+});
+
+test('có danh mục: /product hiện danh mục kèm số món; danh mục rỗng/ẩn không hiện; món không danh mục vào "Khác"', async () => {
+  db.prepare("INSERT INTO categories (id, name, emoji, sort_order) VALUES (1, 'ChatGPT', '🤖', 1), (2, 'Gemini', '✨', 2), (3, 'Trống', '📁', 3)").run();
+  addProduct('GPT Plus', 1); addProduct('GPT Business', 1); addProduct('Gemini Pro', 2);
+  const c = await cmd(700);
+  const k = kb(c);
+  assert.ok(/🤖 ChatGPT \(2\)/.test(k) && /✨ Gemini \(1\)/.test(k), k);
+  assert.ok(/cat_1/.test(k) && /cat_2/.test(k) && !/cat_3/.test(k), 'danh mục trống không hiện');
+  assert.ok(/cat_0/.test(k) && /Khác \(1\)/.test(k), 'món không danh mục vào Khác');
+  assert.ok(!/product_\d+/.test(k), 'chưa hiện sản phẩm');
+  assert.ok(/danh mục/i.test(txt(c)));
+});
+
+test('bấm danh mục → chỉ sản phẩm của danh mục đó + nút quay lại; quay lại → danh mục', async () => {
+  let c = await press('cat_1', 700);
+  assert.ok(/GPT Plus/.test(kb(c)) && /GPT Business/.test(kb(c)) && !/Gemini Pro/.test(kb(c)));
+  assert.ok(/ChatGPT/.test(txt(c)));
+  assert.ok(/cat_back/.test(kb(c)));
+  c = await press('cat_back', 700);
+  assert.ok(/cat_1/.test(kb(c)) && /cat_2/.test(kb(c)));
+  c = await press('cat_0', 700);
+  assert.ok(/Món lẻ/.test(kb(c)) && !/GPT Plus/.test(kb(c)));
+});
+
+test('"Làm mới" và "Mua lại" về màn danh mục; ẩn hết hàng thì danh mục chỉ còn món có hàng', async () => {
+  let c = await press('refresh_products', 700);
+  assert.ok(/cat_1/.test(kb(c)));
+  c = await press('buy_again', 700);
+  assert.ok(/cat_1/.test(kb(c)));
+  addProduct('GPT hết hàng', 1, 0);
+  settings.set('hide_out_of_stock', '1');
+  c = await cmd(700);
+  assert.ok(/ChatGPT \(2\)/.test(kb(c)), 'món hết hàng không tính');
+  settings.set('hide_out_of_stock', '0');
+});
+
+test('khách tiếng Trung: lời nhắc và nút quay lại tiếng Trung', async () => {
+  i18n.setLang(701, 'zh');
+  let c = await cmd(701);
+  assert.ok(/分类/.test(txt(c)) && /其他/.test(kb(c)));
+  c = await press('cat_1', 701);
+  assert.ok(/返回/.test(kb(c)));
+});
+
+test('bảo trì chặn cả nút danh mục', () => {
+  const m = require('../src/services/maintenance');
+  assert.ok(m.isPurchaseEntry({ callbackQuery: { data: 'cat_1' } }));
+  assert.ok(m.isPurchaseEntry({ callbackQuery: { data: 'cat_back' } }));
+});

@@ -41,10 +41,8 @@ module.exports = (bot) => {
     bot.action('buy_again', (ctx) => {
         ctx.answerCbQuery();
         // Trigger product listing
-        const lang = i18n.langOf(ctx);
-        const products = productService.getForBot();
-        const { productListKeyboard } = require('../utils/keyboard');
-        ctx.reply(i18n.t(lang, 'product_header'), productListKeyboard(products, lang));
+        // Mua lại: về màn danh mục / danh sách sản phẩm (giống /product)
+        require('../commands/product').sendProductList(ctx);
     });
 };
 

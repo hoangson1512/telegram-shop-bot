@@ -385,7 +385,7 @@ async function syncAll() {
 }
 
 /** Tạo sản phẩm bán từ một sản phẩm của nguồn (hoặc gắn sản phẩm có sẵn). */
-async function linkProduct({ supplierId, itemId, productId = null, name = null, markup = null }, actor) {
+async function linkProduct({ supplierId, itemId, productId = null, name = null, markup = null, categoryId }, actor) {
     const s = get(supplierId);
     if (!s) throw new Error('Không tìm thấy nguồn.');
     const id = String(itemId || '').trim();
@@ -403,7 +403,18 @@ async function linkProduct({ supplierId, itemId, productId = null, name = null, 
     }
     // Để trống = dùng % tăng giá chung của nguồn
     const m = markup === null || markup === undefined || String(markup).trim() === '' ? null : parseMarkup(markup);
+    // Danh mục trên bot (không bắt buộc): undefined = giữ nguyên, rỗng = không danh mục
+    let cat;
+    if (categoryId !== undefined) {
+        cat = categoryId === null || String(categoryId).trim() === '' ? null : parseInt(categoryId, 10);
+        if (cat !== null && !db.prepare('SELECT 1 FROM categories WHERE id = ?').get(cat)) throw new Error('Danh mục không tồn tại.');
+    }
     let pid = productId;
+    if (!pid) {
+        // Món này đã đang bán (bấm 2 lần) → cập nhật sản phẩm có sẵn, không tạo trùng
+        const existing = db.prepare('SELECT id FROM products WHERE supplier_id = ? AND supplier_item_id = ?').get(s.id, id);
+        if (existing) pid = existing.id;
+    }
     if (pid) {
         if (!db.prepare('SELECT 1 FROM products WHERE id = ?').get(pid)) throw new Error('Không tìm thấy sản phẩm.');
         db.prepare('UPDATE products SET supplier_id = ?, supplier_item_id = ?, markup_type = ?, markup_value = ?, contact_only = 0 WHERE id = ?')
@@ -413,6 +424,7 @@ async function linkProduct({ supplierId, itemId, productId = null, name = null, 
         pid = db.prepare(`INSERT INTO products (name, price, is_active, emoji, supplier_id, supplier_item_id, markup_type, markup_value)
             VALUES (?, 0, 1, '📦', ?, ?, ?, ?)`).run(title, s.id, id, m ? m.type : null, m ? m.value : null).lastInsertRowid;
     }
+    if (cat !== undefined) db.prepare('UPDATE products SET category_id = ? WHERE id = ?').run(cat, pid);
     const p = db.prepare('SELECT * FROM products WHERE id = ?').get(pid);
     applyItem(p, s, item ? { id, name: item.name, price: item.price, stock: item.stock } : null);
     require('./auditService').log(actor, 'ban-hang-nguon-si', { nguon: s.id, ma_nguon: id, san_pham: pid });

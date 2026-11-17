@@ -113,3 +113,17 @@ test('xóa nguồn: cần xác nhận; sản phẩm của nguồn bị tắt bá
   assert.strictEqual(p.is_active, 0);
   assert.strictEqual(p.supplier_id, null);
 });
+
+test('bán món của nguồn kèm danh mục: món nằm đúng danh mục trên bot', async () => {
+  db.prepare("INSERT INTO categories (id, name, emoji, sort_order) VALUES (50, 'Netflix', '🎬', 1)").run();
+  const sId = db.prepare("SELECT id FROM suppliers WHERE name = 'Nguồn sai'").get().id;
+  db.prepare("UPDATE suppliers SET api_key = ? WHERE id = ?").run(SECRET, sId);
+  await owner.post(`/suppliers/${sId}/sync`, {});
+  const page = await owner.get(`/suppliers/${sId}`);
+  assert.ok(page.text.includes('name="category_id"') && page.text.includes('🎬 Netflix'));
+  const r = await owner.post(`/suppliers/${sId}/link`, { item_id: 'N2', category_id: '50' });
+  assert.ok(/msg=linked/.test(r.location), r.location);
+  assert.strictEqual(db.prepare("SELECT category_id FROM products WHERE supplier_item_id = 'N2'").get().category_id, 50);
+  const bad = await owner.post(`/suppliers/${sId}/link`, { item_id: 'N2', category_id: '9999' });
+  assert.ok(/err=/.test(bad.location));
+});

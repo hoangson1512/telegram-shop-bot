@@ -123,6 +123,8 @@ test('khách tiếng Trung: danh sách, chọn số lượng, QR thanh toán đ�
   db.prepare("UPDATE products SET name_zh = 'ChatGPT Plus 一个月' WHERE id = 1").run();
   for (let i = 0; i < 3; i++) db.prepare('INSERT INTO stock (product_id, data) VALUES (1, ?)').run('acc-zh-' + (++seq));
   let ctx = await cmd('product', 900);
+  assert.ok(/请选择商品分类/.test(all(ctx)) && /cat_1/.test(kb(ctx)), all(ctx) + kb(ctx));
+  ctx = await press('cat_1', 900);
   assert.ok(/请选择/.test(all(ctx)) && /ChatGPT Plus 一个月/.test(kb(ctx)), all(ctx) + kb(ctx));
   ctx = await press('product_1', 900);
   assert.ok(/ChatGPT Plus 一个月/.test(all(ctx)) && /数量/.test(all(ctx)));
@@ -154,8 +156,10 @@ test('khách tiếng Trung: giao hàng, hướng dẫn tiếng Trung, tin nạp 
 });
 
 test('khách tiếng Việt không bị ảnh hưởng', async () => {
-  const ctx = await cmd('product', 902);
-  assert.ok(/Chọn sản phẩm/.test(all(ctx)) && !/一个月/.test(kb(ctx)));
+  let ctx = await cmd('product', 902);
+  assert.ok(/Chọn danh mục/.test(all(ctx)));
+  ctx = await press('cat_1', 902);
+  assert.ok(/Chọn sản phẩm/.test(all(ctx)) && /ChatGPT Plus/.test(kb(ctx)) && !/一个月/.test(kb(ctx)));
 });
 
 test('CMS: chủ shop nhập tên và hướng dẫn tiếng Trung cho sản phẩm', async () => {

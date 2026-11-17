@@ -58,6 +58,11 @@ const vi = {
 
     // Sản phẩm
     product_header: '👇 👇 👇  Chọn sản phẩm bạn muốn mua bên dưới:',
+    choose_category: '👇 👇 👇  Chọn danh mục sản phẩm:',
+    category_header: (v) => `${v.name}\n👇 Chọn sản phẩm bạn muốn mua:`,
+    category_empty: (v) => `${v.name}\nDanh mục này tạm hết sản phẩm.`,
+    category_other: '📦 Khác',
+    btn_back_categories: '⬅️ Danh mục',
     no_products: '❌ Hiện tại không có sản phẩm nào.',
     refreshing: '🔄 Đang làm mới...',
     btn_refresh: '🔄 Làm mới',
@@ -281,6 +286,11 @@ const zh = {
     my_id: (v) => `🆔 <b>您的 Telegram ID：</b>\n<code>${v.id}</code>`,
 
     product_header: '👇 👇 👇  请选择您要购买的商品：',
+    choose_category: '👇 👇 👇  请选择商品分类：',
+    category_header: (v) => `${v.name}\n👇 请选择您要购买的商品：`,
+    category_empty: (v) => `${v.name}\n此分类暂时没有商品。`,
+    category_other: '📦 其他',
+    btn_back_categories: '⬅️ 返回分类',
     no_products: '❌ 目前没有商品。',
     refreshing: '🔄 正在刷新...',
     btn_refresh: '🔄 刷新',
