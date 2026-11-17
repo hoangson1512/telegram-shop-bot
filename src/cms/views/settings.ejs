@@ -74,6 +74,10 @@
       </label>
       <p class="muted small">Mỗi sản phẩm chỉ báo một lần khi chạm mức; nhập thêm hàng thì lần sau lại báo.</p>
       <input type="hidden" name="auto_translate_present" value="1">
+      <label>💵 Tỷ giá USD cho khách chọn 中文 (1 USD = ? đồng)
+        <input name="usd_rate" inputmode="numeric" maxlength="9" value="<%= cfg.usdRate %>">
+      </label>
+      <p class="muted small">Khách tiếng Trung thấy giá bằng USD (vd 80.000đ → $2.96 với tỷ giá 27.000). Chỗ chuyển khoản / nạp ví vẫn ghi kèm số VNĐ để khách chuyển đúng. Khách tiếng Việt không đổi.</p>
       <label class="checkbox"><input type="checkbox" name="auto_translate" value="1" <%= cfg.autoTranslate ? 'checked' : '' %>> 🌐 Tự dịch sang tiếng Trung cho khách chọn 中文 (tên sản phẩm, danh mục, hướng dẫn, tin shop gửi tay). Bản tiếng Trung tự gõ trên trang sản phẩm luôn được ưu tiên.</label>
       <label class="checkbox"><input type="checkbox" name="daily_report" value="1" <%= cfg.dailyReport ? 'checked' : '' %>> Gửi báo cáo bán hàng qua Telegram cho chủ shop (nhân viên không nhận)</label>
       <label>Giờ gửi báo cáo (0–23, nhiều giờ cách nhau dấu phẩy, ví dụ 21 hoặc 12,21)

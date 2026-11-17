@@ -54,6 +54,7 @@ function build(req, { error = null, values = null, emailTest = null } = {}) {
             lowStockThreshold: require('../services/stockAlert').threshold(),
             dailyReport: require('../services/reportService').enabled(),
             autoTranslate: require('../services/translateService').enabled(),
+            usdRate: require('../i18n').usdRate(),
             reportHours: require('../services/reportService').hours().join(','),
             emailPoll: config.EMAIL.INTERVAL,
             amountPhrase: settings.get('email_amount_phrase', ''),

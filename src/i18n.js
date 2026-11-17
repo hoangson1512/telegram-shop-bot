@@ -478,16 +478,43 @@ const zh = {
 
 const dict = { vi, zh };
 
-/** Dịch một câu. Thiếu bản dịch thì dùng tiếng Việt. */
-/** Khách 中文: đổi tiền "8.000đ" thành "8,000 VND" (người Trung quen dấu phẩy và chữ VND). */
-const moneyZh = (text) => String(text).replace(/(\d{1,3}(?:\.\d{3})+|\d+)đ(?![\p{L}])/gu, (m, n) => n.replace(/\./g, ',') + ' VND');
+/**
+ * Giá cho khách 中文 hiện bằng ĐÔ LA MỸ theo tỷ giá chủ shop đặt (mặc định 1 USD = 27.000đ):
+ * - Xem hàng (danh sách, chọn số lượng, nút): chỉ USD, ví dụ "$2.96".
+ * - Chỗ tiền thật đi bằng VNĐ (QR chuyển khoản, nạp ví, số dư, hoàn tiền...): USD kèm số VNĐ để chuyển đúng,
+ *   ví dụ "$2.96（80,000 VND）". Khách tiếng Việt vẫn thấy "80.000đ" như cũ.
+ */
+const DEFAULT_USD_RATE = 27000;
+function usdRate() {
+    try {
+        const r = parseInt(require('./services/settingsService').get('usd_rate', String(DEFAULT_USD_RATE)), 10);
+        return r >= 1000 && r <= 1000000 ? r : DEFAULT_USD_RATE;
+    } catch (e) {
+        return DEFAULT_USD_RATE;
+    }
+}
+const usd = (vnd) => '$' + new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(vnd / usdRate());
+const MONEY_RE = /(\d{1,3}(?:\.\d{3})+|\d+)đ(?![\p{L}])/gu;
+const vndOf = (n) => parseInt(n.replace(/\./g, ''), 10);
 
+/** Đổi mọi "80.000đ" trong câu sang USD; withVnd = kèm số VNĐ (chỗ chuyển tiền thật). */
+function moneyZh(text, withVnd = false) {
+    return String(text).replace(MONEY_RE, (m, n) => {
+        const v = vndOf(n);
+        return withVnd ? `${usd(v)}（${n.replace(/\./g, ',')} VND）` : usd(v);
+    });
+}
+
+// Câu chỉ để XEM giá (không chuyển tiền ngay) → chỉ hiện USD cho gọn
+const USD_ONLY_KEYS = new Set(['select_quantity', 'contact_only', 'btn_pay_wallet', 'btn_pay_order', 'only_left', 'my_orders_btn']);
+
+/** Dịch một câu. Thiếu bản dịch thì dùng tiếng Việt. */
 function t(lang, key, vars = {}) {
     const d = dict[lang] || vi;
     const s = key in d ? d[key] : vi[key];
     if (s === undefined) return key;
     const out = typeof s === 'function' ? s(vars) : s;
-    return lang === 'zh' ? moneyZh(out) : out;
+    return lang === 'zh' ? moneyZh(out, !USD_ONLY_KEYS.has(key)) : out;
 }
 
 const statusText = (lang, status) => (STATUS[lang] || STATUS.vi)[status] || status;
@@ -565,4 +592,4 @@ const COMMANDS = {
     ],
 };
 
-module.exports = { LANGS, dict, t, moneyZh, statusText, getLang, setLang, langOf, detect, productName, productGuide, productPromotion, languageKeyboard, COMMANDS };
+module.exports = { LANGS, dict, t, moneyZh, usd, usdRate, DEFAULT_USD_RATE, statusText, getLang, setLang, langOf, detect, productName, productGuide, productPromotion, languageKeyboard, COMMANDS };

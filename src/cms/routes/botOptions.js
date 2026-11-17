@@ -37,6 +37,14 @@ module.exports = function registerBotOptions(app, { bot } = {}) {
         settings.set('notify_new_order', flag(req.body.notify_new_order));
         settings.set('notify_low_stock', flag(req.body.notify_low_stock));
         settings.set('daily_report', flag(req.body.daily_report));
+        // Tỷ giá USD cho khách chọn 中文 (không gửi lên thì giữ như cũ)
+        if (req.body.usd_rate !== undefined) {
+            const rawRate = String(req.body.usd_rate).trim().replace(/[.,\s]/g, '');
+            if (!/^\d{4,7}$/.test(rawRate) || parseInt(rawRate, 10) < 1000 || parseInt(rawRate, 10) > 1000000) {
+                return fail(req, res, 'Tỷ giá USD phải là số đồng cho 1 USD, ví dụ 27000.');
+            }
+            settings.set('usd_rate', String(parseInt(rawRate, 10)));
+        }
         if (req.body.auto_translate_present === '1') {
             settings.set('auto_translate', flag(req.body.auto_translate));
             if (flag(req.body.auto_translate) === '1') require('../../services/translateService').soon();
