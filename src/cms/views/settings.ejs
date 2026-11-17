@@ -196,6 +196,21 @@
   </div>
 </div>
 
+<div class="card">
+  <h3>💵 Nhận USDT (mạng TRON — TRC20) cho khách chọn 中文</h3>
+  <div class="alert alert-warn">Đây là <b>nơi nhận TIỀN</b>: chép đúng địa chỉ ví USDT <b>TRC20</b> (bắt đầu bằng chữ T) từ ví/sàn của bạn. Bot chỉ ĐỌC ví (địa chỉ công khai), không bao giờ cần mật khẩu hay khóa riêng của ví. Lưu ý: ở Việt Nam, tiền mã hoá chưa được dùng làm phương tiện thanh toán — chủ shop tự cân nhắc.</div>
+  <form method="post" action="/settings/usdt" class="form" autocomplete="off">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label class="checkbox"><input type="checkbox" name="usdt_enabled" value="1" <%= cfg.usdtEnabled ? 'checked' : '' %>> Bật: khách chọn 中文 trả bằng USDT (vẫn có nút đổi sang chuyển khoản ngân hàng)</label>
+    <label>Địa chỉ ví USDT (TRC20)<input name="usdt_address" maxlength="40" value="<%= cfg.usdtAddress %>" placeholder="T..."></label>
+    <% if (cfg.usdtAddress) { %><p class="muted small">Kiểm tra ví trên TronScan: <a href="https://tronscan.org/#/address/<%= cfg.usdtAddress %>" target="_blank" rel="noopener noreferrer">https://tronscan.org/#/address/<%= cfg.usdtAddress %></a></p><% } %>
+    <label>Khóa TronGrid (không bắt buộc — chỉ cần khi bán nhiều)<input name="trongrid_key" type="password" maxlength="80" placeholder="<%= cfg.trongridKeySet ? 'Đã đặt — để trống nếu không đổi' : 'Để trống cũng chạy được' %>"></label>
+    <p class="muted small">Giá USDT = giá đồng ÷ tỷ giá USD (ô tỷ giá ở Tùy chọn bot), mỗi đơn cộng thêm vài số lẻ riêng để bot nhận ra đơn khi tiền vào. Tiền vào không khớp đơn nào: bot báo bạn, xử lý ở trang Giao dịch.</p>
+    <%- include('partials/confirm-field') %>
+    <div class="actions"><button class="btn btn-primary" type="submit">Lưu ví USDT</button></div>
+  </form>
+</div>
+
 <div class="form-row">
   <div class="card">
     <h3>📧 Gmail tự xác nhận thanh toán</h3>

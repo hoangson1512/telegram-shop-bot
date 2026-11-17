@@ -8,6 +8,10 @@ const config = require('../config');
 const { Markup } = require('telegraf');
 const { formatPrice } = require('../utils/keyboard');
 const i18n = require('../i18n');
+const usdt = require('../services/usdtPayment');
+
+/** Khách 中文 + shop bật USDT → mặc định trả bằng USDT (TRC20). */
+const prefersUsdt = (lang) => lang === 'zh' && usdt.enabled();
 
 module.exports = (bot) => {
     // Handle quantity selection: qty_{productId}_{quantity}
@@ -29,7 +33,7 @@ module.exports = (bot) => {
 
         const banks = paymentService.getBanks();
 
-        if (banks.length > 1) {
+        if (banks.length > 1 && !prefersUsdt(lang)) {
             // Multiple banks → show bank selection
             ctx.answerCbQuery();
             const totalPrice = product.price * quantity;
@@ -80,6 +84,10 @@ module.exports = (bot) => {
         // ── Chống bấm nhầm / bấm lại: đã có đơn chờ GIỐNG HỆT thì gửi lại đúng QR đó, không tạo đơn mới ──
         const existing = orderService.findReusablePending(ctx.from.id, product.id, quantity);
         if (existing) {
+            if (existing.pay_method === 'usdt' || (!existing.pay_method && prefersUsdt(lang))) {
+                await sendUsdtPayment(ctx, existing, product, i18n.t(lang, 'order_reused'));
+                return;
+            }
             const again = paymentService.generatePayment(existing.total_price, bankIndex, existing.payment_code);
             await sendPaymentQR(ctx, existing, product, again, i18n.t(lang, 'order_reused'));
             return;
@@ -108,8 +116,9 @@ module.exports = (bot) => {
             payment.paymentCode
         );
 
-        // 1. Send QR code to customer
-        await sendPaymentQR(ctx, order, product, payment, '');
+        // 1. Gửi cách thanh toán cho khách: khách 中文 trả USDT (nếu shop bật), còn lại chuyển khoản ngân hàng
+        if (prefersUsdt(lang)) await sendUsdtPayment(ctx, order, product, '');
+        else await sendPaymentQR(ctx, order, product, payment, '');
 
         // 2. Notify Admin
         await notifyAdminNewOrder(ctx, bot, order, product, quantity, totalPrice, payment);
@@ -136,6 +145,7 @@ module.exports = (bot) => {
             rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_wallet', { bal: formatPrice(balance) }), `paywallet_${order.id}`)]);
             walletNote = i18n.t(lang, 'wallet_note', { bal: formatPrice(balance) });
         }
+        if (prefersUsdt(lang)) rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_usdt'), `payusdt_${order.id}`)]);
         rows.push([Markup.button.callback(i18n.t(lang, 'btn_cancel_payment'), `cancel_order_${order.id}`)]);
 
         const qrImage = await paymentService.generateQRImage(totalPrice, payment.paymentCode, payment.bank);
@@ -145,6 +155,46 @@ module.exports = (bot) => {
             ...Markup.inlineKeyboard(rows),
         });
     }
+
+    // Thanh toán USDT (TRC20): QR địa chỉ ví + số USDT riêng của đơn (bot tự nhận ra khi tiền vào)
+    async function sendUsdtPayment(ctx, order, product, note) {
+        const lang = i18n.langOf(ctx);
+        const amount = usdt.useUsdt(order.id);
+        const caption = note + i18n.t(lang, 'usdt_caption', {
+            name: messages.esc(i18n.productName(product, lang)),
+            qty: order.quantity,
+            amount: usdt.format(amount),
+            address: usdt.address(),
+            minutes: config.ORDER_EXPIRE_MINUTES,
+        });
+        const rows = [];
+        const balance = wallet.getBalance(order.user_id);
+        if (balance >= order.total_price) {
+            rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_wallet', { bal: formatPrice(balance) }), `paywallet_${order.id}`)]);
+        }
+        rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_bank'), `paybank_${order.id}`)]);
+        rows.push([Markup.button.callback(i18n.t(lang, 'btn_cancel_payment'), `cancel_order_${order.id}`)]);
+        await ctx.replyWithPhoto({ source: await usdt.qrImage() }, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(rows) });
+    }
+
+    // Đổi cách trả của một đơn đang chờ: USDT ↔ chuyển khoản ngân hàng (chỉ chủ đơn)
+    async function switchPay(ctx, method) {
+        const lang = i18n.langOf(ctx);
+        const order = orderService.getById(parseInt(ctx.match[1], 10));
+        try { await ctx.answerCbQuery(); } catch (e) { /* bỏ qua */ }
+        if (!order || order.user_id !== ctx.from.id) return ctx.reply(i18n.t(lang, 'order_missing'));
+        if (!['pending', 'expired'].includes(order.status)) return ctx.reply(i18n.t(lang, 'cannot_cancel_now'));
+        const product = productService.getById(order.product_id);
+        if (method === 'usdt') {
+            if (!usdt.enabled()) return ctx.reply(i18n.t(lang, 'order_missing'));
+            return sendUsdtPayment(ctx, order, product, '');
+        }
+        usdt.useBank(order.id);
+        const payment = paymentService.generatePayment(order.total_price, 0, order.payment_code);
+        return sendPaymentQR(ctx, order, product, payment, '');
+    }
+    bot.action(/^paybank_(\d+)$/, (ctx) => switchPay(ctx, 'bank'));
+    bot.action(/^payusdt_(\d+)$/, (ctx) => switchPay(ctx, 'usdt'));
 
     // Trả đơn bằng số dư ví: trừ ví + giao hàng cùng lúc (hết hàng thì ví không bị trừ)
     bot.action(/^paywallet_(\d+)$/, async (ctx) => {

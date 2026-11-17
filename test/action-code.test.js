@@ -33,7 +33,7 @@ test.after(async () => { await cms.close(); });
 
 test('trang có nút "Gửi mã qua Telegram" ở các ô xác nhận', async () => {
   const s = await owner.get('/settings');
-  assert.strictEqual((s.text.match(/data-send-code/g) || []).length, 4, 'ngân hàng, cách đọc email, Gmail, ID admin');
+  assert.strictEqual((s.text.match(/data-send-code/g) || []).length, 5, 'ngân hàng, cách đọc email, USDT, Gmail, ID admin');
   assert.ok((await owner.get('/customers/700')).text.includes('data-send-code'));
 });
 

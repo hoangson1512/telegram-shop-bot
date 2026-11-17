@@ -25,6 +25,7 @@ const MESSAGES = {
     channel_test_fail: { type: 'bad', text: 'Không gửi được vào kênh/nhóm. Kiểm tra bot đã là quản trị viên và @tên/ID kênh đúng chưa.' },
     channel_missing: { type: 'warn', text: 'Chưa khai báo kênh/nhóm.' },
     admin_saved: { type: 'ok', text: 'Đã đổi ID Telegram admin. Thông báo và lệnh admin trong Telegram chuyển sang ID mới.' },
+    usdt_saved: { type: 'ok', text: 'Đã lưu ví USDT. Khách chọn 中文 sẽ được trả bằng USDT (TRC20). Hãy thử 1 đơn nhỏ trước khi bán.' },
     format_saved: { type: 'ok', text: 'Đã lưu cách đọc số tiền trong email ngân hàng. Hãy dán một email thật vào ô "Thử đọc email" để kiểm tra.' },
 };
 
@@ -55,6 +56,9 @@ function build(req, { error = null, values = null, emailTest = null } = {}) {
             dailyReport: require('../services/reportService').enabled(),
             autoTranslate: require('../services/translateService').enabled(),
             usdRate: require('../i18n').usdRate(),
+            usdtEnabled: settings.get('usdt_enabled', '0') === '1',
+            usdtAddress: settings.get('usdt_address', ''),
+            trongridKeySet: !!settings.get('trongrid_key', ''),
             reportHours: require('../services/reportService').hours().join(','),
             emailPoll: config.EMAIL.INTERVAL,
             amountPhrase: settings.get('email_amount_phrase', ''),

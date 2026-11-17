@@ -10,7 +10,7 @@ try { db.exec('ALTER TABLE payment_transactions ADD COLUMN resolved_at DATETIME'
 try { db.exec('ALTER TABLE payment_transactions ADD COLUMN resolved_by INTEGER'); } catch (e) { /* đã có */ }
 
 /** Khoản tiền vào chưa khớp đơn mà chủ shop có thể cộng tay vào ví khách. */
-const CREDITABLE = ['no_code_money', 'not_found'];
+const CREDITABLE = ['no_code_money', 'not_found', 'usdt_unmatched'];
 
 function record({ messageId, code, amount, result, orderId = null, note = null }) {
     db.prepare(`
@@ -57,6 +57,7 @@ function list({ page = 1, pageSize = 25 } = {}) {
 
 const RESULTS = {
     no_code_money: { text: 'Tiền vào không có mã', chip: 'chip-warn' },
+    usdt_unmatched: { text: 'USDT vào không khớp đơn', chip: 'chip-warn' },
     delivered: { text: 'Đã giao tự động', chip: 'chip-ok' },
     delivered_send_failed: { text: 'Đã trừ kho, chưa gửi được', chip: 'chip-bad' },
     paid_no_stock: { text: 'Đã nhận tiền, hết hàng', chip: 'chip-warn' },

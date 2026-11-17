@@ -120,6 +120,16 @@ const vi = {
     btn_pay_wallet: (v) => `💰 Trả bằng số dư (${v.bal})`,
     wallet_note: (v) => `\n\n💰 Ví của bạn có <b>${v.bal}</b> — bấm "Trả bằng số dư" để nhận hàng ngay.`,
     btn_cancel_payment: '❌ Hủy thanh toán',
+    btn_pay_bank: '🏦 Chuyển khoản ngân hàng (VNĐ)',
+    btn_pay_usdt: '💵 Trả bằng USDT (TRC20)',
+    usdt_caption: (v) =>
+        `💵 <b>THANH TOÁN USDT (mạng TRC20)</b>\n\n` +
+        `📦 Sản phẩm: ${v.name} × ${v.qty}\n` +
+        `💰 Số tiền: <b><code>${v.amount}</code> USDT</b>\n\n` +
+        `🏦 Địa chỉ ví nhận (TRC20):\n<code>${v.address}</code>\n\n` +
+        `⚠️ CHỈ chuyển qua mạng <b>TRON (TRC20)</b> — chuyển nhầm mạng sẽ mất tiền\n` +
+        `⚠️ Chuyển <b>ĐÚNG</b> số tiền (kể cả số lẻ) để bot tự nhận ra đơn\n` +
+        `⏰ Đơn chờ thanh toán trong <b>${v.minutes} phút</b>, tiền vào khoảng 1 phút là bot tự giao hàng`,
     paid_by_wallet: '✅ Đã trả bằng số dư, hàng đang được gửi.',
     wallet_err_not_found: 'Không tìm thấy đơn hàng của bạn.',
     wallet_err_handled: 'Đơn này đã được xử lý.',
@@ -346,6 +356,16 @@ const zh = {
     btn_pay_wallet: (v) => `💰 余额支付 (${v.bal})`,
     wallet_note: (v) => `\n\n💰 您的钱包有 <b>${v.bal}</b> — 点击“余额支付”立即收货。`,
     btn_cancel_payment: '❌ 取消付款',
+    btn_pay_bank: '🏦 改用越南银行转账（VND）',
+    btn_pay_usdt: '💵 使用 USDT（TRC20）付款',
+    usdt_caption: (v) =>
+        `💵 <b>USDT 付款（TRC20 网络）</b>\n\n` +
+        `📦 商品: ${v.name} × ${v.qty}\n` +
+        `💰 金额: <b><code>${v.amount}</code> USDT</b>\n\n` +
+        `🏦 收款地址（TRC20）:\n<code>${v.address}</code>\n\n` +
+        `⚠️ 只支持 <b>TRON（TRC20）</b> 网络，转错网络资金将无法找回\n` +
+        `⚠️ 请转<b>精确</b>金额（包括小数），否则无法自动确认\n` +
+        `⏰ 订单付款有效期 <b>${v.minutes} 分钟</b>，到账约 1 分钟后自动发货`,
     paid_by_wallet: '✅ 已用余额支付，正在发货。',
     wallet_err_not_found: '找不到您的订单。',
     wallet_err_handled: '该订单已处理。',

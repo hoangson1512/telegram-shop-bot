@@ -146,6 +146,33 @@ module.exports = function registerPaymentConfig(app, { bot } = {}) {
         res.redirect(302, '/settings?msg=format_saved');
     }));
 
+    // ── Nhận USDT (TRC20) cho khách 中文 ── đổi ví nhận = đổi nơi nhận TIỀN → xác nhận + báo chủ shop
+    app.post('/settings/usdt', ownerOnly, wrap(async (req, res) => {
+        if (!(await checkPassword(req))) return fail(req, res, WRONG_PASS);
+        const usdt = require('../../services/usdtPayment');
+        const on = req.body.usdt_enabled === '1';
+        const addr = String(req.body.usdt_address || '').trim();
+        const key = String(req.body.trongrid_key || '').trim();
+        if ((on || addr) && !usdt.validAddress(addr)) {
+            return fail(req, res, 'Địa chỉ ví USDT TRC20 không đúng (phải bắt đầu bằng chữ T, 34 ký tự). Hãy CHÉP lại từ ví/sàn, đừng gõ tay — sai 1 ký tự là mất tiền.');
+        }
+        if (key && !/^[A-Za-z0-9-]{20,80}$/.test(key)) return fail(req, res, 'Khóa TronGrid không đúng dạng.');
+        const oldAddr = settings.get('usdt_address', '');
+        const wasOn = settings.get('usdt_enabled', '0') === '1';
+        // Bật mới / đổi ví: chỉ xét tiền vào từ bây giờ (không báo nhầm tiền nhận trước đó là "tiền lạ")
+        if (on && (!wasOn || addr !== oldAddr)) settings.set('usdt_since', String(Date.now() - 60 * 1000));
+        settings.set('usdt_enabled', on ? '1' : '0');
+        settings.set('usdt_address', addr);
+        if (key) settings.set('trongrid_key', key);
+        audit.log(req.user, 'doi-vi-usdt', { bat: on, dia_chi: addr ? addr.slice(0, 6) + '…' + addr.slice(-4) : '(trống)', doi_khoa_trongrid: !!key });
+        if (addr !== oldAddr || on) {
+            await alertOwners(req,
+                `⚠️ Ví nhận USDT (TRC20) của shop vừa được ${on ? 'BẬT' : 'tắt'}: ${addr || '(trống)'}\n` +
+                `Người đổi: ${req.user.username} · ${stamp()}\nNếu không phải bạn, hãy đổi mật khẩu trang quản lý và kiểm tra ngay.`);
+        }
+        res.redirect(302, '/settings?msg=usdt_saved');
+    }));
+
     // ── ID Telegram admin ──
     app.post('/settings/admin', ownerOnly, wrap(async (req, res) => {
         if (!(await checkPassword(req))) return fail(req, res, WRONG_PASS);

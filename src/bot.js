@@ -117,6 +117,9 @@ require('./services/reportService').start(bot);
 // Nguồn hàng sỉ: đồng bộ giá + kho định kỳ
 require('./services/supplierService').start();
 
+// Thanh toán USDT (TRC20) cho khách 中文: đọc ví mỗi 30 giây
+require('./services/usdtPayment').start(bot);
+
 // Dịch tự động sang tiếng Trung (tên sản phẩm, danh mục, hướng dẫn...) cho khách chọn 中文
 require('./services/translateService').start();
 

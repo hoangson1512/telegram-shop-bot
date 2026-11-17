@@ -17,6 +17,10 @@
       <tr><td class="muted">Sản phẩm</td><td><%= order.product_name %> × <%= order.quantity %></td></tr>
       <tr><td class="muted">Tiền</td><td><b><%= vnd(order.total_price) %></b></td></tr>
       <tr><td class="muted">Mã chuyển khoản</td><td><code><%= order.payment_code %></code></td></tr>
+      <% if (order.pay_method === 'usdt') { %>
+        <tr><td class="muted">Trả bằng</td><td>💵 USDT (TRC20): <b><%= (order.usdt_amount / 1000000).toFixed(4) %> USDT</b></td></tr>
+        <% if (order.usdt_txid) { %><tr><td class="muted">Giao dịch USDT</td><td><a href="https://tronscan.org/#/transaction/<%= order.usdt_txid %>" target="_blank" rel="noopener noreferrer"><code><%= order.usdt_txid.slice(0, 16) %>…</code></a></td></tr><% } %>
+      <% } %>
       <tr><td class="muted">Tạo lúc</td><td><%= dt(order.created_at) %></td></tr>
       <% if (order.delivered_at) { %><tr><td class="muted">Giao lúc</td><td><%= dt(order.delivered_at) %></td></tr><% } %>
       <% if (order.status === 'delivered') { %>

@@ -271,6 +271,25 @@ for (const sql of [
     try { db.exec(sql); } catch (e) { /* already exists */ }
 }
 
+// ── Thanh toán USDT (TRC20) cho khách 中文 ──
+for (const sql of [
+    'ALTER TABLE orders ADD COLUMN pay_method TEXT',
+    'ALTER TABLE orders ADD COLUMN usdt_amount INTEGER',
+    'ALTER TABLE orders ADD COLUMN usdt_txid TEXT',
+]) {
+    try { db.exec(sql); } catch (e) { /* already exists */ }
+}
+db.exec(`
+  CREATE TABLE IF NOT EXISTS usdt_seen (
+    txid TEXT PRIMARY KEY,
+    amount INTEGER,
+    from_addr TEXT,
+    order_id INTEGER,
+    result TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+`);
+
 // Báo sắp hết hàng: mức đã báo (0 = bình thường, 1 = đã báo sắp hết, 2 = đã báo hết)
 try { db.exec('ALTER TABLE products ADD COLUMN stock_alert_level INTEGER DEFAULT 0'); } catch (e) { /* already exists */ }
 
