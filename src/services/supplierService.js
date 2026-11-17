@@ -92,8 +92,15 @@ function fillBody(body, vars) {
 
 /** Chặn địa chỉ nội bộ (máy này, mạng LAN): nguồn sỉ phải là trang công khai https. */
 function checkBaseUrl(raw) {
+    let text = String(raw || '').trim().replace(/\s+/g, '');
+    if (text && !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = 'https://' + text; // quên gõ https:// thì tự thêm
     let u;
-    try { u = new URL(String(raw || '').trim()); } catch (e) { throw new Error('Địa chỉ nguồn không hợp lệ (ví dụ https://nguon.com).'); }
+    try { u = new URL(text); } catch (e) {
+        throw new Error('Ô "Endpoint" phải là địa chỉ web, ví dụ https://api.nguon.com. Nếu chọn kiểu nguồn Altivox thì để TRỐNG ô này.');
+    }
+    if (!/\./.test(u.hostname)) {
+        throw new Error('Ô "Endpoint" phải là địa chỉ web, ví dụ https://api.nguon.com (đừng dán API key vào ô này). Nếu chọn kiểu nguồn Altivox thì để TRỐNG ô này.');
+    }
     if (u.protocol !== 'https:') throw new Error('Địa chỉ nguồn phải bắt đầu bằng https://');
     const h = u.hostname.toLowerCase();
     if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.localhost') || h === '[::1]' || h === '::1' ||
@@ -293,7 +300,10 @@ function save(input, actor, id = null) {
     const name = String(input.name || '').trim().slice(0, 60);
     if (!name) throw new Error('Đặt tên cho nguồn (ví dụ "Nguồn A").');
     const preset = PRESETS[input.preset] ? input.preset : 'custom';
-    const baseUrl = checkBaseUrl(String(input.base_url || '').trim() || PRESETS[preset].baseUrl || '');
+    let urlText = String(input.base_url || '').trim();
+    // Mẫu có địa chỉ cố định (Altivox): để trống, hoặc dán nhầm link trang tài liệu cùng tên miền → dùng địa chỉ chuẩn
+    if (PRESETS[preset].baseUrl && (!urlText || urlText.includes(new URL(PRESETS[preset].baseUrl).hostname))) urlText = PRESETS[preset].baseUrl;
+    const baseUrl = checkBaseUrl(urlText);
     // Mẫu cài sẵn (vd. Altivox): dùng bản đồ API của mẫu; "Tùy chỉnh": dùng bản đồ người dùng dán
     const cfgText = preset !== 'custom' ? JSON.stringify(PRESETS[preset].config)
         : String(input.config || '').trim() || JSON.stringify(PRESETS.custom.config);

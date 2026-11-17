@@ -97,3 +97,13 @@ test('trường lạ trong catalog: báo rõ nguồn trả về những trườn
   const r = await sup.sync(s.id);
   assert.ok(!r.ok && /sku, title, cost/.test(r.error), r.error);
 });
+
+test('ô Endpoint dễ tính: quên https:// tự thêm; dán link tài liệu Altivox tự sửa; dán nhầm key thì báo rõ', () => {
+  assert.strictEqual(sup.checkBaseUrl('api.nguon.com/'), 'https://api.nguon.com');
+  assert.strictEqual(sup.checkBaseUrl(' https://api.nguon.com/v1 '), 'https://api.nguon.com/v1');
+  const a = sup.save({ preset: 'altivox', name: 'Dán link docs', base_url: 'https://api.altivoxai.com/api/docs', api_key: 'k', markup: '', active: '1' }, null);
+  assert.strictEqual(a.base_url, 'https://api.altivoxai.com/api/v1');
+  const b = sup.save({ preset: 'altivox', name: 'Không https', base_url: 'api.altivoxai.com', api_key: 'k', markup: '', active: '1' }, null);
+  assert.strictEqual(b.base_url, 'https://api.altivoxai.com/api/v1');
+  assert.throws(() => sup.save({ preset: 'custom', name: 'Dán key', base_url: 'isk_live_ABCDEF123456', api_key: 'k', markup: '', active: '1' }, null), /đừng dán API key/);
+});
