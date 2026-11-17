@@ -1,0 +1,113 @@
+<%- include('partials/header', { title: title }) %>
+<%
+  var ago = function (ms) {
+    if (!ms) return 'chưa đọc lần nào';
+    var s = Math.round((Date.now() - ms) / 1000);
+    return s < 60 ? s + ' giây trước' : s < 3600 ? Math.round(s / 60) + ' phút trước' : Math.round(s / 3600) + ' giờ trước';
+  };
+  var when = function (ms) {
+    var d = new Date(ms), p = function (x) { return String(x).padStart(2, '0'); };
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  };
+  var short = function (a) { return a ? a.slice(0, 6) + '…' + a.slice(-4) : '?'; };
+%>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">💵 Ví USDT</h1>
+    <p class="page-sub">Đối soát tiền USDT (mạng TRON — TRC20) riêng, không lẫn chuyển khoản ngân hàng</p>
+  </div>
+  <form method="post" action="/usdt/poll" class="inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn btn-primary" type="submit">🔄 Đọc ví ngay</button>
+  </form>
+</div>
+
+<div class="card">
+  <% if (!status.address) { %>
+    <p>Chưa có ví USDT. Vào <a href="/settings">Cài đặt → 💵 Nhận USDT</a> để nhập địa chỉ ví TRC20 và bật.</p>
+  <% } else { %>
+    <p>Ví nhận: <a href="https://tronscan.org/#/address/<%= status.address %>" target="_blank" rel="noopener noreferrer"><code><%= status.address %></code></a></p>
+    <p>
+      <% if (!status.enabled) { %><span class="chip chip-muted">Đang tắt — bot không đọc ví</span>
+      <% } else if (status.lastError) { %><span class="chip chip-bad">Lỗi đọc ví</span> <%= status.lastError %>
+      <% } else { %><span class="chip chip-ok">Đang đọc ví</span><% } %>
+      <span class="muted small">· lần đọc gần nhất: <%= ago(status.lastPollAt) %> · bot tự đọc mỗi 30 giây</span>
+    </p>
+  <% } %>
+</div>
+
+<div class="grid">
+  <div class="stat"><div class="stat-label">Nhận hôm nay</div><div class="stat-value"><%= fmt(summary.todayUsdt) %> USDT</div><div class="cell-sub"><%= summary.todayCount %> giao dịch</div></div>
+  <div class="stat"><div class="stat-label">Nhận <%= days %> ngày</div><div class="stat-value"><%= fmt(summary.periodUsdt) %> USDT</div><div class="cell-sub"><%= summary.periodCount %> giao dịch</div></div>
+  <div class="stat"><div class="stat-label">Không khớp đơn (<%= days %> ngày)</div><div class="stat-value"><a href="?filter=unmatched&days=<%= days %>"><%= summary.unmatched %></a></div></div>
+</div>
+
+<div class="toolbar">
+  <div class="seg">
+    <% [['all', 'Tất cả'], ['matched', 'Đã khớp đơn'], ['unmatched', 'Không khớp đơn']].forEach(function (f) { %><a href="?filter=<%= f[0] %>&days=<%= days %>" class="<%= filter === f[0] ? 'on' : '' %>"><%= f[1] %></a><% }) %>
+  </div>
+  <div class="seg">
+    <% [1, 7, 30, 90].forEach(function (d) { %><a href="?filter=<%= filter %>&days=<%= d %>" class="<%= days === d ? 'on' : '' %>"><%= d === 1 ? 'Hôm nay' : d + ' ngày' %></a><% }) %>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <% if (!rows.length) { %>
+    <div class="empty">Chưa có giao dịch USDT nào trong khoảng này.</div>
+  <% } else { %>
+  <table>
+    <thead><tr><th>Thời gian</th><th class="right">Số tiền</th><th>Từ ví</th><th>Đơn / xử lý</th><th>Giao dịch</th></tr></thead>
+    <tbody>
+    <% rows.forEach(function (r) { %>
+      <tr>
+        <td class="nowrap"><%= when(r.ts) %></td>
+        <td class="right nowrap"><b><%= fmt(r.amount) %> USDT</b></td>
+        <td><a href="https://tronscan.org/#/address/<%= r.from_addr %>" target="_blank" rel="noopener noreferrer"><code><%= short(r.from_addr) %></code></a></td>
+        <td>
+          <% if (r.order_id) { var st = statusOf(r.order_status); %>
+            <a href="/orders/<%= r.order_id %>">Đơn #<%= r.order_id %></a> <span class="chip <%= st.chip %>"><%= st.text %></span>
+            <div class="cell-sub">Khách <code><%= r.user_id %></code> · <%= vnd(r.total_price) %></div>
+          <% } else if (r.credited_user) { %>
+            <span class="chip chip-ok">Đã cộng vào ví khách <code><%= r.credited_user %></code></span>
+          <% } else { %>
+            <span class="chip chip-warn">Không khớp đơn</span>
+            <% if (r.txn_id) { %>
+            <form method="post" action="/usdt/credit/<%= r.txn_id %>" class="toolbar" data-confirm="Cộng khoản này vào ví khách? Chỉ làm khi chắc chắn đúng người chuyển.">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <input name="telegram_id" inputmode="numeric" maxlength="15" required placeholder="ID Telegram khách" class="input-sm">
+              <button class="btn btn-sm" type="submit">Cộng vào ví khách</button>
+            </form>
+            <% } %>
+          <% } %>
+        </td>
+        <td><a href="https://tronscan.org/#/transaction/<%= r.txid %>" target="_blank" rel="noopener noreferrer">TronScan ↗</a></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<div class="card">
+  <h3>⏳ Đơn đang chờ USDT (2 ngày gần nhất)</h3>
+  <p class="muted small">Khách báo đã chuyển mà chưa thấy giao: so số USDT khách chuyển (trên TronScan) với cột "Cần nhận". Lệch số lẻ thì bot không tự nhận ra — dùng "Cộng vào ví khách" ở bảng trên.</p>
+  <% if (!pending.length) { %><p class="muted">Không có đơn nào đang chờ.</p><% } else { %>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Đơn</th><th>Khách</th><th class="right">Cần nhận</th><th>Tạo lúc</th><th>Trạng thái</th></tr></thead>
+    <tbody>
+    <% pending.forEach(function (o) { var st = statusOf(o.status); %>
+      <tr>
+        <td><a href="/orders/<%= o.id %>">#<%= o.id %></a></td>
+        <td><%= o.full_name || 'Khách' %><div class="cell-sub"><code><%= o.user_id %></code><%= o.username ? ' · @' + o.username : '' %></div></td>
+        <td class="right nowrap"><b><%= fmt(o.usdt_amount) %> USDT</b><div class="cell-sub"><%= vnd(o.total_price) %></div></td>
+        <td class="nowrap"><%= dt(o.created_at) %></td>
+        <td><span class="chip <%= st.chip %>"><%= st.text %></span></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</div>
+<%- include('partials/footer') %>

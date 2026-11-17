@@ -78,7 +78,8 @@ function buildMenu(role) {
             { href: '/customers', icon: '👥', label: 'Người dùng' },
             { href: '/orders', icon: '🧾', label: 'Đơn hàng' },
             { href: '/warranty', icon: '🛠', label: 'Bảo hành' },
-            { href: '/transactions', icon: '💳', label: 'Giao dịch', ownerOnly: true },
+            { href: '/transactions', icon: '💳', label: 'Giao dịch ngân hàng', ownerOnly: true },
+            { href: '/usdt', icon: '💵', label: 'Ví USDT', ownerOnly: true },
         ] },
         { title: 'Hệ thống', items: [
             { href: '/staff', icon: '👔', label: 'Nhân viên', ownerOnly: true },

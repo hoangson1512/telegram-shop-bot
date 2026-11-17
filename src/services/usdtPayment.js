@@ -97,9 +97,18 @@ async function poll(bot) {
     const headers = { Accept: 'application/json' };
     const key = settings.get('trongrid_key', '');
     if (key) headers['TRON-PRO-API-KEY'] = key;
-    const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(15000) });
-    const json = JSON.parse(await res.text());
-    if (!json || !Array.isArray(json.data)) throw new Error('TronGrid trả về dữ liệu lạ');
+    let json;
+    try {
+        const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(15000) });
+        json = JSON.parse(await res.text());
+        if (!json || !Array.isArray(json.data)) throw new Error(String((json && (json.Error || json.error)) || 'TronGrid trả về dữ liệu lạ').slice(0, 200));
+    } catch (e) {
+        settings.set('usdt_last_error', e.name === 'TimeoutError' ? 'TronGrid không trả lời (quá thời gian)' : e.message);
+        throw e;
+    }
+    // Tình trạng đọc ví (hiện trên trang Ví USDT)
+    settings.set('usdt_last_poll_at', String(Date.now()));
+    settings.set('usdt_last_error', '');
 
     let delivered = 0, unmatched = 0;
     // Cũ trước mới sau: ai trả trước được xử lý trước
@@ -111,7 +120,8 @@ async function poll(bot) {
         const micro = parseInt(tx.value, 10);
         if (!(micro > 0)) continue;
         // Giành giao dịch: mỗi giao dịch chỉ xử lý 1 lần (kể cả 2 vòng đọc chạy cùng lúc)
-        const fresh = db.prepare('INSERT OR IGNORE INTO usdt_seen (txid, amount, from_addr) VALUES (?, ?, ?)').run(tx.transaction_id, micro, tx.from || '').changes;
+        const fresh = db.prepare('INSERT OR IGNORE INTO usdt_seen (txid, amount, from_addr, block_ts) VALUES (?, ?, ?, ?)')
+            .run(tx.transaction_id, micro, tx.from || '', tx.block_timestamp || Date.now()).changes;
         if (!fresh) continue;
 
         const order = db.prepare(`
@@ -120,6 +130,7 @@ async function poll(bot) {
         `).get(micro);
         if (!order) {
             unmatched++;
+            db.prepare("UPDATE usdt_seen SET result = 'usdt_unmatched' WHERE txid = ?").run(tx.transaction_id);
             await unmatchedPayment(bot, tx, micro);
             continue;
         }
@@ -179,4 +190,46 @@ function start(bot) {
     if (enabled()) console.log(`💵 Nhận USDT (TRC20) vào ví ${address().slice(0, 6)}…${address().slice(-4)}, kiểm tra mỗi 30 giây.`);
 }
 
-module.exports = { validAddress, enabled, address, quoteMicro, useUsdt, useBank, qrImage, poll, format, start, setFetch, USDT_CONTRACT, UNIT };
+/** Dữ liệu trang "Ví USDT": giao dịch đã đọc (kèm đơn / khoản cộng ví), tổng theo kỳ, đơn đang chờ USDT. */
+function ledger({ filter = 'all', days = 7 } = {}) {
+    const d = [1, 7, 30, 90].includes(Number(days)) ? Number(days) : 7;
+    const since = Date.now() - d * 86400000;
+    const where = filter === 'matched' ? 'AND s.order_id IS NOT NULL' : filter === 'unmatched' ? 'AND s.order_id IS NULL' : '';
+    const rows = db.prepare(`
+        SELECT s.txid, s.amount, s.from_addr, s.order_id, s.result, COALESCE(s.block_ts, CAST(strftime('%s', s.created_at) AS INTEGER) * 1000) AS ts,
+          o.status AS order_status, o.user_id, o.total_price, t.id AS txn_id, t.credited_user
+        FROM usdt_seen s
+        LEFT JOIN orders o ON o.id = s.order_id
+        LEFT JOIN payment_transactions t ON t.message_id = 'tron:' || s.txid
+        WHERE COALESCE(s.block_ts, CAST(strftime('%s', s.created_at) AS INTEGER) * 1000) >= ? ${where}
+        ORDER BY ts DESC LIMIT 300
+    `).all(since);
+    const sum = (list) => list.reduce((a, r) => a + r.amount, 0);
+    const all = db.prepare(`SELECT amount, order_id, COALESCE(block_ts, CAST(strftime('%s', created_at) AS INTEGER) * 1000) AS ts FROM usdt_seen`).all();
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    const inRange = (from) => all.filter((r) => r.ts >= from);
+    const today = inRange(dayStart.getTime());
+    const period = inRange(since);
+    const pending = db.prepare(`
+        SELECT o.id, o.user_id, o.usdt_amount, o.total_price, o.status, o.created_at, u.full_name, u.username
+        FROM orders o LEFT JOIN users u ON u.telegram_id = o.user_id
+        WHERE o.pay_method = 'usdt' AND o.status IN ('pending', 'expired') AND o.created_at >= datetime('now', '-2 days')
+        ORDER BY o.id DESC LIMIT 50
+    `).all();
+    return {
+        rows, days: d, filter,
+        summary: {
+            todayCount: today.length, todayUsdt: sum(today),
+            periodCount: period.length, periodUsdt: sum(period),
+            unmatched: period.filter((r) => !r.order_id).length,
+        },
+        pending,
+        status: {
+            enabled: enabled(), address: address(),
+            lastPollAt: parseInt(settings.get('usdt_last_poll_at', '0'), 10) || null,
+            lastError: settings.get('usdt_last_error', '') || null,
+        },
+    };
+}
+
+module.exports = { ledger, validAddress, enabled, address, quoteMicro, useUsdt, useBank, qrImage, poll, format, start, setFetch, USDT_CONTRACT, UNIT };

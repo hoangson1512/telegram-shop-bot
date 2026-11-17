@@ -289,6 +289,7 @@ db.exec(`
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 `);
+try { db.exec('ALTER TABLE usdt_seen ADD COLUMN block_ts INTEGER'); } catch (e) { /* already exists */ }
 
 // Báo sắp hết hàng: mức đã báo (0 = bình thường, 1 = đã báo sắp hết, 2 = đã báo hết)
 try { db.exec('ALTER TABLE products ADD COLUMN stock_alert_level INTEGER DEFAULT 0'); } catch (e) { /* already exists */ }

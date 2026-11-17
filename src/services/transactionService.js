@@ -46,10 +46,12 @@ function creditToWallet(id, rawUserId, actor) {
 function list({ page = 1, pageSize = 25 } = {}) {
     const size = Math.min(Math.max(parseInt(pageSize, 10) || 25, 1), 200);
     const pg = Math.max(parseInt(page, 10) || 1, 1);
-    const total = db.prepare('SELECT COUNT(*) AS c FROM payment_transactions').get().c;
+    // Trang Giao dịch chỉ là tiền vào NGÂN HÀNG; USDT xem riêng ở trang "Ví USDT"
+    const total = db.prepare("SELECT COUNT(*) AS c FROM payment_transactions WHERE COALESCE(code, '') <> 'USDT'").get().c;
     const rows = db.prepare(`
         SELECT t.*, o.user_id, o.total_price
         FROM payment_transactions t LEFT JOIN orders o ON o.id = t.order_id
+        WHERE COALESCE(t.code, '') <> 'USDT'
         ORDER BY t.id DESC LIMIT ? OFFSET ?
     `).all(size, (pg - 1) * size);
     return { rows, total, page: pg, pageSize: size };
