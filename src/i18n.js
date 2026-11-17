@@ -479,11 +479,15 @@ const zh = {
 const dict = { vi, zh };
 
 /** Dịch một câu. Thiếu bản dịch thì dùng tiếng Việt. */
+/** Khách 中文: đổi tiền "8.000đ" thành "8,000 VND" (người Trung quen dấu phẩy và chữ VND). */
+const moneyZh = (text) => String(text).replace(/(\d{1,3}(?:\.\d{3})+|\d+)đ(?![\p{L}])/gu, (m, n) => n.replace(/\./g, ',') + ' VND');
+
 function t(lang, key, vars = {}) {
     const d = dict[lang] || vi;
     const s = key in d ? d[key] : vi[key];
     if (s === undefined) return key;
-    return typeof s === 'function' ? s(vars) : s;
+    const out = typeof s === 'function' ? s(vars) : s;
+    return lang === 'zh' ? moneyZh(out) : out;
 }
 
 const statusText = (lang, status) => (STATUS[lang] || STATUS.vi)[status] || status;
@@ -521,6 +525,7 @@ function langOf(ctxOrId) {
 
 /** Tên / hướng dẫn sản phẩm theo ngôn ngữ (chưa nhập tiếng Trung thì dùng tiếng Việt). */
 const productName = (p, lang) => (p ? (lang === 'zh' && p.name_zh ? p.name_zh : p.name) : '');
+const productPromotion = (p, lang) => (p ? (lang === 'zh' && p.promotion_zh ? p.promotion_zh : p.promotion) : '');
 const productGuide = (p, lang) => (p ? (lang === 'zh' && p.guide_zh ? p.guide_zh : p.guide) || '' : '');
 
 /** Bàn phím chọn ngôn ngữ. */
@@ -560,4 +565,4 @@ const COMMANDS = {
     ],
 };
 
-module.exports = { LANGS, dict, t, statusText, getLang, setLang, langOf, detect, productName, productGuide, languageKeyboard, COMMANDS };
+module.exports = { LANGS, dict, t, moneyZh, statusText, getLang, setLang, langOf, detect, productName, productGuide, productPromotion, languageKeyboard, COMMANDS };

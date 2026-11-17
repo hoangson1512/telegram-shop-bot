@@ -59,7 +59,8 @@ module.exports = function registerCustomers(app, { bot } = {}) {
         }
         const telegram = (bot || req.app.locals.bot).telegram;
         try {
-            await telegram.sendMessage(customer.telegram_id, text);
+            const i18n = require('../../i18n');
+            await telegram.sendMessage(customer.telegram_id, await require('../../services/translateService').forLang(text, i18n.langOf(customer.telegram_id)));
         } catch (err) {
             const code = err.code || (err.response && err.response.error_code);
             const reason = code === 403
@@ -95,9 +96,11 @@ module.exports = function registerCustomers(app, { bot } = {}) {
         const reason = walletForm.reason.trim().slice(0, 200);
         try {
             const i18n = require('../../i18n');
-            await telegram.sendMessage(customer.telegram_id, i18n.t(i18n.langOf(customer.telegram_id),
+            const lang = i18n.langOf(customer.telegram_id);
+            const reasonText = await require('../../services/translateService').forLang(reason, lang);
+            await telegram.sendMessage(customer.telegram_id, i18n.t(lang,
                 amount > 0 ? 'wallet_adjust_plus' : 'wallet_adjust_minus',
-                { amount: wallet.vnd(Math.abs(amount)), reason, bal: wallet.vnd(bal) }));
+                { amount: wallet.vnd(Math.abs(amount)), reason: reasonText, bal: wallet.vnd(bal) }));
         } catch (e) { /* khách có thể đã chặn bot */ }
         const owners = staffService.list().filter((s) => s.role === 'owner' && s.active && s.telegram_id).map((s) => Number(s.telegram_id));
         const ids = [...new Set([Number(config.ADMIN_ID), ...owners])].filter((id) => Number.isSafeInteger(id) && id > 0);

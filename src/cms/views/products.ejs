@@ -31,6 +31,8 @@
         <td>
           <% if (p.is_active) { %><span class="chip chip-ok">Bán</span><% } else { %><span class="chip chip-muted">Tắt</span><% } %>
           <% if (p.contact_only) { %><span class="chip chip-warn">Liên hệ</span><% } %>
+          <% if (p.is_active && !p.name_zh) { %><span class="chip chip-warn" title="Khách chọn 中文 sẽ thấy tên tiếng Việt">🇨🇳 Thiếu tên TQ</span><% } %>
+          <% if (p.is_active && p.guide && !p.guide_zh) { %><span class="chip chip-warn" title="Khách chọn 中文 sẽ nhận hướng dẫn tiếng Việt">🇨🇳 Thiếu HD TQ</span><% } %>
         </td>
         <td>
           <div class="actions">

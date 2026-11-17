@@ -427,6 +427,7 @@ async function linkProduct({ supplierId, itemId, productId = null, name = null, 
     if (cat !== undefined) db.prepare('UPDATE products SET category_id = ? WHERE id = ?').run(cat, pid);
     const p = db.prepare('SELECT * FROM products WHERE id = ?').get(pid);
     applyItem(p, s, item ? { id, name: item.name, price: item.price, stock: item.stock } : null);
+    require('./translateService').soon(); // tên món từ nguồn → tự dịch tiếng Trung
     require('./auditService').log(actor, 'ban-hang-nguon-si', { nguon: s.id, ma_nguon: id, san_pham: pid });
     return pid;
 }

@@ -17,16 +17,20 @@ async function send(bot, text, { ratePerSec = 20, recipients, sleep = realSleep 
     const gap = Math.ceil(1000 / Math.max(1, ratePerSec));
     let sent = 0;
     let failed = 0;
+    // Khách chọn 中文 nhận bản dịch tiếng Trung (dịch 1 lần, dùng cho mọi khách 中文)
+    const i18n = require('../i18n');
+    const zhText = ids.some((id) => i18n.getLang(id) === 'zh') ? await require('./translateService').forLang(text, 'zh') : text;
+    const textFor = (id) => (i18n.getLang(id) === 'zh' ? zhText : text);
     for (let i = 0; i < ids.length; i++) {
         if (i > 0) await sleep(gap);
         try {
-            await bot.telegram.sendMessage(ids[i], text);
+            await bot.telegram.sendMessage(ids[i], textFor(ids[i]));
             sent++;
         } catch (err) {
             const retryAfter = err && err.parameters && err.parameters.retry_after;
             if (retryAfter) {
                 await sleep(retryAfter * 1000);
-                try { await bot.telegram.sendMessage(ids[i], text); sent++; continue; } catch (e) { /* bỏ qua */ }
+                try { await bot.telegram.sendMessage(ids[i], textFor(ids[i])); sent++; continue; } catch (e) { /* bỏ qua */ }
             }
             failed++;
         }

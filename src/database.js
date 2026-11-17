@@ -207,6 +207,17 @@ db.exec(`
 try { db.exec('ALTER TABLE users ADD COLUMN language TEXT'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE products ADD COLUMN name_zh TEXT'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE products ADD COLUMN guide_zh TEXT'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE categories ADD COLUMN name_zh TEXT'); } catch (e) { /* already exists */ }
+// Dịch tự động: *_zh_src = câu tiếng Việt đã dịch (NULL = chủ shop tự gõ bản tiếng Trung)
+for (const sql of [
+  'ALTER TABLE products ADD COLUMN name_zh_src TEXT',
+  'ALTER TABLE products ADD COLUMN guide_zh_src TEXT',
+  'ALTER TABLE products ADD COLUMN promotion_zh TEXT',
+  'ALTER TABLE products ADD COLUMN promotion_zh_src TEXT',
+  'ALTER TABLE categories ADD COLUMN name_zh_src TEXT',
+]) {
+  try { db.exec(sql); } catch (e) { /* already exists */ }
+}
 
 // Giá vốn & lợi nhuận: giá vốn mỗi sản phẩm; "chụp" giá vốn vào đơn / phiếu bảo hành lúc lấy hàng khỏi kho
 try { db.exec('ALTER TABLE products ADD COLUMN cost_price INTEGER'); } catch (e) { /* already exists */ }

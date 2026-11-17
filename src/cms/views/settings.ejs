@@ -73,6 +73,8 @@
         <input name="low_stock_threshold" inputmode="numeric" value="<%= cfg.lowStockThreshold %>">
       </label>
       <p class="muted small">Mỗi sản phẩm chỉ báo một lần khi chạm mức; nhập thêm hàng thì lần sau lại báo.</p>
+      <input type="hidden" name="auto_translate_present" value="1">
+      <label class="checkbox"><input type="checkbox" name="auto_translate" value="1" <%= cfg.autoTranslate ? 'checked' : '' %>> 🌐 Tự dịch sang tiếng Trung cho khách chọn 中文 (tên sản phẩm, danh mục, hướng dẫn, tin shop gửi tay). Bản tiếng Trung tự gõ trên trang sản phẩm luôn được ưu tiên.</label>
       <label class="checkbox"><input type="checkbox" name="daily_report" value="1" <%= cfg.dailyReport ? 'checked' : '' %>> Gửi báo cáo bán hàng qua Telegram cho chủ shop (nhân viên không nhận)</label>
       <label>Giờ gửi báo cáo (0–23, nhiều giờ cách nhau dấu phẩy, ví dụ 21 hoặc 12,21)
         <input name="daily_report_hours" maxlength="20" value="<%= cfg.reportHours %>">

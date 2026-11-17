@@ -9,13 +9,16 @@ const productService = require('../services/productService');
 const { productListKeyboard } = require('../utils/keyboard');
 const i18n = require('../i18n');
 
+/** Tên danh mục theo ngôn ngữ (chưa nhập tiếng Trung thì dùng tên tiếng Việt). */
+const catName = (c, lang) => (lang === 'zh' && c.name_zh ? c.name_zh : c.name);
+
 /** Danh mục có ít nhất 1 sản phẩm đang hiện trên bot (theo thứ tự sắp xếp), kèm số món; 0 = "Khác". */
 function categoriesFor(products) {
     const cats = productService.getCategories();
     const count = new Map();
     for (const p of products) count.set(p.category_id || 0, (count.get(p.category_id || 0) || 0) + 1);
     const known = new Set(cats.map((c) => c.id));
-    const list = cats.filter((c) => count.get(c.id)).map((c) => ({ id: c.id, name: c.name, emoji: c.emoji, n: count.get(c.id) }));
+    const list = cats.filter((c) => count.get(c.id)).map((c) => ({ id: c.id, name: c.name, name_zh: c.name_zh, emoji: c.emoji, n: count.get(c.id) }));
     // Món không có danh mục (hoặc danh mục đã bị xóa) → "Khác"
     const other = products.filter((p) => !p.category_id || !known.has(p.category_id)).length;
     return { list, other };
@@ -34,7 +37,7 @@ function sendProductList(ctx, edit = false) {
     const { list, other } = categoriesFor(products);
     if (!list.length) return send(ctx, edit, i18n.t(lang, 'product_header'), productListKeyboard(products, lang));
 
-    const rows = list.map((c) => [Markup.button.callback(`${c.emoji || '📁'} ${c.name} (${c.n})`, `cat_${c.id}`)]);
+    const rows = list.map((c) => [Markup.button.callback(`${c.emoji || '📁'} ${catName(c, lang)} (${c.n})`, `cat_${c.id}`)]);
     if (other) rows.push([Markup.button.callback(`${i18n.t(lang, 'category_other')} (${other})`, 'cat_0')]);
     rows.push([Markup.button.callback(i18n.t(lang, 'btn_refresh'), 'refresh_products')]);
     return send(ctx, edit, i18n.t(lang, 'choose_category'), Markup.inlineKeyboard(rows));
@@ -49,7 +52,7 @@ function sendCategory(ctx, categoryId) {
         ? products.filter((p) => p.category_id === categoryId)
         : products.filter((p) => !p.category_id || !known.has(p.category_id));
     const cat = productService.getCategories().find((c) => c.id === categoryId);
-    const title = cat ? `${cat.emoji || '📁'} ${cat.name}` : i18n.t(lang, 'category_other');
+    const title = cat ? `${cat.emoji || '📁'} ${catName(cat, lang)}` : i18n.t(lang, 'category_other');
 
     const kb = productListKeyboard(inCat, lang);
     const rows = kb.reply_markup.inline_keyboard.filter((r) => !r.some((b) => b.callback_data === 'refresh_products'));

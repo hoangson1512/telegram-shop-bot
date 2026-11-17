@@ -42,6 +42,10 @@ module.exports = (bot) => {
         const lang = ctx.match[1];
         const user = userService.findOrCreate(ctx.from);
         i18n.setLang(ctx.from.id, lang);
+        // Menu lệnh (nút ☰ cạnh ô chat) đổi theo ngôn ngữ vừa chọn, chỉ cho riêng khách này
+        try {
+            await ctx.telegram.setMyCommands(i18n.COMMANDS[lang], { scope: { type: 'chat', chat_id: ctx.chat ? ctx.chat.id : ctx.from.id } });
+        } catch (e) { /* không quan trọng */ }
         try { await ctx.answerCbQuery(i18n.t(lang, 'lang_saved')); } catch (e) { /* bỏ qua */ }
         return sendWelcome(ctx, user, lang);
     });

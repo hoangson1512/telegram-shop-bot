@@ -217,7 +217,8 @@ async function reject(bot, claimId, response, actor) {
     audit.log(actor, 'tu-choi-bao-hanh', { claim_id: claimId, order_id: claim.order_id });
     try {
         const lang = i18n.langOf(claim.user_id);
-        await bot.telegram.sendMessage(claim.user_id, i18n.t(lang, 'wr_rejected', { id: claim.order_id, why }), supportKeyboard(lang));
+        const whyText = await require('./translateService').forLang(why, lang);
+        await bot.telegram.sendMessage(claim.user_id, i18n.t(lang, 'wr_rejected', { id: claim.order_id, why: whyText }), supportKeyboard(lang));
     } catch (e) { /* khách có thể đã chặn bot */ }
 }
 

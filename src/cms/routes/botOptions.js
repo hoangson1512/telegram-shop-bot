@@ -37,6 +37,10 @@ module.exports = function registerBotOptions(app, { bot } = {}) {
         settings.set('notify_new_order', flag(req.body.notify_new_order));
         settings.set('notify_low_stock', flag(req.body.notify_low_stock));
         settings.set('daily_report', flag(req.body.daily_report));
+        if (req.body.auto_translate_present === '1') {
+            settings.set('auto_translate', flag(req.body.auto_translate));
+            if (flag(req.body.auto_translate) === '1') require('../../services/translateService').soon();
+        }
         if (reportHours !== null) settings.set('daily_report_hours', reportHours);
         if (rawLow !== null) settings.set('low_stock_threshold', String(parseInt(rawLow, 10)));
         settings.set('email_poll_seconds', String(seconds));

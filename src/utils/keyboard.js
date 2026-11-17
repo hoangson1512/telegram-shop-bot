@@ -10,7 +10,7 @@ const pName = (p, lang) => require('../i18n').productName(p, lang);
 function productListKeyboard(products, lang = 'vi') {
     const buttons = products.map((p) => {
         const stock = p.display_stock || p.stock_count;
-        let label = `${p.emoji} ${pName(p, lang)} - ${formatPrice(p.price)}`;
+        let label = `${p.emoji} ${pName(p, lang)} - ${lang === 'zh' ? require('../i18n').moneyZh(formatPrice(p.price)) : formatPrice(p.price)}`;
 
         if (p.contact_only && stock === 0) {
             label += t(lang, 'label_contact');
@@ -18,8 +18,9 @@ function productListKeyboard(products, lang = 'vi') {
             label += t(lang, 'label_stock', { n: stock });
         }
 
-        if (p.promotion) {
-            label += ` ${p.promotion}`;
+        const promo = require('../i18n').productPromotion(p, lang);
+        if (promo) {
+            label += ` ${promo}`;
         }
 
         return [Markup.button.callback(label, `product_${p.id}`)];

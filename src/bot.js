@@ -117,6 +117,9 @@ require('./services/reportService').start(bot);
 // Nguồn hàng sỉ: đồng bộ giá + kho định kỳ
 require('./services/supplierService').start();
 
+// Dịch tự động sang tiếng Trung (tên sản phẩm, danh mục, hướng dẫn...) cho khách chọn 中文
+require('./services/translateService').start();
+
 // Trang quản lý web (CMS) — lỗi ở đây không làm sập bot
 try {
     require('./cms/server').start(bot);

@@ -38,7 +38,7 @@ const messages = {
     }),
 
     contactOnly: (product, lang = 'vi') => i18n.t(lang, 'contact_only', {
-        name: i18n.productName(product, lang), price: formatPrice(product.price), promo: product.promotion,
+        name: i18n.productName(product, lang), price: formatPrice(product.price), promo: i18n.productPromotion(product, lang),
     }),
 
     orderSuccess: (product, quantity, accounts, lang = 'vi') => {

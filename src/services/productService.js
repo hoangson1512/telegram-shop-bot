@@ -128,7 +128,7 @@ const productService = {
     listWithStock() {
         return db.prepare(`
       SELECT p.id, p.name, p.description, p.emoji, p.category_id, c.name AS category_name, c.emoji AS category_emoji,
-        p.price, p.cost_price, p.supplier_id, p.supplier_stock, COALESCE(p.type, 'Account') AS type, p.is_active, p.guide, p.contact_only,
+        p.price, p.cost_price, p.supplier_id, p.supplier_stock, p.name_zh, p.guide_zh, COALESCE(p.type, 'Account') AS type, p.is_active, p.guide, p.contact_only,
         (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0) AS stock_available,
         (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id) AS stock_total
       FROM products p LEFT JOIN categories c ON c.id = p.category_id
@@ -191,6 +191,7 @@ const productService = {
       VALUES (?, ?, ?, ?, ?, ?, ?, '📦', ?, ?, ?, ?, ?)
     `).run(v.categoryId, v.name, v.price, v.description, v.type, v.guide, v.isActive, v.warrantyDays, v.warrantyMax, v.nameZh, v.guideZh,
         v.costPrice === undefined ? null : v.costPrice).lastInsertRowid;
+        require('./translateService').soon();
         require('./auditService').log(actor, 'them-san-pham', { id, name: v.name, price: v.price });
         return id;
     },
@@ -206,6 +207,10 @@ const productService = {
       WHERE id = ?
     `).run(v.name, v.price, v.description, v.type, v.guide, v.isActive, v.categoryId, v.warrantyDays, v.warrantyMax, v.nameZh, v.guideZh, id);
         if (v.costPrice !== undefined) db.prepare('UPDATE products SET cost_price = ? WHERE id = ?').run(v.costPrice, id);
+        // Chủ shop sửa ô tiếng Trung (khác bản bot tự dịch) → giữ bản của chủ shop, bot không dịch đè
+        if (existing && (v.nameZh || null) !== (existing.name_zh || null)) db.prepare('UPDATE products SET name_zh_src = NULL WHERE id = ?').run(id);
+        if (existing && (v.guideZh || null) !== (existing.guide_zh || null)) db.prepare('UPDATE products SET guide_zh_src = NULL WHERE id = ?').run(id);
+        require('./translateService').soon();
         require('./auditService').log(actor, 'sua-san-pham', {
             id, name: v.name, price: v.price, is_active: v.isActive, ...(v.costPrice !== undefined ? { gia_von: v.costPrice } : {}),
         });
@@ -216,8 +221,12 @@ const productService = {
         const text = String(guide || '').trim().slice(0, 2000) || null;
         db.prepare('UPDATE products SET guide = ? WHERE id = ?').run(text, id);
         if (guideZh !== undefined) {
-            db.prepare('UPDATE products SET guide_zh = ? WHERE id = ?').run(String(guideZh || '').trim().slice(0, 2000) || null, id);
+            const zh = String(guideZh || '').trim().slice(0, 2000) || null;
+            const old = db.prepare('SELECT guide_zh FROM products WHERE id = ?').get(id);
+            db.prepare('UPDATE products SET guide_zh = ? WHERE id = ?').run(zh, id);
+            if (old && (old.guide_zh || null) !== zh) db.prepare('UPDATE products SET guide_zh_src = NULL WHERE id = ?').run(id);
         }
+        require('./translateService').soon();
         require('./auditService').log(actor, 'sua-huong-dan', { id });
     },
 

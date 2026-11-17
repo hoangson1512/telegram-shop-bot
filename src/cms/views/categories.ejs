@@ -2,7 +2,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">📁 Danh mục</h1>
-    <p class="page-sub">Nhóm sản phẩm hiển thị trong bot</p>
+    <p class="page-sub">Nhóm sản phẩm hiển thị trong bot · ô số đầu dòng là thứ tự (số nhỏ hiện trước) · 🇨🇳 tên tiếng Trung cho khách chọn 中文</p>
   </div>
 </div>
 
@@ -12,8 +12,9 @@
 <div class="card">
   <form method="post" action="/categories" class="toolbar">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <input name="emoji" maxlength="8" placeholder="Biểu tượng (vd 🤖)">
+    <input name="emoji" maxlength="8" placeholder="Biểu tượng (vd 🤖)" class="input-xs">
     <input name="name" required maxlength="60" placeholder="Tên danh mục mới">
+    <input name="name_zh" maxlength="60" placeholder="🇨🇳 Tên tiếng Trung (không bắt buộc)">
     <button class="btn btn-primary" type="submit">＋ Thêm danh mục</button>
   </form>
 </div>
@@ -32,11 +33,14 @@
           <% if (isOwner) { %>
           <form method="post" action="/categories/<%= c.id %>" class="toolbar">
             <input type="hidden" name="_csrf" value="<%= csrf %>">
-            <input name="emoji" maxlength="8" value="<%= c.emoji %>">
+            <input name="sort_order" inputmode="numeric" maxlength="4" value="<%= c.sort_order %>" class="input-xs" title="Thứ tự (số nhỏ hiện trước)" aria-label="Thứ tự">
+            <input name="emoji" maxlength="8" value="<%= c.emoji %>" class="input-xs">
             <input name="name" required maxlength="60" value="<%= c.name %>">
+            <input name="name_zh" maxlength="60" value="<%= c.name_zh || '' %>" placeholder="🇨🇳 Tên tiếng Trung">
             <button class="btn btn-sm" type="submit">Lưu</button>
           </form>
-          <% } else { %><%= c.emoji %> <%= c.name %><% } %>
+          <% } else { %><%= c.emoji %> <%= c.name %><%= c.name_zh ? ' · ' + c.name_zh : '' %><% } %>
+          <% if (!c.name_zh && c.products) { %><div class="cell-sub"><span class="chip chip-warn">🇨🇳 Chưa có tên tiếng Trung</span></div><% } %>
         </td>
         <td><%= c.products %></td>
         <% if (isOwner) { %>
