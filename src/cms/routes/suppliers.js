@@ -1,0 +1,132 @@
+/**
+ * Trang "Nguồn hàng sỉ" (chỉ chủ shop): thêm nguồn (endpoint + buyer key), kiểm tra kết nối & đồng bộ catalog,
+ * chọn sản phẩm của nguồn để bán, đặt % tăng giá. Thêm/sửa/xóa nguồn phải xác nhận (mã Telegram hoặc mật khẩu).
+ */
+const sup = require('../../services/supplierService');
+const { wrap, requireRole } = require('../middleware');
+const { confirmIdentity, WRONG } = require('../confirmIdentity');
+
+const MESSAGES = {
+    created: 'Đã thêm nguồn.',
+    saved: 'Đã lưu nguồn.',
+    linked: 'Đã thêm sản phẩm vào shop. Giá bán và số lượng tự cập nhật theo nguồn.',
+    unlinked: 'Đã bỏ nối sản phẩm (sản phẩm giữ lại, quay về bán bằng kho tay).',
+    deleted: 'Đã xóa nguồn. Các sản phẩm của nguồn đã được tắt bán.',
+};
+
+module.exports = function registerSuppliers(app) {
+    const ownerOnly = requireRole('owner');
+    const back = (res, id, q) => res.redirect(302, `/suppliers/${id}?${q}`);
+
+    const renderList = (req, res, status = 200, extra = {}) => res.status(status).render('suppliers', {
+        title: 'Nguồn hàng sỉ', suppliers: sup.list(), presets: sup.PRESETS,
+        defaultConfig: JSON.stringify(sup.PRESETS.custom.config, null, 2),
+        form: {}, error: null, flash: MESSAGES[req.query.msg] ? { type: 'ok', text: MESSAGES[req.query.msg] } : null, ...extra,
+    });
+
+    const load = (req, res) => {
+        const s = sup.get(parseInt(req.params.id, 10));
+        if (!s) { res.status(404).render('error', { title: 'Không tìm thấy', message: 'Không tìm thấy nguồn.' }); return null; }
+        return s;
+    };
+
+    const renderOne = (req, res, s, status = 200, extra = {}) => {
+        const products = require('../../database').prepare(
+            'SELECT id, name, price, supplier_price, supplier_stock, supplier_item_id, markup_type, markup_value, is_active FROM products WHERE supplier_id = ? ORDER BY id'
+        ).all(s.id);
+        const linkedIds = new Map(products.map((p) => [String(p.supplier_item_id), p.id]));
+        const syncMsg = req.query.sync === 'ok' ? { type: 'ok', text: `Kết nối tốt. Đã đồng bộ ${req.query.n || 0} sản phẩm.` }
+            : req.query.sync === 'fail' ? { type: 'bad', text: 'Không kết nối được nguồn: ' + String(req.query.err || '').slice(0, 200) } : null;
+        res.status(status).render('supplier', {
+            title: s.name, s, products, linkedIds, items: sup.items(s.id),
+            cfg: JSON.parse(s.config), configText: JSON.stringify(JSON.parse(s.config), null, 2),
+            markupText: sup.markupText(s.markup_type, s.markup_value),
+            sellPrice: (src) => sup.sellPrice(src, s.markup_type, s.markup_value),
+            keyMask: s.api_key ? '••••' + String(s.api_key).slice(-4) : '',
+            error: null,
+            flash: syncMsg || (MESSAGES[req.query.msg] ? { type: 'ok', text: MESSAGES[req.query.msg] } : null)
+                || (req.query.err ? { type: 'bad', text: String(req.query.err).slice(0, 200) } : null),
+            ...extra,
+        });
+    };
+
+    app.get('/suppliers', ownerOnly, wrap(async (req, res) => renderList(req, res)));
+
+    app.post('/suppliers', ownerOnly, wrap(async (req, res) => {
+        const form = { name: req.body.name, base_url: req.body.base_url, markup: req.body.markup, config: req.body.config };
+        if (!(await confirmIdentity(req))) return renderList(req, res, 400, { error: WRONG, form });
+        let s;
+        try {
+            s = sup.save({ ...req.body, active: '1' }, req.user);
+        } catch (err) {
+            return renderList(req, res, 400, { error: err.message, form });
+        }
+        const r = await sup.sync(s.id); // thêm xong kiểm tra kết nối ngay
+        back(res, s.id, r.ok ? `sync=ok&n=${r.items}` : `sync=fail&err=${encodeURIComponent(r.error)}`);
+    }));
+
+    app.get('/suppliers/:id', ownerOnly, wrap(async (req, res) => {
+        const s = load(req, res);
+        if (s) renderOne(req, res, s);
+    }));
+
+    app.post('/suppliers/:id', ownerOnly, wrap(async (req, res) => {
+        const s = load(req, res);
+        if (!s) return;
+        if (!(await confirmIdentity(req))) return renderOne(req, res, s, 400, { error: WRONG });
+        try {
+            sup.save({ ...req.body, active: req.body.active === '1' ? '1' : '0' }, req.user, s.id);
+        } catch (err) {
+            return renderOne(req, res, s, 400, { error: err.message });
+        }
+        const r = await sup.sync(s.id);
+        back(res, s.id, r.ok ? `sync=ok&n=${r.items}` : `sync=fail&err=${encodeURIComponent(r.error)}`);
+    }));
+
+    // Kiểm tra kết nối & đồng bộ ngay (không đổi cấu hình nên không cần xác nhận)
+    app.post('/suppliers/:id/sync', ownerOnly, wrap(async (req, res) => {
+        const s = load(req, res);
+        if (!s) return;
+        const r = await sup.sync(s.id);
+        back(res, s.id, r.ok ? `sync=ok&n=${r.items}` : `sync=fail&err=${encodeURIComponent(r.error)}`);
+    }));
+
+    app.post('/suppliers/:id/link', ownerOnly, wrap(async (req, res) => {
+        const s = load(req, res);
+        if (!s) return;
+        try {
+            await sup.linkProduct({ supplierId: s.id, itemId: req.body.item_id, markup: req.body.markup }, req.user);
+        } catch (err) {
+            return back(res, s.id, 'err=' + encodeURIComponent(err.message));
+        }
+        back(res, s.id, 'msg=linked');
+    }));
+
+    app.post('/suppliers/:id/markup', ownerOnly, wrap(async (req, res) => {
+        const s = load(req, res);
+        if (!s) return;
+        const p = require('../../database').prepare('SELECT supplier_item_id FROM products WHERE id = ? AND supplier_id = ?').get(parseInt(req.body.product_id, 10), s.id);
+        if (!p) return back(res, s.id, 'err=' + encodeURIComponent('Không tìm thấy sản phẩm.'));
+        try {
+            await sup.linkProduct({ supplierId: s.id, itemId: p.supplier_item_id, productId: parseInt(req.body.product_id, 10), markup: req.body.markup }, req.user);
+        } catch (err) {
+            return back(res, s.id, 'err=' + encodeURIComponent(err.message));
+        }
+        back(res, s.id, 'msg=saved');
+    }));
+
+    app.post('/suppliers/:id/unlink', ownerOnly, wrap(async (req, res) => {
+        const s = load(req, res);
+        if (!s) return;
+        sup.unlinkProduct(parseInt(req.body.product_id, 10), req.user);
+        back(res, s.id, 'msg=unlinked');
+    }));
+
+    app.post('/suppliers/:id/delete', ownerOnly, wrap(async (req, res) => {
+        const s = load(req, res);
+        if (!s) return;
+        if (!(await confirmIdentity(req))) return renderOne(req, res, s, 400, { error: WRONG });
+        sup.remove(s.id, req.user);
+        res.redirect(302, '/suppliers?msg=deleted');
+    }));
+};

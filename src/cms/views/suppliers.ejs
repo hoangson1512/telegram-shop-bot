@@ -1,0 +1,63 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">🔗 Nguồn hàng sỉ</h1>
+    <p class="page-sub">Nối API của shop/bot nguồn · chọn món để bán · khách trả tiền là bot tự mua bên nguồn và giao</p>
+  </div>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+<div class="table-wrap">
+  <% if (!suppliers.length) { %>
+    <div class="empty">Chưa nối nguồn nào. Thêm nguồn đầu tiên ở bên dưới.</div>
+  <% } else { %>
+  <table>
+    <thead><tr><th>Nguồn</th><th>Trạng thái</th><th class="right">Số dư bên nguồn</th><th class="right">Đang bán</th><th>Đồng bộ gần nhất</th><th></th></tr></thead>
+    <tbody>
+    <% suppliers.forEach(function (s) { %>
+      <tr>
+        <td><div class="cell-title"><%= s.name %></div><div class="cell-sub"><%= s.base_url %></div></td>
+        <td>
+          <% if (!s.active) { %><span class="chip chip-muted">Đang tắt</span>
+          <% } else if (s.last_error) { %><span class="chip chip-bad">Lỗi kết nối</span><div class="cell-sub"><%= s.last_error %></div>
+          <% } else if (s.last_sync_at) { %><span class="chip chip-ok">Hoạt động</span>
+          <% } else { %><span class="chip chip-warn">Chưa kiểm tra</span><% } %>
+        </td>
+        <td class="right nowrap"><%= s.balance !== null && s.balance !== undefined ? vnd(s.balance) : '—' %></td>
+        <td class="right"><%= s.products %> món</td>
+        <td class="nowrap"><%= dt(s.last_sync_at) %></td>
+        <td><a class="btn btn-sm" href="/suppliers/<%= s.id %>">Quản lý</a></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<div class="card">
+  <h3>＋ Thêm nguồn</h3>
+  <p class="muted small">Lấy <b>endpoint</b> (địa chỉ API) và <b>buyer key</b> ở bot/shop nguồn (thường là nút <b>🔑 API Key</b> hoặc lệnh <code>/api</code>). Buyer key được cất kín, không bao giờ hiện lại.</p>
+  <form method="post" action="/suppliers" class="form" autocomplete="off">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <label>Tên nguồn<input name="name" required maxlength="60" value="<%= form.name || '' %>" placeholder="VD: Nguồn Gemini A"></label>
+      <label>Endpoint (địa chỉ API)<input name="base_url" required maxlength="200" value="<%= form.base_url || '' %>" placeholder="https://api.nguon.com"></label>
+    </div>
+    <div class="form-row">
+      <label>Buyer key / API key<input name="api_key" type="password" required maxlength="300" autocomplete="off"></label>
+      <label>% tăng giá so với nguồn
+        <input name="markup" maxlength="6" value="<%= form.markup !== undefined ? form.markup : '' %>" placeholder="VD: 20 (để trống = giá nguồn + 10.000đ)">
+      </label>
+    </div>
+    <p class="muted small">Giá bán = giá nguồn × (1 + %/100), làm tròn đến 1.000đ (từ 500đ làm tròn lên, dưới 500đ làm tròn xuống), không bao giờ thấp hơn giá nguồn. Để trống = giá nguồn + 10.000đ.</p>
+    <details>
+      <summary class="muted small">⚙️ Bản đồ API (kỹ thuật — điền theo tài liệu API của nguồn)</summary>
+      <p class="muted small">Chỗ trống: <code>{key}</code> buyer key, <code>{id}</code> mã sản phẩm, <code>{qty}</code> số lượng, <code>{order}</code> mã đơn bên nguồn. Gửi tài liệu API của nguồn cho kỹ thuật để điền đúng.</p>
+      <textarea name="config" rows="14" spellcheck="false"><%= form.config || defaultConfig %></textarea>
+    </details>
+    <%- include('partials/confirm-field') %>
+    <div class="actions"><button class="btn btn-primary" type="submit">Thêm & kiểm tra kết nối</button></div>
+  </form>
+</div>
+<%- include('partials/footer') %>

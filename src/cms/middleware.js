@@ -72,6 +72,7 @@ function buildMenu(role) {
         { title: 'Sản phẩm', items: [
             { href: '/categories', icon: '📁', label: 'Danh mục' },
             { href: '/products', icon: '📦', label: 'Sản phẩm' },
+            { href: '/suppliers', icon: '🔗', label: 'Nguồn hàng sỉ', ownerOnly: true },
         ] },
         { title: 'Khách hàng', items: [
             { href: '/customers', icon: '👥', label: 'Người dùng' },

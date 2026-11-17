@@ -1,0 +1,127 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">🔗 <%= s.name %></h1>
+    <p class="page-sub"><%= s.base_url %> · số dư bên nguồn: <b><%= s.balance !== null && s.balance !== undefined ? vnd(s.balance) : '—' %></b> · đồng bộ: <%= dt(s.last_sync_at) %></p>
+  </div>
+  <a class="btn btn-ghost" href="/suppliers">← Nguồn hàng sỉ</a>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+<% if (s.last_error) { %><div class="alert alert-warn">Lần đồng bộ gần nhất bị lỗi: <%= s.last_error %></div><% } %>
+
+<div class="actions">
+  <form method="post" action="/suppliers/<%= s.id %>/sync" class="inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn btn-primary" type="submit">🔄 Kiểm tra kết nối & đồng bộ ngay</button>
+  </form>
+  <span class="muted small">Bot tự đồng bộ giá + số lượng mỗi 5 phút.</span>
+</div>
+
+<div class="card">
+  <h3>📦 Đang bán từ nguồn này (<%= products.length %>)</h3>
+  <% if (!products.length) { %>
+    <p class="muted">Chưa bán món nào. Chọn món ở danh sách bên dưới.</p>
+  <% } else { %>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Sản phẩm</th><th class="right">Giá nguồn</th><th>% tăng giá</th><th class="right">Giá bán</th><th class="right">Còn</th><th></th></tr></thead>
+    <tbody>
+    <% products.forEach(function (p) { %>
+      <tr>
+        <td><a href="/products/<%= p.id %>/edit"><%= p.name %></a><div class="cell-sub">Mã bên nguồn: <code><%= p.supplier_item_id %></code><%= p.is_active ? '' : ' · đang tắt' %></div></td>
+        <td class="right nowrap"><%= p.supplier_price !== null ? vnd(p.supplier_price) : '—' %></td>
+        <td>
+          <form method="post" action="/suppliers/<%= s.id %>/markup" class="toolbar">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input type="hidden" name="product_id" value="<%= p.id %>">
+            <input name="markup" class="input-xs" maxlength="6" value="<%= p.markup_type ? (p.markup_type === 'percent' ? p.markup_value : '') : '' %>" placeholder="chung" aria-label="% tăng giá riêng">
+            <button class="btn btn-sm" type="submit">Lưu</button>
+          </form>
+        </td>
+        <td class="right nowrap"><b><%= vnd(p.price) %></b></td>
+        <td class="right"><%= p.supplier_stock || 0 %></td>
+        <td>
+          <form method="post" action="/suppliers/<%= s.id %>/unlink" class="inline" data-confirm="Bỏ nối sản phẩm này khỏi nguồn? Sản phẩm sẽ bán bằng kho tay (hiện đang trống).">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input type="hidden" name="product_id" value="<%= p.id %>">
+            <button class="btn btn-sm btn-ghost" type="submit">Bỏ nối</button>
+          </form>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">Ô % để trống = dùng % chung của nguồn (<%= markupText ? markupText + '%' : 'giá nguồn + 10.000đ' %>).</p>
+  <% } %>
+</div>
+
+<div class="card">
+  <h3>🗂 Sản phẩm của nguồn<%= items.length ? ' (' + items.length + ')' : '' %></h3>
+  <% if (cfg.list) { %>
+    <% if (!items.length) { %><p class="muted">Chưa có danh sách. Bấm "Kiểm tra kết nối & đồng bộ ngay".</p><% } else { %>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Sản phẩm bên nguồn</th><th class="right">Giá nguồn</th><th class="right">Còn</th><th class="right">Giá bán (theo % chung)</th><th></th></tr></thead>
+      <tbody>
+      <% items.forEach(function (it) { var pid = linkedIds.get(String(it.item_id)); %>
+        <tr>
+          <td><div class="cell-title"><%= it.name || it.item_id %></div><div class="cell-sub">Mã: <code><%= it.item_id %></code></div></td>
+          <td class="right nowrap"><%= it.price !== null ? vnd(it.price) : '—' %></td>
+          <td class="right"><%= it.stock || 0 %></td>
+          <td class="right nowrap"><%= it.price !== null ? vnd(sellPrice(it.price)) : '—' %></td>
+          <td>
+            <% if (pid) { %><a class="chip chip-ok" href="/products/<%= pid %>/edit">Đang bán</a>
+            <% } else { %>
+            <form method="post" action="/suppliers/<%= s.id %>/link" class="inline">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <input type="hidden" name="item_id" value="<%= it.item_id %>">
+              <button class="btn btn-sm" type="submit">＋ Bán món này</button>
+            </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <% } %>
+  <% } else { %>
+    <p class="muted small">Nguồn này không có danh sách sản phẩm: nhập <b>mã sản phẩm bên nguồn</b> (VD kiosk token) để bán.</p>
+    <form method="post" action="/suppliers/<%= s.id %>/link" class="toolbar">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input name="item_id" required maxlength="120" placeholder="Mã sản phẩm bên nguồn">
+      <input name="markup" class="input-xs" maxlength="6" placeholder="% riêng">
+      <button class="btn" type="submit">＋ Bán món này</button>
+    </form>
+  <% } %>
+</div>
+
+<div class="card">
+  <h3>⚙️ Cài đặt nguồn</h3>
+  <form method="post" action="/suppliers/<%= s.id %>" class="form" autocomplete="off">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <label>Tên nguồn<input name="name" required maxlength="60" value="<%= s.name %>"></label>
+      <label>Endpoint (địa chỉ API)<input name="base_url" required maxlength="200" value="<%= s.base_url %>"></label>
+    </div>
+    <div class="form-row">
+      <label>Buyer key / API key<input name="api_key" type="password" maxlength="300" autocomplete="off" placeholder="Đã lưu <%= keyMask %> — để trống nếu không đổi"></label>
+      <label>% tăng giá chung<input name="markup" maxlength="6" value="<%= markupText %>" placeholder="để trống = giá nguồn + 10.000đ"></label>
+    </div>
+    <label class="checkbox"><input type="checkbox" name="active" value="1" <%= s.active ? 'checked' : '' %>> Đang dùng nguồn này (tắt thì đơn mới của nguồn sẽ chờ, không tự mua)</label>
+    <details>
+      <summary class="muted small">⚙️ Bản đồ API (kỹ thuật)</summary>
+      <textarea name="config" rows="14" spellcheck="false"><%= configText %></textarea>
+    </details>
+    <%- include('partials/confirm-field') %>
+    <div class="actions"><button class="btn btn-primary" type="submit">Lưu & kiểm tra kết nối</button></div>
+  </form>
+  <form method="post" action="/suppliers/<%= s.id %>/delete" class="form" data-confirm="Xóa nguồn này? Các sản phẩm của nguồn sẽ bị tắt bán.">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <%- include('partials/confirm-field') %>
+    <div class="actions"><button class="btn btn-danger" type="submit">Xóa nguồn</button></div>
+  </form>
+</div>
+<%- include('partials/footer') %>

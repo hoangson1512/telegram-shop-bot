@@ -9,6 +9,9 @@
 </div>
 
 <% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+<% if (product && product.supplier_id) { %>
+  <div class="alert alert-warn">🔗 Sản phẩm lấy từ <b>nguồn hàng sỉ</b> (mã bên nguồn <code><%= product.supplier_item_id %></code>). Giá bán và số lượng tự cập nhật theo nguồn, ô Giá bên dưới không có tác dụng. Đổi % tăng giá ở <a href="/suppliers/<%= product.supplier_id %>">trang nguồn</a>.</div>
+<% } %>
 
 <% if (owner) { %>
 <div class="card">

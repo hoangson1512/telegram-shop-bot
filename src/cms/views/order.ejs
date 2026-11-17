@@ -23,6 +23,7 @@
         <tr><td class="muted">Đã gửi cho khách</td><td><%- order.delivery_sent ? '<span class="chip chip-ok">Đã gửi</span>' : '<span class="chip chip-bad">Chưa gửi được</span>' %></td></tr>
       <% } %>
       <tr><td class="muted">Người xử lý</td><td><%= order.handled_by_name || '—' %></td></tr>
+      <% if (order.supplier_order_id) { %><tr><td class="muted">Mã đối soát nguồn</td><td><code><%= order.supplier_order_id %></code></td></tr><% } %>
     </tbody></table>
   </div>
 
@@ -50,6 +51,15 @@
     </div>
     <% if (held > 0 && ['pending', 'expired', 'paid'].indexOf(order.status) !== -1) { %>
       <div class="alert alert-warn">Khách đã chuyển thiếu, <b><%= vnd(held) %></b> đang giữ trong ví khách. Nếu bạn bấm "Xác nhận & giao", bot sẽ <b>tự trừ lại</b> khoản này khỏi ví khách.</div>
+    <% } %>
+    <% if (order.supplier_status === 'failed' || order.supplier_status === 'buying') { %>
+      <div class="alert alert-bad">🔗 Nguồn sỉ chưa giao được<%= order.supplier_error ? ': ' + order.supplier_error : '' %></div>
+      <% if (isOwner && order.status === 'paid') { %>
+      <form class="inline" method="post" action="/orders/<%= order.id %>/supplier-retry" data-confirm="Thử mua lại bên nguồn? Nếu lần trước nguồn báo quá thời gian, hãy kiểm tra bên nguồn xem đã mua chưa để tránh mua 2 lần.">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn btn-primary" type="submit">🔁 Thử lấy lại từ nguồn</button>
+      </form>
+      <% } %>
     <% } %>
     <% if (order.status === 'paid' && isOwner) { %>
       <form class="inline" method="post" action="/orders/<%= order.id %>/refund" data-confirm="Hủy đơn và hoàn <%= vnd(order.total_price) %> vào ví khách? Khách dùng số dư để mua món khác.">

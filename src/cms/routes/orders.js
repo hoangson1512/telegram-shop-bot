@@ -22,6 +22,8 @@ const MESSAGES = {
     noaccounts: { type: 'bad', text: 'Không có dữ liệu tài khoản gắn với đơn này (đơn cũ). Hãy gửi tay cho khách.' },
     notdelivered: { type: 'warn', text: 'Đơn chưa được giao nên chưa gửi lại được.' },
     refunded: { type: 'ok', text: 'Đã hủy đơn và hoàn tiền vào ví khách, khách đã được báo.' },
+    supplier_ok: { type: 'ok', text: 'Đã lấy hàng từ nguồn và giao cho khách.' },
+    supplier_fail: { type: 'bad', text: 'Nguồn vẫn chưa giao được — xem lý do bên dưới.' },
     notpaid: { type: 'warn', text: 'Chỉ hoàn tiền được đơn "Đã trả tiền, chờ giao".' },
 };
 
@@ -126,6 +128,15 @@ function registerOrders(app, { bot } = {}) {
         orderService.setHandledBy(order.id, req.user.id);
         audit.log(req.user, 'xac-nhan-don', { order_id: order.id, sent: result.sent });
         back(res, order.id, result.sent === false ? 'unsent' : 'delivered');
+    }));
+
+    // Hàng nguồn sỉ: thử mua lại bên nguồn (sau khi nạp tiền / nguồn có hàng lại)
+    app.post('/orders/:id/supplier-retry', requireRole('owner'), wrap(async (req, res) => {
+        const order = load(req, res, { forAction: true });
+        if (!order) return;
+        const r = await deliverOrder(getBot(req), order.id, { manual: true });
+        audit.log(req.user, 'thu-lai-nguon-si', { order_id: order.id, ok: !!r.success });
+        back(res, order.id, r.success ? 'supplier_ok' : 'supplier_fail');
     }));
 
     // Đơn đã trả tiền nhưng hết hàng: chủ shop hủy và hoàn tiền vào ví khách (một lần)
