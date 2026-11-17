@@ -39,6 +39,15 @@ ví khách + nạp tiền tự động (2026-11-16), tiếng Trung cho khách (c
     Hướng làm: khách trả qua QR, đơn chờ shop làm, bấm "Hoàn tất" trên CMS.
 17. Thông báo hàng loạt: soạn thêm bản tiếng Trung cho khách chọn 中文.
 
+### Theo Altivox (rà 2026-11-17)
+18. ~~Nối nguồn hàng sỉ qua API~~ — **đã làm 2026-11-17** (cần tài liệu API từng nguồn để điền "Bản đồ API" đúng).
+19. Bot mình làm nguồn cho shop khác: nút 🔑 API Key, buyer key cho đại lý, giá sỉ.
+20. Đồng bộ thông báo "hàng về" từ bot nguồn.
+21. Sản phẩm nâng cấp chính chủ (hỏi email/SĐT) + mẫu tin hoàn tất có biến {shop}{order_code}{product}{email}.
+22. Affiliate (hoa hồng % mỗi đơn vào ví).
+23. Bộ lọc đặc biệt (quốc gia / bang / BIN), mua tối thiểu, nạp tối thiểu.
+24. Để sau: cổng PayOS / Pay2s / Web2m, USDT (Binance, OKX, TRC20…), banner shop, tiền USD.
+
 ### Để rất sau
 14. Mỗi đối tác một gian hàng riêng (kiểu chợ).
 15. Kết nối nguồn hàng sỉ qua API, Mini App.

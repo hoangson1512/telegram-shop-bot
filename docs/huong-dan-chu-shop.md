@@ -38,6 +38,15 @@ Nhân viên đăng nhập giống vậy (chủ shop điền ID Telegram cho họ
 - Nhân viên nghỉ việc: vào **Nhân viên** → **Khóa** tài khoản (họ bị đăng xuất ngay, không nhận được mã nữa).
 - Sao lưu dữ liệu tự chạy mỗi ngày (file mã hoá, gửi qua Telegram cho admin). Giữ kỹ **mật khẩu sao lưu** trong `.env`: mất là không mở được bản sao lưu.
 
+## Nguồn hàng sỉ (lấy hàng tự động qua API)
+1. Trang quản lý → **🔗 Nguồn hàng sỉ** → **Thêm nguồn**: tên, **endpoint** và **buyer key** (lấy ở bot/shop nguồn, nút 🔑 API Key hoặc `/api`), **% tăng giá** (để trống = giá nguồn + 10.000đ). Xác nhận bằng mã Telegram.
+2. Bot kiểm tra kết nối ngay, hiện **danh sách sản phẩm** và **số dư** bên nguồn. Bấm **＋ Bán món này** với món muốn bán.
+3. Giá bán và số lượng **tự cập nhật mỗi 5 phút**. Khách trả tiền → bot **tự mua bên nguồn** và giao ngay (có mã đối soát).
+4. Nguồn hết tiền / hết hàng / lỗi → đơn **giữ ở "Đã trả tiền, chờ giao"**, bot báo bạn. Nạp tiền bên nguồn rồi mở đơn → **🔁 Thử lấy lại từ nguồn**, hoặc **Hủy & hoàn tiền vào ví**.
+5. Bot **không mua lỗ**: giá nguồn tăng cao hơn số tiền khách đã trả thì không mua, báo bạn.
+
+Mỗi nguồn có cách gọi API riêng ("Bản đồ API"): gửi tài liệu API của nguồn cho kỹ thuật để điền đúng.
+
 ## Khi có sự cố
 - **Khách không nhận được hàng sau khi chuyển khoản**: mở trang quản lý → **Đơn hàng** → đơn đó → **Xác nhận & giao**.
   Nếu đơn đó khách từng chuyển thiếu (tiền đang giữ trong ví), bot tự trừ lại khoản đó khi bạn giao.
