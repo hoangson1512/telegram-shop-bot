@@ -64,7 +64,7 @@ async function deliver(bot, orderId, { manual = false } = {}) {
 
     let bought;
     try {
-        bought = await supplierService.buy(supplier, product.supplier_item_id, order.quantity);
+        bought = await supplierService.buy(supplier, product.supplier_item_id, order.quantity, order.payment_code || `ORDER-${orderId}`);
     } catch (e) {
         const timeout = /quá thời gian/.test(e.message);
         return fail(e.message, timeout ? '⚠️ Nguồn không trả lời kịp: hãy KIỂM TRA bên nguồn xem đã mua/trừ tiền chưa trước khi thử lại (tránh mua 2 lần).' : '');

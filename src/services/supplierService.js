@@ -21,6 +21,28 @@ let fetchImpl = (...a) => fetch(...a);
 function setFetch(fn) { fetchImpl = fn || ((...a) => fetch(...a)); }
 
 const PRESETS = {
+    // Altivox Partner API (https://api.altivoxai.com/api/docs): header X-Source-Api-Key, key lấy bằng /api ở bot nguồn.
+    // Tài liệu chưa ghi tên trường của sản phẩm trong catalog → thử lần lượt các tên hay gặp (dấu | = "hoặc").
+    altivox: {
+        label: 'Altivox (bot nguồn có nút 🔑 API Key / lệnh /api)',
+        baseUrl: 'https://api.altivoxai.com/api/v1',
+        config: {
+            auth: { header: 'X-Source-Api-Key', value: '{key}' },
+            connect: { method: 'POST', path: '/internal-source/v1/connect', bodyType: 'json', body: { clientName: '{shop}', botUsername: '{bot}' } },
+            list: {
+                method: 'GET', path: '/internal-source/v1/catalog', items: 'products|data.products|data',
+                id: 'id|productId|_id', name: 'name|title|productName',
+                price: 'price|unitPrice|sourcePrice|wholesalePrice|priceVnd|salePrice', stock: 'stock|availableStock|available|quantity|inStock',
+            },
+            buy: {
+                method: 'POST', path: '/internal-source/v1/orders', bodyType: 'json',
+                body: { productId: '{id}', quantity: '{qty}', clientOrderCode: '{ref}' },
+                ok: 'success', accounts: 'deliveredText|data.deliveredText', orderId: 'orderCode|data.orderCode', error: 'message',
+            },
+            fetch: { method: 'GET', path: '/internal-source/v1/orders/{order}', accounts: 'deliveredText|data.deliveredText|order.deliveredText', retries: 5, waitMs: 3000 },
+            balance: { method: 'GET', path: '/internal-source/v1/balance', field: 'balance|data.balance|wallet.balance|availableBalance' },
+        },
+    },
     custom: {
         label: 'Tùy chỉnh (điền bản đồ API theo tài liệu của nguồn)',
         config: {
@@ -34,10 +56,14 @@ const PRESETS = {
 
 // ───────────────────────── Tiện ích ─────────────────────────
 
-/** Lấy giá trị theo đường dẫn "a.b.0.c". Rỗng = chính nó. */
+/** Lấy giá trị theo đường dẫn "a.b.0.c". Rỗng = chính nó. "a|b" = thử a, không có thì b. */
 function pick(obj, p) {
     if (!p) return obj;
-    return String(p).split('.').reduce((o, k) => (o === null || o === undefined ? undefined : o[k]), obj);
+    for (const alt of String(p).split('|')) {
+        const v = alt.trim().split('.').reduce((o, k) => (o === null || o === undefined ? undefined : o[k]), obj);
+        if (v !== undefined && v !== null && v !== '') return v;
+    }
+    return undefined;
 }
 
 const toInt = (v) => {
@@ -49,7 +75,7 @@ const toInt = (v) => {
 const truthy = (v) => v === true || v === 1 || /^(true|1|ok|success|succeeded|thành công)$/i.test(String(v === undefined ? '' : v).trim());
 
 function fill(template, vars, encode) {
-    return String(template).replace(/\{(key|id|qty|order)\}/g, (m, k) => {
+    return String(template).replace(/\{(key|id|qty|order|ref|shop|bot)\}/g, (m, k) => {
         const v = vars[k] === undefined ? '' : String(vars[k]);
         return encode ? encodeURIComponent(v) : v;
     });
@@ -57,6 +83,7 @@ function fill(template, vars, encode) {
 
 function fillBody(body, vars) {
     if (body === null || body === undefined) return body;
+    if (body === '{qty}') return Number(vars.qty); // API thường đòi số, không nhận chuỗi
     if (typeof body === 'string') return fill(body, vars, false);
     if (Array.isArray(body)) return body.map((b) => fillBody(b, vars));
     if (typeof body === 'object') return Object.fromEntries(Object.entries(body).map(([k, v]) => [k, fillBody(v, vars)]));
@@ -83,7 +110,7 @@ function validateConfig(raw) {
     if (!c || typeof c !== 'object') throw new Error('Cấu hình API trống.');
     if (!c.buy || !c.buy.path) throw new Error('Cấu hình API thiếu phần "buy" (cách mua hàng).');
     if (!c.list && !c.item) throw new Error('Cấu hình API cần "list" (danh sách sản phẩm) hoặc "item" (giá/kho từng sản phẩm).');
-    for (const part of ['list', 'item', 'buy', 'fetch', 'balance']) {
+    for (const part of ['list', 'item', 'buy', 'fetch', 'balance', 'connect']) {
         if (c[part] && !/^\//.test(String(c[part].path || ''))) throw new Error(`Đường dẫn "${part}.path" phải bắt đầu bằng "/".`);
         if (c[part] && c[part].method && !/^(GET|POST)$/i.test(c[part].method)) throw new Error(`"${part}.method" chỉ nhận GET hoặc POST.`);
     }
@@ -96,7 +123,11 @@ async function call(supplier, part, vars = {}, timeoutMs = TIMEOUT_MS) {
     const cfg = JSON.parse(supplier.config);
     const spec = cfg[part];
     if (!spec) throw new Error(`Nguồn chưa cấu hình "${part}".`);
-    const all = { key: supplier.api_key || '', ...vars };
+    const settings = require('./settingsService');
+    const all = {
+        key: supplier.api_key || '', shop: require('../config').SHOP_NAME || 'Shop',
+        bot: settings.get('bot_username', '') || 'shop_bot', ...vars,
+    };
     const url = supplier.base_url + fill(spec.path, all, true);
     const method = (spec.method || 'GET').toUpperCase();
     const headers = { Accept: 'application/json' };
@@ -121,7 +152,10 @@ async function call(supplier, part, vars = {}, timeoutMs = TIMEOUT_MS) {
     const text = await res.text();
     let json;
     try { json = JSON.parse(text); } catch (e) { throw new Error(`Nguồn trả về không phải JSON (HTTP ${res.status}).`); }
-    if (!res.ok) throw new Error(String(pick(json, spec.error || 'message') || `HTTP ${res.status}`).slice(0, 200));
+    if (!res.ok) {
+        const msg = pick(json, spec.error || 'message');
+        throw new Error(String((Array.isArray(msg) ? msg.join('; ') : msg) || `HTTP ${res.status}`).slice(0, 200));
+    }
     return { json, spec };
 }
 
@@ -131,13 +165,32 @@ async function listItems(supplier) {
     if (!cfg.list) return null; // nguồn không có danh sách: chỉ lấy từng sản phẩm
     const { json, spec } = await call(supplier, 'list');
     const items = pick(json, spec.items);
-    if (!Array.isArray(items)) throw new Error('Không đọc được danh sách sản phẩm (kiểm tra "list.items").');
-    return items.map((it) => ({
+    if (!Array.isArray(items)) {
+        const keys = json && typeof json === 'object' ? Object.keys(json).join(', ') : typeof json;
+        throw new Error(`Không đọc được danh sách sản phẩm (nguồn trả về các trường: ${keys}).`);
+    }
+    const mapped = items.map((it) => ({
         id: String(pick(it, spec.id || 'id')),
         name: String(pick(it, spec.name || 'name') || '').slice(0, 200),
         price: toInt(pick(it, spec.price || 'price')),
         stock: toInt(pick(it, spec.stock || 'stock')) || 0,
     })).filter((it) => it.id && it.id !== 'undefined');
+    if (items.length && (!mapped.length || mapped.every((x) => x.price === null))) {
+        const keys = items[0] && typeof items[0] === 'object' ? Object.keys(items[0]).join(', ') : typeof items[0];
+        throw new Error(`Đọc được ${items.length} sản phẩm nhưng không thấy mã/giá (mỗi sản phẩm có các trường: ${keys}).`);
+    }
+    return mapped;
+}
+
+/** Báo cho nguồn biết bot nào đang dùng key (nguồn nào có bước này). Không bắt buộc thành công. */
+async function connect(supplier) {
+    if (!JSON.parse(supplier.config).connect) return null;
+    try {
+        await call(supplier, 'connect');
+        return true;
+    } catch (e) {
+        return false;
+    }
 }
 
 /** Giá/kho của MỘT sản phẩm bên nguồn. */
@@ -171,8 +224,8 @@ function readAccounts(value, field) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Mua {qty} cái. Trả về { accounts, orderId }. Ném lỗi (tiếng Việt / lời của nguồn) nếu không mua được. */
-async function buy(supplier, itemId, qty) {
-    const { json, spec } = await call(supplier, 'buy', { id: itemId, qty });
+async function buy(supplier, itemId, qty, ref = '') {
+    const { json, spec } = await call(supplier, 'buy', { id: itemId, qty, ref });
     if (spec.ok && !truthy(pick(json, spec.ok)) && !(spec.okValue !== undefined && String(pick(json, spec.ok)) === String(spec.okValue))) {
         throw new Error(String(pick(json, spec.error || 'message') || 'Nguồn từ chối đơn mua.').slice(0, 200));
     }
@@ -239,9 +292,11 @@ function sellPrice(sourcePrice, type, value) {
 function save(input, actor, id = null) {
     const name = String(input.name || '').trim().slice(0, 60);
     if (!name) throw new Error('Đặt tên cho nguồn (ví dụ "Nguồn A").');
-    const baseUrl = checkBaseUrl(input.base_url);
     const preset = PRESETS[input.preset] ? input.preset : 'custom';
-    const cfgText = String(input.config || '').trim() || JSON.stringify(PRESETS[preset].config);
+    const baseUrl = checkBaseUrl(String(input.base_url || '').trim() || PRESETS[preset].baseUrl || '');
+    // Mẫu cài sẵn (vd. Altivox): dùng bản đồ API của mẫu; "Tùy chỉnh": dùng bản đồ người dùng dán
+    const cfgText = preset !== 'custom' ? JSON.stringify(PRESETS[preset].config)
+        : String(input.config || '').trim() || JSON.stringify(PRESETS.custom.config);
     const cfg = validateConfig(cfgText);
     const m = parseMarkup(input.markup);
     const key = String(input.api_key || '').trim();
@@ -378,7 +433,7 @@ function start() {
 }
 
 module.exports = {
-    PRESETS, setFetch, pick, checkBaseUrl, validateConfig, listItems, getItem, buy, getBalance,
+    PRESETS, setFetch, pick, checkBaseUrl, validateConfig, listItems, getItem, buy, getBalance, connect,
     get, list, items, save, remove, sync, syncAll, linkProduct, unlinkProduct, sellPrice, parseMarkup, markupText, markupFor, start,
     DEFAULT_FIXED_MARKUP,
 };

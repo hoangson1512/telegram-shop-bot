@@ -40,9 +40,16 @@
   <p class="muted small">Lấy <b>endpoint</b> (địa chỉ API) và <b>buyer key</b> ở bot/shop nguồn (thường là nút <b>🔑 API Key</b> hoặc lệnh <code>/api</code>). Buyer key được cất kín, không bao giờ hiện lại.</p>
   <form method="post" action="/suppliers" class="form" autocomplete="off">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Kiểu nguồn
+      <select name="preset">
+        <% Object.keys(presets).forEach(function (k) { %>
+          <option value="<%= k %>" <%= (form.preset || 'altivox') === k ? 'selected' : '' %>><%= presets[k].label %></option>
+        <% }) %>
+      </select>
+    </label>
     <div class="form-row">
       <label>Tên nguồn<input name="name" required maxlength="60" value="<%= form.name || '' %>" placeholder="VD: Nguồn Gemini A"></label>
-      <label>Endpoint (địa chỉ API)<input name="base_url" required maxlength="200" value="<%= form.base_url || '' %>" placeholder="https://api.nguon.com"></label>
+      <label>Endpoint (địa chỉ API)<input name="base_url" maxlength="200" value="<%= form.base_url || '' %>" placeholder="Altivox: để trống (tự dùng https://api.altivoxai.com/api/v1)"></label>
     </div>
     <div class="form-row">
       <label>Buyer key / API key<input name="api_key" type="password" required maxlength="300" autocomplete="off"></label>
@@ -52,7 +59,7 @@
     </div>
     <p class="muted small">Giá bán = giá nguồn × (1 + %/100), làm tròn đến 1.000đ (từ 500đ làm tròn lên, dưới 500đ làm tròn xuống), không bao giờ thấp hơn giá nguồn. Để trống = giá nguồn + 10.000đ.</p>
     <details>
-      <summary class="muted small">⚙️ Bản đồ API (kỹ thuật — điền theo tài liệu API của nguồn)</summary>
+      <summary class="muted small">⚙️ Bản đồ API (chỉ dùng khi chọn "Tùy chỉnh" — điền theo tài liệu API của nguồn)</summary>
       <p class="muted small">Chỗ trống: <code>{key}</code> buyer key, <code>{id}</code> mã sản phẩm, <code>{qty}</code> số lượng, <code>{order}</code> mã đơn bên nguồn. Gửi tài liệu API của nguồn cho kỹ thuật để điền đúng.</p>
       <textarea name="config" rows="14" spellcheck="false"><%= form.config || defaultConfig %></textarea>
     </details>

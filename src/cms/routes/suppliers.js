@@ -53,7 +53,7 @@ module.exports = function registerSuppliers(app) {
     app.get('/suppliers', ownerOnly, wrap(async (req, res) => renderList(req, res)));
 
     app.post('/suppliers', ownerOnly, wrap(async (req, res) => {
-        const form = { name: req.body.name, base_url: req.body.base_url, markup: req.body.markup, config: req.body.config };
+        const form = { name: req.body.name, base_url: req.body.base_url, markup: req.body.markup, config: req.body.config, preset: req.body.preset };
         if (!(await confirmIdentity(req))) return renderList(req, res, 400, { error: WRONG, form });
         let s;
         try {
@@ -61,6 +61,7 @@ module.exports = function registerSuppliers(app) {
         } catch (err) {
             return renderList(req, res, 400, { error: err.message, form });
         }
+        await sup.connect(s); // báo nguồn biết bot nào dùng key (nguồn nào có bước này)
         const r = await sup.sync(s.id); // thêm xong kiểm tra kết nối ngay
         back(res, s.id, r.ok ? `sync=ok&n=${r.items}` : `sync=fail&err=${encodeURIComponent(r.error)}`);
     }));
