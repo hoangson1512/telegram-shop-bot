@@ -24,7 +24,7 @@ function today(now = new Date()) {
         SELECT p.id, p.name,
           (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0) AS available
         FROM products p
-        WHERE p.is_active = 1 AND COALESCE(p.contact_only, 0) = 0
+        WHERE p.is_active = 1 AND COALESCE(p.contact_only, 0) = 0 AND p.supplier_id IS NULL
         GROUP BY p.id
         HAVING available <= ?
         ORDER BY available ASC, p.id

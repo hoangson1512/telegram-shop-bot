@@ -24,11 +24,11 @@ const enabled = () => settings.get('notify_low_stock', '1') !== '0';
 async function check(bot, productId) {
     try {
         const p = db.prepare(`
-            SELECT p.id, p.name, p.is_active, COALESCE(p.contact_only, 0) AS contact_only, COALESCE(p.stock_alert_level, 0) AS level,
+            SELECT p.id, p.name, p.is_active, COALESCE(p.contact_only, 0) AS contact_only, COALESCE(p.stock_alert_level, 0) AS level, p.supplier_id,
               (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0) AS available
             FROM products p WHERE p.id = ?
         `).get(productId);
-        if (!p) return null;
+        if (!p || p.supplier_id) return null; // hàng nguồn sỉ: kho nằm bên nguồn
         const limit = threshold();
         const level = p.available === 0 ? 2 : p.available <= limit ? 1 : 0;
 

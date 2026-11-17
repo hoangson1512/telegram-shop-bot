@@ -9,6 +9,7 @@ const productService = {
       SELECT p.*,
         (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0) as stock_count,
         CASE
+          WHEN p.supplier_id IS NOT NULL THEN COALESCE(p.supplier_stock, 0)
           WHEN (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0) > 0
           THEN (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0)
           ELSE COALESCE(p.sheet_stock, 0)
@@ -27,6 +28,7 @@ const productService = {
       SELECT p.*,
         (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0) as stock_count,
         CASE
+          WHEN p.supplier_id IS NOT NULL THEN COALESCE(p.supplier_stock, 0)
           WHEN (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0) > 0
           THEN (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0)
           ELSE COALESCE(p.sheet_stock, 0)
@@ -195,6 +197,9 @@ const productService = {
 
     updateFromCms(id, input, actor) {
         const v = this.normalizeCmsInput(input);
+        // Sản phẩm nguồn sỉ: giá bán do bot tự tính (giá nguồn + lãi), không lấy từ ô Giá
+        const existing = this.getById(id);
+        if (existing && existing.supplier_id) v.price = existing.price;
         db.prepare(`
       UPDATE products SET name = ?, price = ?, description = ?, type = ?, guide = ?, is_active = ?, category_id = ?,
         warranty_days = ?, warranty_max = ?, name_zh = ?, guide_zh = ?

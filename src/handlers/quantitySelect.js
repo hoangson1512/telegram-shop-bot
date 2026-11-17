@@ -211,7 +211,7 @@ module.exports = (bot) => {
         const product = productService.getById(order.product_id);
         const realStock = productService.getAvailableStock(order.product_id, order.quantity);
 
-        if (realStock.length >= order.quantity) {
+        if (product.supplier_id || realStock.length >= order.quantity) {
             // ── AUTO DELIVERY: Has stock entries → deliver automatically ──
             ctx.answerCbQuery('⏳ Đang xử lý...');
             const { deliverOrder } = require('./paymentConfirm');

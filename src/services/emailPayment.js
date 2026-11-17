@@ -346,11 +346,13 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
     } catch (e) {
         /* khách có thể đã chặn bot */
     }
-    await notifyAdmin(
-        bot,
-        `❗ <b>ĐÃ NHẬN TIỀN nhưng không giao được</b>\nĐơn #${order.id} (${code}): ${result.error}\n` +
-            `Hãy nạp thêm hàng hoặc giao tay cho khách.`
-    );
+    if (!result.alerted) {
+        await notifyAdmin(
+            bot,
+            `❗ <b>ĐÃ NHẬN TIỀN nhưng không giao được</b>\nĐơn #${order.id} (${code}): ${result.error}\n` +
+                `Hãy nạp thêm hàng hoặc giao tay cho khách.`
+        );
+    }
     return 'paid_no_stock';
 }
 

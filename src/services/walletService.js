@@ -109,6 +109,9 @@ async function payOrder(bot, orderId, userId) {
     if (!order || order.user_id !== userId) return fail('not_found');
     if (!['pending', 'expired'].includes(order.status)) return fail('handled');
 
+    const product = db.prepare('SELECT supplier_id FROM products WHERE id = ?').get(order.product_id);
+    if (product && product.supplier_id) return payOrderFromSupplier(bot, order, userId, fail);
+
     let result;
     try {
         db.transaction(() => {
@@ -130,6 +133,29 @@ async function payOrder(bot, orderId, userId) {
     await require('./stockAlert').check(bot, order.product_id);
     await require('./notifyService').notifyTeam(bot,
         `💰 Đơn #${orderId} đã trả bằng SỐ DƯ VÍ (${vnd(order.total_price)}) và giao tự động.`, {});
+    return { ok: true };
+}
+
+/** Trả bằng số dư cho sản phẩm nguồn sỉ: trừ ví + đánh dấu đã trả (một giao dịch), rồi bot mua bên nguồn. */
+async function payOrderFromSupplier(bot, order, userId, fail) {
+    const orderId = order.id;
+    try {
+        db.transaction(() => {
+            const changed = db.prepare("UPDATE orders SET status = 'paid', paid_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('pending', 'expired')")
+                .run(orderId).changes;
+            if (!changed) throw new Error('Đơn này đã được xử lý.');
+            debit(userId, order.total_price, 'purchase', { ref: 'order:' + orderId, orderId, note: `Đơn #${orderId}` });
+        })();
+    } catch (err) {
+        if (/đã được xử lý/.test(err.message)) return fail('handled');
+        if (/không đủ/.test(err.message)) return fail('insufficient', { need: vnd(order.total_price), have: vnd(getBalance(userId)) });
+        return { ok: false, error: err.message };
+    }
+    const r = await require('./supplierFulfill').deliver(bot, orderId);
+    if (!r.success) {
+        const i18n = require('../i18n');
+        try { await bot.telegram.sendMessage(userId, i18n.t(i18n.langOf(userId), 'paid_no_stock')); } catch (e) { /* bỏ qua */ }
+    }
     return { ok: true };
 }
 

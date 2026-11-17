@@ -218,6 +218,48 @@ try { db.exec('ALTER TABLE wallet_transactions ADD COLUMN order_id INTEGER'); } 
 // Bảo hành: số tiền đã hoàn vào ví (khi không có hàng để đổi)
 try { db.exec('ALTER TABLE warranty_claims ADD COLUMN refund_amount INTEGER'); } catch (e) { /* already exists */ }
 
+// ── Nguồn hàng sỉ qua API (xem src/services/supplierService.js) ──
+db.exec(`
+  CREATE TABLE IF NOT EXISTS suppliers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    api_key TEXT,
+    config TEXT NOT NULL,
+    markup_type TEXT NOT NULL DEFAULT 'percent',
+    markup_value INTEGER NOT NULL DEFAULT 20,
+    active INTEGER NOT NULL DEFAULT 1,
+    balance INTEGER,
+    last_sync_at DATETIME,
+    last_error TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS supplier_items (
+    supplier_id INTEGER NOT NULL,
+    item_id TEXT NOT NULL,
+    name TEXT,
+    price INTEGER,
+    stock INTEGER,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (supplier_id, item_id)
+  );
+`);
+for (const sql of [
+    'ALTER TABLE products ADD COLUMN supplier_id INTEGER',
+    'ALTER TABLE products ADD COLUMN supplier_item_id TEXT',
+    'ALTER TABLE products ADD COLUMN markup_type TEXT',
+    'ALTER TABLE products ADD COLUMN markup_value INTEGER',
+    'ALTER TABLE products ADD COLUMN supplier_price INTEGER',
+    'ALTER TABLE products ADD COLUMN supplier_stock INTEGER',
+    'ALTER TABLE products ADD COLUMN supplier_synced_at DATETIME',
+    'ALTER TABLE orders ADD COLUMN supplier_status TEXT',
+    'ALTER TABLE orders ADD COLUMN supplier_order_id TEXT',
+    'ALTER TABLE orders ADD COLUMN supplier_error TEXT',
+    'ALTER TABLE orders ADD COLUMN supplier_attempt_at INTEGER',
+]) {
+    try { db.exec(sql); } catch (e) { /* already exists */ }
+}
+
 // Báo sắp hết hàng: mức đã báo (0 = bình thường, 1 = đã báo sắp hết, 2 = đã báo hết)
 try { db.exec('ALTER TABLE products ADD COLUMN stock_alert_level INTEGER DEFAULT 0'); } catch (e) { /* already exists */ }
 

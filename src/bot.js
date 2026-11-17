@@ -114,6 +114,9 @@ require('./services/backupService').start(bot);
 // Báo cáo bán hàng cho chủ shop qua Telegram (giờ gửi đặt trong CMS)
 require('./services/reportService').start(bot);
 
+// Nguồn hàng sỉ: đồng bộ giá + kho định kỳ
+require('./services/supplierService').start();
+
 // Trang quản lý web (CMS) — lỗi ở đây không làm sập bot
 try {
     require('./cms/server').start(bot);

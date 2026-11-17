@@ -106,6 +106,11 @@ async function alertSendFailure(bot, orderId, error) {
  * (admin được báo ngay và dùng /resend để gửi lại).
  */
 async function deliverOrder(bot, orderId, { manual = false } = {}) {
+    // Sản phẩm lấy từ nguồn sỉ: mua bên nguồn rồi giao (không dùng kho tay)
+    const pre = orderService.getById(orderId);
+    const preProduct = pre && productService.getById(pre.product_id);
+    if (preProduct && preProduct.supplier_id) return require('../services/supplierFulfill').deliver(bot, orderId, { manual });
+
     const result = orderService.confirmAndDeliver(orderId);
 
     if (!result.success) {
