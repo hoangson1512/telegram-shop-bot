@@ -266,6 +266,7 @@ for (const sql of [
     'ALTER TABLE orders ADD COLUMN supplier_status TEXT',
     'ALTER TABLE orders ADD COLUMN supplier_order_id TEXT',
     'ALTER TABLE orders ADD COLUMN supplier_error TEXT',
+    'ALTER TABLE orders ADD COLUMN supplier_tries INTEGER DEFAULT 0', // số lần nguồn chắc chắn từ chối → đổi mã chống trùng khi thử lại
     'ALTER TABLE orders ADD COLUMN supplier_attempt_at INTEGER',
 ]) {
     try { db.exec(sql); } catch (e) { /* already exists */ }

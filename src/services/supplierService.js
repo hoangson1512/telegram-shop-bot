@@ -43,6 +43,28 @@ const PRESETS = {
             balance: { method: 'GET', path: '/internal-source/v1/balance', field: 'balance|data.balance|wallet.balance|availableBalance' },
         },
     },
+    // Canboso "telegram-buyer" (https://canboso.com/api/swagger): nhiều shop dùng chung, buyer key dạng tgb_… lấy ở bot nguồn.
+    // Chỉ bán sản phẩm loại "account" (giao tài khoản ngay); loại slot / nâng cấp cần email khách nên bỏ qua.
+    canboso: {
+        label: 'Canboso (buyer key tgb_… — API /api/v2/telegram-buyer)',
+        baseUrl: 'https://canboso.com',
+        originOnly: true, // shop khác cùng kiểu API: dán tên miền của shop đó, đường dẫn giữ nguyên
+        config: {
+            auth: { header: 'x-buyer-key', value: '{key}' },
+            list: {
+                method: 'GET', path: '/api/v2/telegram-buyer/products?key={key}', items: 'products|data.products',
+                id: 'productId|id', name: 'name', price: 'price.amount|price', stock: 'availability.available',
+                stockIfMissing: 999, only: { productType: 'account' },
+            },
+            buy: {
+                method: 'POST', path: '/api/v2/telegram-buyer/purchase', bodyType: 'json',
+                headers: { 'Idempotency-Key': 'shopbot-{ref}' },
+                body: { key: '{key}', product_id: '{id}', quantity: '{qty}' },
+                ok: 'success', accounts: 'delivery.accounts', orderId: 'order.orderCode', error: 'message',
+            },
+            balance: { method: 'GET', path: '/api/v2/telegram-buyer/balance?key={key}', field: 'balanceVnd|balance' },
+        },
+    },
     custom: {
         label: 'Tùy chỉnh (điền bản đồ API theo tài liệu của nguồn)',
         config: {
@@ -139,6 +161,12 @@ async function call(supplier, part, vars = {}, timeoutMs = TIMEOUT_MS) {
     const method = (spec.method || 'GET').toUpperCase();
     const headers = { Accept: 'application/json' };
     if (cfg.auth && cfg.auth.header) headers[cfg.auth.header] = fill(cfg.auth.value || '{key}', all, false);
+    // Header riêng từng lệnh (vd. Idempotency-Key theo mã đơn: gọi lại đúng đơn đó không bị mua 2 lần)
+    if (spec.headers && typeof spec.headers === 'object') {
+        for (const [k, v] of Object.entries(spec.headers)) {
+            if (/^[A-Za-z0-9-]{1,64}$/.test(k) && !/^(host|content-length|cookie)$/i.test(k)) headers[k] = fill(v, all, false).slice(0, 200);
+        }
+    }
     let body;
     if (method === 'POST' && spec.body !== undefined) {
         const filled = fillBody(spec.body, all);
@@ -161,7 +189,10 @@ async function call(supplier, part, vars = {}, timeoutMs = TIMEOUT_MS) {
     try { json = JSON.parse(text); } catch (e) { throw new Error(`Nguồn trả về không phải JSON (HTTP ${res.status}).`); }
     if (!res.ok) {
         const msg = pick(json, spec.error || 'message');
-        throw new Error(String((Array.isArray(msg) ? msg.join('; ') : msg) || `HTTP ${res.status}`).slice(0, 200));
+        const err = new Error(String((Array.isArray(msg) ? msg.join('; ') : msg) || `HTTP ${res.status}`).slice(0, 200));
+        // 4xx = nguồn chắc chắn TỪ CHỐI (không mua); 5xx / 409 / 429 = chưa rõ, coi như có thể đã mua
+        err.definite = res.status >= 400 && res.status < 500 && res.status !== 409 && res.status !== 429;
+        throw err;
     }
     return { json, spec };
 }
@@ -176,12 +207,19 @@ async function listItems(supplier) {
         const keys = json && typeof json === 'object' ? Object.keys(json).join(', ') : typeof json;
         throw new Error(`Không đọc được danh sách sản phẩm (nguồn trả về các trường: ${keys}).`);
     }
-    const mapped = items.map((it) => ({
-        id: String(pick(it, spec.id || 'id')),
-        name: String(pick(it, spec.name || 'name') || '').slice(0, 200),
-        price: toInt(pick(it, spec.price || 'price')),
-        stock: toInt(pick(it, spec.stock || 'stock')) || 0,
-    })).filter((it) => it.id && it.id !== 'undefined');
+    // only: { field: value } → chỉ lấy sản phẩm khớp (vd. chỉ loại giao tài khoản ngay)
+    const only = spec.only && typeof spec.only === 'object' ? Object.entries(spec.only) : [];
+    const mapped = items.filter((it) => only.every(([f, v]) => String(pick(it, f)) === String(v))).map((it) => {
+        const rawStock = pick(it, spec.stock || 'stock');
+        // Nguồn để trống số lượng = không giới hạn (stockIfMissing)
+        const stock = rawStock === undefined && spec.stockIfMissing !== undefined ? toInt(spec.stockIfMissing) : toInt(rawStock);
+        return {
+            id: String(pick(it, spec.id || 'id')),
+            name: String(pick(it, spec.name || 'name') || '').slice(0, 200),
+            price: toInt(pick(it, spec.price || 'price')),
+            stock: stock || 0,
+        };
+    }).filter((it) => it.id && it.id !== 'undefined');
     if (items.length && (!mapped.length || mapped.every((x) => x.price === null))) {
         const keys = items[0] && typeof items[0] === 'object' ? Object.keys(items[0]).join(', ') : typeof items[0];
         throw new Error(`Đọc được ${items.length} sản phẩm nhưng không thấy mã/giá (mỗi sản phẩm có các trường: ${keys}).`);
@@ -223,7 +261,8 @@ function readAccounts(value, field) {
     if (!Array.isArray(list)) list = list && typeof list === 'object' ? [list] : [];
     return list.map((x) => {
         if (x === null || x === undefined) return '';
-        if (typeof x === 'object') return field ? String(pick(x, field) || '') : Object.values(x).join('|');
+        // {user, password, verifyEmail: null, …} → "user|password" (bỏ ô trống)
+        if (typeof x === 'object') return field ? String(pick(x, field) || '') : Object.values(x).filter((v) => v !== null && v !== undefined && String(v).trim() !== '').join('|');
         return String(x);
     }).map((s) => s.trim()).filter(Boolean);
 }
@@ -234,7 +273,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function buy(supplier, itemId, qty, ref = '') {
     const { json, spec } = await call(supplier, 'buy', { id: itemId, qty, ref });
     if (spec.ok && !truthy(pick(json, spec.ok)) && !(spec.okValue !== undefined && String(pick(json, spec.ok)) === String(spec.okValue))) {
-        throw new Error(String(pick(json, spec.error || 'message') || 'Nguồn từ chối đơn mua.').slice(0, 200));
+        const err = new Error(String(pick(json, spec.error || 'message') || 'Nguồn từ chối đơn mua.').slice(0, 200));
+        err.definite = true;
+        throw err;
     }
     const orderId = spec.orderId ? pick(json, spec.orderId) : null;
     let accounts = spec.accounts ? readAccounts(pick(json, spec.accounts), spec.accountField) : [];
@@ -303,7 +344,9 @@ function save(input, actor, id = null) {
     let urlText = String(input.base_url || '').trim();
     // Mẫu có địa chỉ cố định (Altivox): để trống, hoặc dán nhầm link trang tài liệu cùng tên miền → dùng địa chỉ chuẩn
     if (PRESETS[preset].baseUrl && (!urlText || urlText.includes(new URL(PRESETS[preset].baseUrl).hostname))) urlText = PRESETS[preset].baseUrl;
-    const baseUrl = checkBaseUrl(urlText);
+    let baseUrl = checkBaseUrl(urlText);
+    // Mẫu chỉ cần tên miền (Canboso): dán cả link tài liệu của shop khác cũng chỉ lấy https://tenmien
+    if (PRESETS[preset].originOnly) baseUrl = new URL(baseUrl).origin;
     // Mẫu cài sẵn (vd. Altivox): dùng bản đồ API của mẫu; "Tùy chỉnh": dùng bản đồ người dùng dán
     const cfgText = preset !== 'custom' ? JSON.stringify(PRESETS[preset].config)
         : String(input.config || '').trim() || JSON.stringify(PRESETS.custom.config);

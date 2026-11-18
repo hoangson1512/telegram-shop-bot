@@ -62,10 +62,15 @@ async function deliver(bot, orderId, { manual = false } = {}) {
         return fail(`Giá bên nguồn hiện là ${vnd(unitPrice)}/cái (${vnd(unitPrice * order.quantity)}), cao hơn số tiền khách đã trả ${vnd(order.total_price)}. Bot không mua để tránh lỗ.`);
     }
 
+    // Mã chống trùng gửi nguồn: giữ nguyên khi lần trước CHƯA RÕ (quá thời gian) để nguồn không mua 2 lần;
+    // nguồn đã chắc chắn từ chối (hết tiền, hết hàng…) thì lần thử lại dùng mã mới.
+    const tries = order.supplier_tries || 0;
+    const ref = (order.payment_code || `ORDER-${orderId}`) + (tries ? `-R${tries}` : '');
     let bought;
     try {
-        bought = await supplierService.buy(supplier, product.supplier_item_id, order.quantity, order.payment_code || `ORDER-${orderId}`);
+        bought = await supplierService.buy(supplier, product.supplier_item_id, order.quantity, ref);
     } catch (e) {
+        if (e.definite) db.prepare('UPDATE orders SET supplier_tries = COALESCE(supplier_tries, 0) + 1 WHERE id = ?').run(orderId);
         const timeout = /quá thời gian/.test(e.message);
         return fail(e.message, timeout ? '⚠️ Nguồn không trả lời kịp: hãy KIỂM TRA bên nguồn xem đã mua/trừ tiền chưa trước khi thử lại (tránh mua 2 lần).' : '');
     }
