@@ -26,9 +26,40 @@
     <label>Danh sách tài khoản
       <textarea id="stock-lines" name="lines" required placeholder="email1@mail.com|matkhau1&#10;email2@mail.com|matkhau2"></textarea>
     </label>
+    <% if (isOwner) { %>
+    <label>💰 Giá nhập MỖI CÁI của lô này (đồng, không bắt buộc)
+      <input name="cost" inputmode="numeric" maxlength="13" placeholder="VD: 40000 — để trống = dùng giá vốn chung<%= product.cost_price !== null && product.cost_price !== undefined ? ' (' + vnd(product.cost_price) + ')' : '' %>">
+    </label>
+    <p class="muted small">Mỗi lô một giá thì điền ở đây: bán tài khoản nào bot tính lãi theo đúng giá lô của tài khoản đó (lô nhập trước bán trước). Giá vốn chung của sản phẩm cũng đổi theo lô mới nhất; hàng cũ chưa bán vẫn giữ giá cũ.</p>
+    <% } %>
     <div class="actions"><button class="btn btn-primary" type="submit">Thêm vào kho</button></div>
   </form>
 </div>
+
+<% if (batches && (batches.rows.length || batches.legacy)) { %>
+<div class="card">
+  <h3>🧾 Các lô đã nhập</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Ngày nhập</th><th class="right">Giá nhập / cái</th><th class="right">Nhập</th><th class="right">Còn</th><th>Người nhập</th></tr></thead>
+      <tbody>
+        <% batches.rows.forEach(function (b) { %>
+          <tr>
+            <td class="nowrap"><%= dt(b.created_at) %></td>
+            <td class="right nowrap"><%= b.cost !== null ? vnd(b.cost) : 'Giá vốn chung' %></td>
+            <td class="right"><%= b.added %></td>
+            <td class="right"><span class="chip <%= b.remaining > 0 ? 'chip-ok' : 'chip-muted' %>"><%= b.remaining %></span></td>
+            <td><%= b.staff_name || '—' %></td>
+          </tr>
+        <% }) %>
+        <% if (batches.legacy) { %>
+          <tr><td class="muted">Hàng nhập trước đây (không ghi lô)</td><td class="right muted">Giá vốn chung</td><td class="right">—</td><td class="right"><span class="chip chip-ok"><%= batches.legacy %></span></td><td>—</td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<% } %>
 
 <% if (isOwner) { %>
 <div class="card">

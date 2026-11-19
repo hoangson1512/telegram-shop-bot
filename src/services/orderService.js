@@ -91,12 +91,12 @@ const orderService = {
 
       productService.markSold(stock.map((s) => s.id), order.user_id, orderId);
 
-      // unit_cost: giá vốn lúc bán (đổi giá vốn sau này không làm sai lãi của đơn cũ)
+      // unit_cost: giá vốn lúc bán = giá nhập của đúng lô các tài khoản này (không có thì giá vốn chung);
+      // đổi giá vốn sau này không làm sai lãi của đơn cũ
       db.prepare(`
-        UPDATE orders SET status = 'delivered', paid_at = CURRENT_TIMESTAMP, delivered_at = CURRENT_TIMESTAMP,
-          unit_cost = (SELECT cost_price FROM products WHERE id = orders.product_id)
+        UPDATE orders SET status = 'delivered', paid_at = CURRENT_TIMESTAMP, delivered_at = CURRENT_TIMESTAMP, unit_cost = ?
         WHERE id = ?
-      `).run(orderId);
+      `).run(productService.unitCostOf(stock, order.product_id), orderId);
 
       result = { success: true, accounts: stock.map((s) => s.data), order };
     })();

@@ -78,7 +78,7 @@ const productService = {
      */
     getAvailableStock(productId, quantity) {
         return db.prepare(
-            'SELECT * FROM stock WHERE product_id = ? AND is_sold = 0 LIMIT ?'
+            'SELECT * FROM stock WHERE product_id = ? AND is_sold = 0 ORDER BY id LIMIT ?' // nhập trước bán trước
         ).all(productId, quantity);
     },
 
@@ -269,27 +269,68 @@ const productService = {
      * Thêm hàng từ chữ dán/tải file: mỗi dòng một tài khoản. Bỏ dòng trống, trùng trong lần dán và
      * trùng với hàng chưa bán. Tối đa `max` dòng (vượt thì lỗi, không thêm gì).
      */
-    addStockLines(productId, text, { max = 5000 } = {}, actor = null) {
+    addStockLines(productId, text, { max = 5000, cost = null } = {}, actor = null) {
         const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean);
         if (lines.length > max) {
             throw new Error(`Tối đa ${max.toLocaleString('vi-VN')} dòng mỗi lần (bạn dán ${lines.length.toLocaleString('vi-VN')} dòng). Hãy chia nhỏ ra.`);
         }
+        if (cost !== null && !(Number.isSafeInteger(cost) && cost >= 0 && cost <= 1e9)) throw new Error('Giá nhập phải là số nguyên không âm.');
         const existing = new Set(
             db.prepare('SELECT data FROM stock WHERE product_id = ? AND is_sold = 0').all(productId).map((r) => r.data)
         );
-        const insert = db.prepare('INSERT INTO stock (product_id, data) VALUES (?, ?)');
-        let added = 0;
+        const toAdd = [];
         let skipped = 0;
+        for (const line of lines) {
+            if (existing.has(line)) { skipped++; continue; }
+            existing.add(line);
+            toAdd.push(line);
+        }
+        let batchId = null;
         db.transaction(() => {
-            for (const line of lines) {
-                if (existing.has(line)) { skipped++; continue; }
-                existing.add(line);
-                insert.run(productId, line);
-                added++;
+            if (!toAdd.length) return;
+            if (cost !== null) {
+                // Lô có giá nhập riêng: hàng cũ chưa bán (chưa ghi giá) giữ giá vốn đang dùng, rồi giá vốn chung = giá lô mới nhất
+                const p = db.prepare('SELECT cost_price FROM products WHERE id = ?').get(productId);
+                if (p && p.cost_price !== null && p.cost_price !== undefined) {
+                    db.prepare('UPDATE stock SET cost = ? WHERE product_id = ? AND is_sold = 0 AND cost IS NULL').run(p.cost_price, productId);
+                }
+                db.prepare('UPDATE products SET cost_price = ? WHERE id = ?').run(cost, productId);
             }
+            batchId = db.prepare('INSERT INTO stock_batches (product_id, cost, added, staff_id) VALUES (?, ?, ?, ?)')
+                .run(productId, cost, toAdd.length, actor && actor.id ? actor.id : null).lastInsertRowid;
+            const insert = db.prepare('INSERT INTO stock (product_id, data, cost, batch_id) VALUES (?, ?, ?, ?)');
+            for (const line of toAdd) insert.run(productId, line, cost, batchId);
         })();
-        require('./auditService').log(actor, 'them-hang', { product_id: productId, added, skipped });
-        return { added, skipped };
+        require('./auditService').log(actor, 'them-hang', { product_id: productId, added: toAdd.length, skipped, ...(cost !== null ? { gia_nhap: cost } : {}) });
+        return { added: toAdd.length, skipped };
+    },
+
+    /**
+     * Giá vốn 1 cái (trung bình) của các tài khoản vừa lấy ra: tài khoản có giá lô thì dùng giá lô,
+     * không có thì dùng giá vốn chung của sản phẩm. Thiếu cả hai → null (chưa biết giá vốn).
+     */
+    unitCostOf(stockRows, productId) {
+        if (!stockRows || !stockRows.length) return null;
+        const p = db.prepare('SELECT cost_price FROM products WHERE id = ?').get(productId);
+        const fallback = p ? p.cost_price : null;
+        let sum = 0;
+        for (const r of stockRows) {
+            const c = r.cost !== null && r.cost !== undefined ? r.cost : fallback;
+            if (c === null || c === undefined) return null;
+            sum += c;
+        }
+        return Math.round(sum / stockRows.length);
+    },
+
+    /** Các lô đã nhập của sản phẩm (mới nhất trước) + số còn chưa bán; kèm hàng cũ không ghi lô. */
+    batches(productId, limit = 50) {
+        const rows = db.prepare(`
+      SELECT b.*, COALESCE(s.name, s.username) AS staff_name,
+        (SELECT COUNT(*) FROM stock st WHERE st.batch_id = b.id AND st.is_sold = 0) AS remaining
+      FROM stock_batches b LEFT JOIN staff s ON s.id = b.staff_id
+      WHERE b.product_id = ? ORDER BY b.id DESC LIMIT ?`).all(productId, limit);
+        const legacy = db.prepare('SELECT COUNT(*) AS c FROM stock WHERE product_id = ? AND batch_id IS NULL AND is_sold = 0').get(productId).c;
+        return { rows, legacy };
     },
 
     /** Hàng chưa bán của một sản phẩm; reveal=false thì che toàn bộ nội dung. */

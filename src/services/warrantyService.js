@@ -147,13 +147,14 @@ async function replace(bot, claimId, count, actor) {
     db.transaction(() => {
         const fresh = db.prepare("SELECT status FROM warranty_claims WHERE id = ?").get(claimId);
         if (fresh.status !== 'open') throw new Error('Yêu cầu này đã được xử lý.');
-        const stock = db.prepare('SELECT id, data FROM stock WHERE product_id = ? AND is_sold = 0 ORDER BY id LIMIT ?').all(claim.product_id, n);
+        const stock = db.prepare('SELECT id, data, cost FROM stock WHERE product_id = ? AND is_sold = 0 ORDER BY id LIMIT ?').all(claim.product_id, n);
         if (stock.length < n) throw new Error(`Không đủ hàng trong kho (còn ${stock.length}). Hãy nhập thêm hàng rồi duyệt lại.`);
         const mark = db.prepare('UPDATE stock SET is_sold = 1, sold_to = ?, sold_at = CURRENT_TIMESTAMP, claim_id = ? WHERE id = ?');
         for (const s of stock) mark.run(claim.user_id, claimId, s.id);
+        // Chi phí bảo hành = giá nhập của đúng lô các tài khoản đem đổi
         db.prepare(`UPDATE warranty_claims SET status = 'replaced', replaced_count = ?, staff_id = ?, resolved_at = CURRENT_TIMESTAMP,
-            unit_cost = (SELECT cost_price FROM products WHERE id = warranty_claims.product_id) WHERE id = ?`)
-            .run(n, actor && actor.id ? actor.id : null, claimId);
+            unit_cost = ? WHERE id = ?`)
+            .run(n, actor && actor.id ? actor.id : null, require('./productService').unitCostOf(stock, claim.product_id), claimId);
         accounts = stock.map((s) => s.data);
     })();
     audit.log(actor, 'duyet-bao-hanh', { claim_id: claimId, order_id: claim.order_id, so_tai_khoan: n });

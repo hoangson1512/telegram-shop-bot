@@ -28,6 +28,7 @@
         <input name="cost_price" inputmode="numeric" value="<%= v.cost_price !== undefined && v.cost_price !== null ? v.cost_price : '' %>" placeholder="Giá nhập 1 cái, để trống nếu chưa có">
       </label>
     </div>
+    <p class="muted small">Mỗi lô hàng một giá? Điền "giá nhập của lô" ở trang 📦 Kho lúc thêm hàng: bot tính lãi đúng theo từng lô. Ô này là giá vốn chung cho hàng không ghi giá lô.</p>
     <label>🇨🇳 Tên tiếng Trung <span class="muted small">(không bắt buộc — để trống thì khách tiếng Trung thấy tên tiếng Việt)</span>
       <input name="name_zh" maxlength="120" value="<%= v.name_zh || '' %>" placeholder="Ví dụ: ChatGPT Plus 一个月">
     </label>

@@ -21,6 +21,7 @@ function render(req, res, product, { status = 200, reveal = false, error = null,
         total: counts.total || 0,
         isOwner: req.user.role === 'owner',
         items: reveal ? productService.listStock(product.id, { reveal: true }) : null,
+        batches: req.user.role === 'owner' ? productService.batches(product.id) : null, // giá nhập chỉ chủ shop xem
         error,
         flash,
     });
@@ -46,7 +47,14 @@ module.exports = function registerStock(app, { bot } = {}) {
         const product = load(req, res);
         if (!product) return;
         try {
-            const r = productService.addStockLines(product.id, req.body.lines, {}, req.user);
+            // Giá nhập mỗi cái của lô (chỉ chủ shop; để trống = dùng giá vốn chung của sản phẩm)
+            let cost = null;
+            const rawCost = req.user.role === 'owner' ? String(req.body.cost || '').trim() : '';
+            if (rawCost) {
+                if (!/^(\d+|\d{1,3}([.,]\d{3})+)$/.test(rawCost)) throw new Error('Giá nhập phải là số, ví dụ 40000 hoặc 40.000 (để trống nếu không cần).');
+                cost = parseInt(rawCost.replace(/[.,]/g, ''), 10);
+            }
+            const r = productService.addStockLines(product.id, req.body.lines, { cost }, req.user);
             // Giao trước cho khách đã trả tiền đang chờ hàng, rồi mới báo "hàng về" lên kênh (số còn lại đúng)
             await require('../../handlers/paymentConfirm').deliverWaitingPaid(bot || req.app.locals.bot, product.id);
             await require('../../services/channelService').notifyRestock(bot || req.app.locals.bot, product.id, r.added);

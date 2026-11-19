@@ -223,6 +223,20 @@ for (const sql of [
 try { db.exec('ALTER TABLE products ADD COLUMN cost_price INTEGER'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE orders ADD COLUMN unit_cost INTEGER'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE warranty_claims ADD COLUMN unit_cost INTEGER'); } catch (e) { /* already exists */ }
+// Lô hàng tự nhập: mỗi lần thêm hàng là 1 lô, có giá nhập riêng; mỗi tài khoản nhớ giá nhập của nó
+db.exec(`
+  CREATE TABLE IF NOT EXISTS stock_batches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL,
+    cost INTEGER,
+    added INTEGER NOT NULL DEFAULT 0,
+    staff_id INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_stock_batches_product ON stock_batches(product_id);
+`);
+try { db.exec('ALTER TABLE stock ADD COLUMN cost INTEGER'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE stock ADD COLUMN batch_id INTEGER'); } catch (e) { /* already exists */ }
 
 // Ví: giao dịch gắn với đơn nào (để trừ lại tiền chuyển thiếu khi đơn được giao tay, hoàn tiền đơn)
 try { db.exec('ALTER TABLE wallet_transactions ADD COLUMN order_id INTEGER'); } catch (e) { /* already exists */ }
