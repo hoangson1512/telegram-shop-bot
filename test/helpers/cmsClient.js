@@ -16,7 +16,10 @@ function makeClient(baseUrl) {
             let body;
             if (form) {
                 h['Content-Type'] = 'application/x-www-form-urlencoded';
-                body = new URLSearchParams(form).toString();
+                // Mảng = nhiều ô cùng tên (như trình duyệt gửi nhiều ô tích)
+                const p = new URLSearchParams();
+                for (const [k, v] of Object.entries(form)) for (const x of [].concat(v)) p.append(k, x);
+                body = p.toString();
             }
             const res = await fetch(baseUrl + path, { method, headers: h, body, redirect: 'manual' });
             const setCookie = res.headers.getSetCookie ? res.headers.getSetCookie() : [];

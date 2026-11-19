@@ -230,6 +230,34 @@ const productService = {
         require('./auditService').log(actor, 'sua-huong-dan', { id });
     },
 
+    /**
+     * Sửa NHIỀU sản phẩm một lúc: đổi danh mục (categoryId: số = chuyển vào, null = bỏ danh mục) và/hoặc bật/tắt bán.
+     * Trả về số sản phẩm đã sửa.
+     */
+    bulkUpdate(rawIds, { categoryId, active } = {}, actor = null) {
+        const ids = [...new Set([].concat(rawIds || []).map((x) => parseInt(x, 10)).filter((x) => Number.isSafeInteger(x) && x > 0))].slice(0, 1000);
+        if (!ids.length) throw new Error('Chưa chọn sản phẩm nào (tích ô ở đầu mỗi dòng).');
+        if (categoryId === undefined && active === undefined) throw new Error('Chưa chọn việc cần làm.');
+        if (categoryId !== undefined && categoryId !== null && !db.prepare('SELECT 1 FROM categories WHERE id = ?').get(categoryId)) {
+            throw new Error('Danh mục không tồn tại.');
+        }
+        let n = 0;
+        db.transaction(() => {
+            for (const id of ids) {
+                if (!db.prepare('SELECT 1 FROM products WHERE id = ?').get(id)) continue;
+                if (categoryId !== undefined) db.prepare('UPDATE products SET category_id = ? WHERE id = ?').run(categoryId, id);
+                if (active !== undefined) db.prepare('UPDATE products SET is_active = ? WHERE id = ?').run(active ? 1 : 0, id);
+                n++;
+            }
+        })();
+        require('./auditService').log(actor, 'sua-nhieu-san-pham', {
+            so_luong: n, ids: ids.slice(0, 50).join(','),
+            ...(categoryId !== undefined ? { danh_muc: categoryId === null ? '(bỏ)' : categoryId } : {}),
+            ...(active !== undefined ? { ban: active ? 'bật' : 'tắt' } : {}),
+        });
+        return n;
+    },
+
     toggleActive(id, actor) {
         db.prepare('UPDATE products SET is_active = CASE WHEN is_active = 1 THEN 0 ELSE 1 END WHERE id = ?').run(id);
         const p = this.getById(id);

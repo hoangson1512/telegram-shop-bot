@@ -8,17 +8,43 @@
   <% if (isOwner) { %><a class="btn btn-primary" href="/products/new">＋ Thêm sản phẩm</a><% } %>
 </div>
 
+<div class="toolbar">
+  <div class="seg">
+    <a href="/products" class="<%= !cat ? 'on' : '' %>">Tất cả</a>
+    <a href="/products?cat=none" class="<%= cat === 'none' ? 'on' : '' %>">Chưa có danh mục<%= noCategory ? ' (' + noCategory + ')' : '' %></a>
+    <% categories.forEach(function (c) { %><a href="/products?cat=<%= c.id %>" class="<%= cat === c.id ? 'on' : '' %>"><%= c.emoji || '📁' %> <%= c.name %></a><% }) %>
+  </div>
+</div>
+
+<% if (isOwner && products.length) { %>
+<form id="bulk" method="post" action="/products/bulk" class="card toolbar">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="back" value="<%= cat ? '?cat=' + cat : '' %>">
+  <b>✅ Sửa các món đã tích:</b>
+  <select name="category_id" class="input-sm" aria-label="Danh mục muốn chuyển tới">
+    <option value="">— Chọn danh mục —</option>
+    <% categories.forEach(function (c) { %><option value="<%= c.id %>"><%= c.emoji || '📁' %> <%= c.name %></option><% }) %>
+    <option value="none">(Bỏ danh mục)</option>
+  </select>
+  <button class="btn btn-sm btn-primary" type="submit" name="action" value="category">📁 Chuyển vào danh mục</button>
+  <button class="btn btn-sm" type="submit" name="action" value="on">🔓 Bật bán</button>
+  <button class="btn btn-sm" type="submit" name="action" value="off">🔒 Tắt bán</button>
+  <span class="muted small">Tích ô ở đầu dòng (hoặc ô trên cùng để chọn hết), rồi bấm nút.</span>
+</form>
+<% } %>
+
 <div class="table-wrap">
   <% if (!products.length) { %>
-    <div class="empty">Chưa có sản phẩm nào.</div>
+    <div class="empty"><%= cat ? 'Không có sản phẩm nào trong mục này.' : 'Chưa có sản phẩm nào.' %></div>
   <% } else { %>
   <table>
     <thead>
-      <tr><th>SP</th><th>Tên</th><th>Danh mục</th><th>Giá</th><th>Loại</th><th>Kho</th><th>Trạng thái</th><th>Hành động</th></tr>
+      <tr><% if (isOwner) { %><th><input type="checkbox" data-check-all="ids" aria-label="Chọn tất cả"></th><% } %><th>SP</th><th>Tên</th><th>Danh mục</th><th>Giá</th><th>Loại</th><th>Kho</th><th>Trạng thái</th><th>Hành động</th></tr>
     </thead>
     <tbody>
     <% products.forEach(function (p) { %>
       <tr>
+        <% if (isOwner) { %><td><input type="checkbox" name="ids" value="<%= p.id %>" form="bulk" aria-label="Chọn <%= p.name %>"></td><% } %>
         <td><span class="icon-btn"><%= p.emoji || '📦' %></span></td>
         <td>
           <div class="cell-title"><%= p.name %></div>

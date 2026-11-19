@@ -37,7 +37,8 @@ module.exports = function registerSuppliers(app) {
              FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.supplier_id = ? ORDER BY p.id`
         ).all(s.id);
         const linkedIds = new Map(products.map((p) => [String(p.supplier_item_id), p.id]));
-        const syncMsg = req.query.sync === 'ok' ? { type: 'ok', text: `Kết nối tốt. Đã đồng bộ ${req.query.n || 0} sản phẩm.` }
+        const syncMsg = req.query.msg === 'linked_many' ? { type: 'ok', text: `Đã thêm ${parseInt(req.query.n, 10) || 0} món vào shop. Giá bán và số lượng tự cập nhật theo nguồn.` }
+            : req.query.sync === 'ok' ? { type: 'ok', text: `Kết nối tốt. Đã đồng bộ ${req.query.n || 0} sản phẩm.` }
             : req.query.sync === 'fail' ? { type: 'bad', text: 'Không kết nối được nguồn: ' + String(req.query.err || '').slice(0, 200) } : null;
         res.status(status).render('supplier', {
             title: s.name, s, products, linkedIds, items: sup.items(s.id),
@@ -104,6 +105,35 @@ module.exports = function registerSuppliers(app) {
             return back(res, s.id, 'err=' + encodeURIComponent(err.message));
         }
         back(res, s.id, 'msg=linked');
+    }));
+
+    // Bán NHIỀU món của nguồn một lúc, cùng vào một danh mục
+    app.post('/suppliers/:id/link-many', ownerOnly, wrap(async (req, res) => {
+        const s = load(req, res);
+        if (!s) return;
+        const ids = [...new Set([].concat(req.body.item_ids || []).map((x) => String(x).trim()).filter(Boolean))].slice(0, 300);
+        if (!ids.length) return back(res, s.id, 'err=' + encodeURIComponent('Chưa tích món nào (tích ô ở đầu mỗi dòng).'));
+        const db = require('../../database');
+        const rawCat = String(req.body.category_id || '').trim();
+        const catId = rawCat ? parseInt(rawCat, 10) : null;
+        if (rawCat && !db.prepare('SELECT 1 FROM categories WHERE id = ?').get(catId)) {
+            return back(res, s.id, 'err=' + encodeURIComponent('Danh mục không tồn tại.'));
+        }
+        let ok = 0;
+        const errors = [];
+        for (const itemId of ids) {
+            try {
+                // Món đã bán rồi: chỉ đổi danh mục (giữ % tăng giá riêng); món mới: thêm vào shop
+                const existing = db.prepare('SELECT id FROM products WHERE supplier_id = ? AND supplier_item_id = ?').get(s.id, itemId);
+                if (existing) require('../../services/productService').bulkUpdate([existing.id], { categoryId: catId }, req.user);
+                else await sup.linkProduct({ supplierId: s.id, itemId, categoryId: rawCat }, req.user);
+                ok++;
+            } catch (err) {
+                errors.push(`${itemId}: ${err.message}`);
+            }
+        }
+        if (errors.length) return back(res, s.id, `n=${ok}&err=` + encodeURIComponent(`Đã bán ${ok} món. Lỗi: ` + errors.slice(0, 3).join('; ')));
+        back(res, s.id, `msg=linked_many&n=${ok}`);
     }));
 
     app.post('/suppliers/:id/markup', ownerOnly, wrap(async (req, res) => {

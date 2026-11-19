@@ -62,12 +62,23 @@
   <p class="muted small">Chọn <b>danh mục</b> trước khi bấm "Bán món này" để món nằm đúng nhóm trên bot (ví dụ ChatGPT, Gemini). Chưa có danh mục thì tạo ở <a href="/categories">Danh mục</a>; đổi danh mục sau ở trang sửa sản phẩm.</p>
   <% if (cfg.list) { %>
     <% if (!items.length) { %><p class="muted">Chưa có danh sách. Bấm "Kiểm tra kết nối & đồng bộ ngay".</p><% } else { %>
+    <form id="linkmany" method="post" action="/suppliers/<%= s.id %>/link-many" class="card toolbar">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <b>✅ Bán các món đã tích vào danh mục:</b>
+      <select name="category_id" class="input-sm" aria-label="Danh mục trên bot">
+        <option value="">— Không danh mục —</option>
+        <% categories.forEach(function (c) { %><option value="<%= c.id %>"><%= c.emoji %> <%= c.name %></option><% }) %>
+      </select>
+      <button class="btn btn-sm btn-primary" type="submit">＋ Bán các món đã tích</button>
+      <span class="muted small">Món đã bán rồi mà tích lại = chuyển sang danh mục này.</span>
+    </form>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Sản phẩm bên nguồn</th><th class="right">Giá nguồn</th><th class="right">Còn</th><th class="right">Giá bán (theo % chung)</th><th></th></tr></thead>
+      <thead><tr><th><input type="checkbox" data-check-all="item_ids" aria-label="Chọn tất cả"></th><th>Sản phẩm bên nguồn</th><th class="right">Giá nguồn</th><th class="right">Còn</th><th class="right">Giá bán (theo % chung)</th><th></th></tr></thead>
       <tbody>
       <% items.forEach(function (it) { var pid = linkedIds.get(String(it.item_id)); %>
         <tr>
+          <td><input type="checkbox" name="item_ids" value="<%= it.item_id %>" form="linkmany" aria-label="Chọn <%= it.name || it.item_id %>"></td>
           <td><div class="cell-title"><%= it.name || it.item_id %></div><div class="cell-sub">Mã: <code><%= it.item_id %></code></div></td>
           <td class="right nowrap"><%= it.price !== null ? vnd(it.price) : '—' %></td>
           <td class="right"><%= it.stock || 0 %></td>

@@ -37,12 +37,43 @@ module.exports = function registerProducts(app) {
     const ownerOnly = requireRole('owner');
 
     app.get('/products', wrap(async (req, res) => {
+        // Lọc theo danh mục: ?cat=none (chưa có danh mục) hoặc ?cat=<id>
+        const cat = req.query.cat === 'none' ? 'none' : (parseInt(req.query.cat, 10) || null);
+        let products = productService.listWithStock();
+        const noCategory = products.filter((p) => !p.category_id).length;
+        if (cat === 'none') products = products.filter((p) => !p.category_id);
+        else if (cat) products = products.filter((p) => p.category_id === cat);
+        const n = parseInt(req.query.n, 10);
+        const flash = req.query.msg === 'bulk' ? { type: 'ok', text: `Đã sửa ${Number.isFinite(n) ? n : 0} sản phẩm. Bot dùng ngay.` }
+            : req.query.err ? { type: 'bad', text: String(req.query.err).slice(0, 200) } : flashFrom(req);
         res.render('products', {
             title: 'Sản phẩm',
-            products: productService.listWithStock(),
+            products,
+            categories: categoryService.list(),
+            cat,
+            noCategory,
             isOwner: req.user.role === 'owner',
-            flash: flashFrom(req),
+            flash,
         });
+    }));
+
+    // Chỉ chủ shop: sửa nhiều sản phẩm một lúc (chuyển danh mục, bật/tắt bán)
+    app.post('/products/bulk', ownerOnly, wrap(async (req, res) => {
+        const back = String(req.body.back || '').match(/^\?cat=(none|\d{1,9})$/) ? req.body.back : '';
+        const go = (q) => res.redirect(302, '/products' + (back ? back + '&' : '?') + q);
+        const opts = {};
+        if (req.body.action === 'category') {
+            const raw = String(req.body.category_id || '').trim();
+            if (!raw) return go('err=' + encodeURIComponent('Chọn danh mục muốn chuyển tới.'));
+            opts.categoryId = raw === 'none' ? null : parseInt(raw, 10);
+        } else if (req.body.action === 'on') opts.active = true;
+        else if (req.body.action === 'off') opts.active = false;
+        try {
+            const n = productService.bulkUpdate(req.body.ids, opts, req.user);
+            go('msg=bulk&n=' + n);
+        } catch (err) {
+            go('err=' + encodeURIComponent(err.message));
+        }
     }));
 
     app.get('/products/new', ownerOnly, (req, res) => {

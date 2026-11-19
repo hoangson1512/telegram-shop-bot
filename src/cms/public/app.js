@@ -4,6 +4,15 @@ document.addEventListener('submit', function (e) {
   if (msg && !window.confirm(msg)) e.preventDefault();
 });
 
+// Ô "chọn tất cả": tích/bỏ tích mọi ô cùng tên (data-check-all="ids")
+document.addEventListener('change', function (e) {
+  var all = e.target;
+  if (!all.matches || !all.matches('input[data-check-all]')) return;
+  var name = all.getAttribute('data-check-all');
+  var boxes = document.querySelectorAll('input[type=checkbox][name="' + name + '"]');
+  for (var i = 0; i < boxes.length; i++) boxes[i].checked = all.checked;
+});
+
 // Chọn file .txt → đọc ngay trên trình duyệt và đưa vào ô dán (máy chủ chỉ nhận chữ)
 document.addEventListener('change', function (e) {
   var input = e.target;
