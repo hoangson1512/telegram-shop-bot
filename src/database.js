@@ -268,6 +268,16 @@ db.exec(`
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (supplier_id, item_id)
   );
+  -- Nguồn DỰ PHÒNG của một sản phẩm (nguồn chính nằm ở products.supplier_id / supplier_item_id):
+  -- bot mua ở nguồn rẻ nhất còn hàng, nguồn này lỗi thì chuyển nguồn khác
+  CREATE TABLE IF NOT EXISTS product_sources (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL,
+    supplier_id INTEGER NOT NULL,
+    item_id TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (product_id, supplier_id, item_id)
+  );
 `);
 for (const sql of [
     'ALTER TABLE products ADD COLUMN supplier_id INTEGER',
@@ -281,6 +291,8 @@ for (const sql of [
     'ALTER TABLE orders ADD COLUMN supplier_order_id TEXT',
     'ALTER TABLE orders ADD COLUMN supplier_error TEXT',
     'ALTER TABLE orders ADD COLUMN supplier_tries INTEGER DEFAULT 0', // số lần nguồn chắc chắn từ chối → đổi mã chống trùng khi thử lại
+    'ALTER TABLE orders ADD COLUMN source_supplier_id INTEGER', // nguồn thực sự đã mua (sản phẩm có nhiều nguồn)
+    'ALTER TABLE orders ADD COLUMN source_item_id TEXT',
     'ALTER TABLE orders ADD COLUMN supplier_attempt_at INTEGER',
 ]) {
     try { db.exec(sql); } catch (e) { /* already exists */ }

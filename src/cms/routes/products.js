@@ -23,12 +23,28 @@ function findOr404(req, res) {
     return product;
 }
 
+/** Nguồn của sản phẩm nguồn sỉ (chính + dự phòng) và các món có thể chọn làm nguồn dự phòng. */
+function sourcesData(product) {
+    if (!product || !product.supplier_id) return { sources: null, sourceGroups: [] };
+    const sup = require('../../services/supplierService');
+    const db = require('../../database');
+    const fresh = db.prepare('SELECT * FROM products WHERE id = ?').get(product.id);
+    const sources = sup.sourcesFor(fresh);
+    const used = new Set(sources.map((x) => `${x.supplierId}:${x.itemId}`));
+    const sourceGroups = sup.list().map((s) => ({
+        id: s.id, name: s.name,
+        items: sup.items(s.id).filter((it) => !used.has(`${s.id}:${it.item_id}`)),
+    })).filter((g) => g.items.length);
+    return { sources, sourceGroups };
+}
+
 function renderForm(res, status, data) {
     res.status(status).render('product-form', {
         title: data.product ? 'Sửa sản phẩm' : 'Thêm sản phẩm',
         categories: categoryService.list(),
         types: productService.TYPES,
         error: null,
+        ...(data.isOwner ? sourcesData(data.product) : { sources: null, sourceGroups: [] }),
         ...data,
     });
 }
@@ -92,7 +108,12 @@ module.exports = function registerProducts(app) {
     app.get('/products/:id/edit', wrap(async (req, res) => {
         const product = findOr404(req, res);
         if (!product) return;
-        renderForm(res, 200, { product, values: { ...product, is_active: String(product.is_active) }, isOwner: req.user.role === 'owner' });
+        const flash = req.query.msg === 'source_added' ? { type: 'ok', text: 'Đã thêm nguồn dự phòng. Bot mua ở nguồn rẻ nhất còn hàng, nguồn này lỗi thì tự chuyển nguồn kia.' }
+            : req.query.msg === 'source_removed' ? { type: 'ok', text: 'Đã bỏ nguồn dự phòng.' } : null;
+        renderForm(res, 200, {
+            product, values: { ...product, is_active: String(product.is_active) }, isOwner: req.user.role === 'owner',
+            flash, sourceError: req.query.err ? String(req.query.err).slice(0, 200) : null,
+        });
     }));
 
     app.post('/products/:id', ownerOnly, wrap(async (req, res) => {
@@ -112,6 +133,30 @@ module.exports = function registerProducts(app) {
         if (!product) return;
         productService.setGuide(product.id, req.body.guide, req.user, req.body.guide_zh);
         res.redirect(302, '/products?msg=guide');
+    }));
+
+    // Nguồn dự phòng (một sản phẩm, nhiều nguồn) — chỉ chủ shop
+    app.post('/products/:id/sources', ownerOnly, wrap(async (req, res) => {
+        const product = findOr404(req, res);
+        if (!product) return;
+        const [sid, ...rest] = String(req.body.source || '').split(':');
+        try {
+            await require('../../services/supplierService').addBackup(product.id, sid, rest.join(':'), req.user);
+            res.redirect(302, `/products/${product.id}/edit?msg=source_added#nguon`);
+        } catch (err) {
+            res.redirect(302, `/products/${product.id}/edit?err=${encodeURIComponent(err.message)}#nguon`);
+        }
+    }));
+
+    app.post('/products/:id/sources/:bid/delete', ownerOnly, wrap(async (req, res) => {
+        const product = findOr404(req, res);
+        if (!product) return;
+        try {
+            require('../../services/supplierService').removeBackup(product.id, req.params.bid, req.user);
+            res.redirect(302, `/products/${product.id}/edit?msg=source_removed#nguon`);
+        } catch (err) {
+            res.redirect(302, `/products/${product.id}/edit?err=${encodeURIComponent(err.message)}#nguon`);
+        }
     }));
 
     app.post('/products/:id/toggle', ownerOnly, wrap(async (req, res) => {

@@ -10,7 +10,7 @@
 
 <% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
 <% if (product && product.supplier_id) { %>
-  <div class="alert alert-warn">🔗 Sản phẩm lấy từ <b>nguồn hàng sỉ</b> (mã bên nguồn <code><%= product.supplier_item_id %></code>). Giá bán và số lượng tự cập nhật theo nguồn, ô Giá bên dưới không có tác dụng. Đổi % tăng giá ở <a href="/suppliers/<%= product.supplier_id %>">trang nguồn</a>.</div>
+  <div class="alert alert-warn">🔗 Sản phẩm lấy từ <b>nguồn hàng sỉ</b> (mã bên nguồn <code><%= product.supplier_item_id %></code>). Giá bán và số lượng tự cập nhật theo nguồn, ô Giá bên dưới không có tác dụng. Thêm nguồn dự phòng ở <a href="#nguon">cuối trang</a>. Đổi % tăng giá ở <a href="/suppliers/<%= product.supplier_id %>">trang nguồn</a>.</div>
 <% } %>
 
 <% if (owner) { %>
@@ -70,6 +70,53 @@
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu</button></div>
   </form>
 </div>
+
+<% if (typeof sources !== 'undefined' && sources) { %>
+<div class="card" id="nguon">
+  <h3>🔗 Nguồn hàng của sản phẩm này</h3>
+  <p class="muted small">Cùng một món mà nhiều nguồn có bán (tên bên nguồn khác nhau cũng được)? Thêm làm <b>nguồn dự phòng</b>: khách chỉ thấy 1 dòng, số còn = cộng các nguồn. Khách trả tiền là bot mua ở <b>nguồn rẻ nhất đang còn hàng</b>; nguồn đó hết hàng / hết tiền / từ chối thì tự chuyển nguồn kế tiếp. Giá bán tính theo nguồn chính (nguồn chính hết hàng thì theo nguồn rẻ nhất còn hàng).</p>
+  <% if (typeof sourceError !== 'undefined' && sourceError) { %><div class="alert alert-bad"><%= sourceError %></div><% } %>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Nguồn</th><th>Món bên nguồn</th><th class="right">Giá nguồn</th><th class="right">Còn</th><th></th></tr></thead>
+      <tbody>
+        <% sources.forEach(function (x) { %>
+          <tr>
+            <td><a href="/suppliers/<%= x.supplierId %>"><%= x.supplier ? x.supplier.name : 'Nguồn #' + x.supplierId %></a> <%- x.primary ? '<span class="chip chip-info">Chính</span>' : '<span class="chip chip-muted">Dự phòng</span>' %><% if (x.supplier && !x.supplier.active) { %> <span class="chip chip-bad">Đang tắt</span><% } %></td>
+            <td><%= x.name || '' %><div class="cell-sub">Mã: <code><%= x.itemId %></code></div></td>
+            <td class="right nowrap"><%= x.price !== null && x.price !== undefined ? vnd(x.price) : '—' %></td>
+            <td class="right"><span class="chip <%= x.stock > 0 ? 'chip-ok' : 'chip-bad' %>"><%= x.stock %></span></td>
+            <td>
+              <% if (!x.primary) { %>
+              <form method="post" action="/products/<%= product.id %>/sources/<%= x.id %>/delete" class="inline" data-confirm="Bỏ nguồn dự phòng này?">
+                <input type="hidden" name="_csrf" value="<%= csrf %>">
+                <button class="btn btn-sm btn-ghost" type="submit">Bỏ</button>
+              </form>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% if (sourceGroups.length) { %>
+  <form method="post" action="/products/<%= product.id %>/sources" class="toolbar">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <select name="source" required aria-label="Món của nguồn dự phòng">
+      <option value="">— Chọn món của nguồn khác —</option>
+      <% sourceGroups.forEach(function (g) { %>
+        <optgroup label="<%= g.name %>">
+          <% g.items.forEach(function (it) { %><option value="<%= g.id %>:<%= it.item_id %>"><%= it.name || it.item_id %> — <%= it.price !== null ? vnd(it.price) : '?' %> · còn <%= it.stock || 0 %></option><% }) %>
+        </optgroup>
+      <% }) %>
+    </select>
+    <button class="btn btn-primary" type="submit">＋ Thêm nguồn dự phòng</button>
+  </form>
+  <% } else { %>
+    <p class="muted small">Chưa có món nào của nguồn khác để chọn. Thêm nguồn ở <a href="/suppliers">Nguồn hàng sỉ</a> rồi bấm "Kiểm tra kết nối & đồng bộ".</p>
+  <% } %>
+</div>
+<% } %>
 <% } else { %>
 <div class="card">
   <form method="post" action="/products/<%= product.id %>/guide" class="form">

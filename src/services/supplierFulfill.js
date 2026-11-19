@@ -22,7 +22,7 @@ async function deliver(bot, orderId, { manual = false } = {}) {
     const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
     if (!order) return { success: false, error: 'Đơn hàng không tồn tại' };
     const product = db.prepare('SELECT * FROM products WHERE id = ?').get(order.product_id);
-    const supplier = product && supplierService.get(product.supplier_id);
+    let supplier = product && supplierService.get(product.supplier_id);
     if (!supplier) return { success: false, error: 'Sản phẩm không còn gắn nguồn sỉ' };
 
     const now = Date.now();
@@ -34,55 +34,91 @@ async function deliver(bot, orderId, { manual = false } = {}) {
     `).run(now, orderId, now - STUCK_MS).changes;
     if (!claimed) return { success: false, error: 'Đơn hàng đã được xử lý' };
 
+    // Các nguồn của sản phẩm (chính + dự phòng), thử theo thứ tự: còn đủ hàng trước, rẻ trước
+    const sources = supplierService.buyOrder(supplierService.sourcesFor(product), order.quantity);
+    const multi = sources.length > 1;
+
     const fail = async (error, hint = '') => {
         db.prepare("UPDATE orders SET supplier_status = 'failed', supplier_error = ? WHERE id = ?").run(String(error).slice(0, 300), orderId);
+        const names = sources.map((x) => (x.supplier ? x.supplier.name : '?')).join('", "');
         await alertTeam(bot,
-            `❗ <b>Nguồn sỉ không giao được đơn #${orderId}</b>\n📦 ${esc(product.name)} × ${order.quantity} · nguồn "${esc(supplier.name)}"\n` +
+            `❗ <b>Nguồn sỉ không giao được đơn #${orderId}</b>\n📦 ${esc(product.name)} × ${order.quantity} · ${multi ? 'đã thử các nguồn' : 'nguồn'} "${esc(names)}"\n` +
             `Lý do: ${esc(error)}\n${hint}\n` +
             `Khách ĐÃ trả tiền, đơn đang chờ. Cách xử lý: nạp tiền / kiểm tra bên nguồn rồi mở trang quản lý → Đơn hàng → đơn #${orderId} → ` +
             `"Thử lấy lại từ nguồn", hoặc "Hủy & hoàn tiền vào ví".`);
         return { success: false, error, alerted: true, order };
     };
 
-    if (!supplier.active) return fail('Nguồn đang tắt trên trang quản lý.');
-
-    // Kiểm tra giá + kho mới nhất bên nguồn (không mua lỗ)
-    let unitPrice = product.supplier_price;
-    try {
-        const fresh = await supplierService.getItem(supplier, product.supplier_item_id);
-        if (fresh) {
-            if (fresh.price !== null && fresh.price !== undefined) unitPrice = fresh.price;
-            if (fresh.stock < order.quantity) {
-                db.prepare('UPDATE products SET supplier_stock = ? WHERE id = ?').run(Math.max(0, fresh.stock), product.id);
-                return fail(`Nguồn chỉ còn ${Math.max(0, fresh.stock)} cái, đơn cần ${order.quantity}.`);
-            }
-        }
-    } catch (e) { /* không lấy được giá mới thì dùng giá đã đồng bộ */ }
-    if (unitPrice !== null && unitPrice !== undefined && unitPrice * order.quantity > order.total_price) {
-        return fail(`Giá bên nguồn hiện là ${vnd(unitPrice)}/cái (${vnd(unitPrice * order.quantity)}), cao hơn số tiền khách đã trả ${vnd(order.total_price)}. Bot không mua để tránh lỗ.`);
-    }
-
     // Mã chống trùng gửi nguồn: giữ nguyên khi lần trước CHƯA RÕ (quá thời gian) để nguồn không mua 2 lần;
     // nguồn đã chắc chắn từ chối (hết tiền, hết hàng…) thì lần thử lại dùng mã mới.
-    const tries = order.supplier_tries || 0;
-    const ref = (order.payment_code || `ORDER-${orderId}`) + (tries ? `-R${tries}` : '');
-    let bought;
-    try {
-        bought = await supplierService.buy(supplier, product.supplier_item_id, order.quantity, ref);
-    } catch (e) {
-        if (e.definite) db.prepare('UPDATE orders SET supplier_tries = COALESCE(supplier_tries, 0) + 1 WHERE id = ?').run(orderId);
-        const timeout = /quá thời gian/.test(e.message);
-        return fail(e.message, timeout ? '⚠️ Nguồn không trả lời kịp: hãy KIỂM TRA bên nguồn xem đã mua/trừ tiền chưa trước khi thử lại (tránh mua 2 lần).' : '');
+    let tries = order.supplier_tries || 0;
+    const reasons = [];
+    const why = (src, text) => reasons.push(multi ? `${src.supplier ? src.supplier.name : 'Nguồn'}: ${text}` : text);
+    // Số còn mới nhất của một nguồn (nhiều nguồn: ghi vào supplier_items rồi tính lại số còn gộp)
+    const setStock = (src, n) => {
+        if (multi) {
+            db.prepare('UPDATE supplier_items SET stock = ? WHERE supplier_id = ? AND item_id = ?').run(Math.max(0, n), src.supplierId, src.itemId);
+            supplierService.refreshProduct(product.id);
+        } else db.prepare('UPDATE products SET supplier_stock = ? WHERE id = ?').run(Math.max(0, n), product.id);
+    };
+
+    let bought = null, unitPrice, used = null;
+    for (const src of sources) {
+        if (!src.supplier || !src.supplier.active) { why(src, 'Nguồn đang tắt trên trang quản lý.'); continue; }
+        // Kiểm tra giá + kho mới nhất bên nguồn (không mua lỗ)
+        unitPrice = src.price;
+        try {
+            const fresh = await supplierService.getItem(src.supplier, src.itemId);
+            if (fresh) {
+                if (fresh.price !== null && fresh.price !== undefined) unitPrice = fresh.price;
+                if (fresh.stock < order.quantity) {
+                    setStock(src, fresh.stock);
+                    why(src, `Nguồn chỉ còn ${Math.max(0, fresh.stock)} cái, đơn cần ${order.quantity}.`);
+                    continue;
+                }
+            }
+        } catch (e) { /* không lấy được giá mới thì dùng giá đã đồng bộ */ }
+        if (unitPrice !== null && unitPrice !== undefined && unitPrice * order.quantity > order.total_price) {
+            why(src, `Giá bên nguồn hiện là ${vnd(unitPrice)}/cái (${vnd(unitPrice * order.quantity)}), cao hơn số tiền khách đã trả ${vnd(order.total_price)}. Bot không mua để tránh lỗ.`);
+            continue;
+        }
+        const ref = (order.payment_code || `ORDER-${orderId}`) + (tries ? `-R${tries}` : '');
+        try {
+            bought = await supplierService.buy(src.supplier, src.itemId, order.quantity, ref);
+            used = src;
+            break;
+        } catch (e) {
+            if (e.definite) {
+                // Nguồn chắc chắn từ chối → thử nguồn kế tiếp (mã chống trùng mới)
+                tries++;
+                db.prepare('UPDATE orders SET supplier_tries = ? WHERE id = ?').run(tries, orderId);
+                why(src, e.message);
+                continue;
+            }
+            // Chưa rõ nguồn đã mua chưa (quá thời gian / lỗi máy chủ): DỪNG, không mua ở nguồn khác kẻo mua 2 lần
+            const timeout = /quá thời gian/.test(e.message);
+            return fail(multi ? `${src.supplier.name}: ${e.message}` : e.message,
+                timeout ? '⚠️ Nguồn không trả lời kịp: hãy KIỂM TRA bên nguồn xem đã mua/trừ tiền chưa trước khi thử lại (tránh mua 2 lần).'
+                    : '⚠️ Chưa rõ nguồn đã nhận đơn chưa: hãy kiểm tra bên nguồn trước khi thử lại.');
+        }
     }
+    if (!bought) return fail(reasons.join(' | ') || 'Không có nguồn nào để mua.');
+    supplier = used.supplier;
 
     const accounts = bought.accounts;
     db.transaction(() => {
         const ins = db.prepare('INSERT INTO stock (product_id, data, is_sold, sold_to, sold_at, order_id) VALUES (?, ?, 1, ?, CURRENT_TIMESTAMP, ?)');
         for (const a of accounts) ins.run(product.id, a, order.user_id, orderId);
         db.prepare(`UPDATE orders SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP, unit_cost = ?, supplier_status = 'bought',
-            supplier_order_id = ?, supplier_error = NULL WHERE id = ?`).run(unitPrice === undefined ? null : unitPrice, bought.orderId, orderId);
-        db.prepare('UPDATE products SET supplier_stock = MAX(COALESCE(supplier_stock, 0) - ?, 0) WHERE id = ?').run(order.quantity, product.id);
+            supplier_order_id = ?, supplier_error = NULL, source_supplier_id = ?, source_item_id = ? WHERE id = ?`)
+            .run(unitPrice === undefined ? null : unitPrice, bought.orderId, used.supplierId, used.itemId, orderId);
+        if (multi) {
+            db.prepare('UPDATE supplier_items SET stock = MAX(COALESCE(stock, 0) - ?, 0) WHERE supplier_id = ? AND item_id = ?').run(order.quantity, used.supplierId, used.itemId);
+        } else {
+            db.prepare('UPDATE products SET supplier_stock = MAX(COALESCE(supplier_stock, 0) - ?, 0) WHERE id = ?').run(order.quantity, product.id);
+        }
     })();
+    if (multi) supplierService.refreshProduct(product.id);
 
     const { sendDelivery, alertSendFailure } = require('../handlers/paymentConfirm');
     const delivered = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);

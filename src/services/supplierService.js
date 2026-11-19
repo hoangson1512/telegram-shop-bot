@@ -385,6 +385,102 @@ function applyItem(product, supplier, item) {
         price = ?, cost_price = ? WHERE id = ?`).run(price, stock, sell, price, product.id);
 }
 
+// ───────────────────────── Một sản phẩm, nhiều nguồn ─────────────────────────
+// Nguồn chính: products.supplier_id / supplier_item_id. Nguồn dự phòng: bảng product_sources.
+// Giá/kho từng nguồn lấy từ supplier_items (cập nhật mỗi lần đồng bộ).
+
+const backupsOf = (productId) => db.prepare('SELECT * FROM product_sources WHERE product_id = ? ORDER BY id').all(productId);
+const itemRow = (supplierId, itemId) => db.prepare('SELECT * FROM supplier_items WHERE supplier_id = ? AND item_id = ?').get(supplierId, String(itemId));
+
+/**
+ * Mọi nguồn của sản phẩm (chính trước) kèm giá + số còn đã đồng bộ.
+ * Sản phẩm chỉ có 1 nguồn: giữ cách cũ (giá/kho lấy từ sản phẩm).
+ */
+function sourcesFor(product) {
+    if (!product || !product.supplier_id) return [];
+    const backups = backupsOf(product.id);
+    if (!backups.length) {
+        return [{ primary: true, supplierId: product.supplier_id, itemId: String(product.supplier_item_id), supplier: get(product.supplier_id),
+            price: product.supplier_price, stock: Math.max(0, product.supplier_stock || 0), name: null }];
+    }
+    return [{ supplierId: product.supplier_id, itemId: String(product.supplier_item_id), primary: true }]
+        .concat(backups.map((b) => ({ id: b.id, supplierId: b.supplier_id, itemId: String(b.item_id), primary: false })))
+        .map((x) => {
+            const s = get(x.supplierId);
+            const it = itemRow(x.supplierId, x.itemId);
+            return { ...x, supplier: s, name: it ? it.name : null,
+                price: it && it.price !== null && it.price !== undefined ? it.price : null,
+                stock: s && s.active && it ? Math.max(0, it.stock || 0) : 0 };
+        });
+}
+
+/** Thứ tự thử mua: nguồn còn đủ hàng trước, rẻ trước; bằng giá thì nguồn chính trước. */
+function buyOrder(sources, qty) {
+    const p = (x) => (x.price === null || x.price === undefined ? Infinity : x.price);
+    return sources.slice().sort((a, b) => (Number(b.stock >= qty) - Number(a.stock >= qty))
+        || (p(a) === p(b) ? 0 : p(a) - p(b)) || (Number(b.primary) - Number(a.primary)));
+}
+
+/**
+ * Sản phẩm nhiều nguồn: số còn = cộng mọi nguồn đang bật; giá bán theo nguồn chính khi nguồn chính còn hàng
+ * (giá ổn định), nguồn chính hết thì theo nguồn rẻ nhất đang còn hàng (không bán lỗ).
+ */
+function refreshProduct(productId) {
+    const p = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
+    if (!p || !p.supplier_id || !backupsOf(p.id).length) return;
+    const src = sourcesFor(p);
+    const total = src.reduce((t, x) => t + x.stock, 0);
+    const primary = src[0];
+    const cheapest = src.filter((x) => x.stock > 0 && x.price !== null).sort((a, b) => a.price - b.price)[0];
+    const chosen = primary.stock > 0 && primary.price !== null ? primary : (cheapest || primary);
+    const m = markupFor(p, chosen.supplier || get(p.supplier_id) || { markup_type: 'fixed', markup_value: DEFAULT_FIXED_MARKUP });
+    const sell = chosen.price !== null ? sellPrice(chosen.price, m.type, m.value) : p.price;
+    db.prepare(`UPDATE products SET supplier_price = ?, supplier_stock = ?, supplier_synced_at = CURRENT_TIMESTAMP, price = ?, cost_price = ? WHERE id = ?`)
+        .run(chosen.price, total, sell, chosen.price, p.id);
+}
+
+/** Thêm nguồn dự phòng (món của nguồn khác, tên có thể khác) cho sản phẩm đang bán từ nguồn sỉ. */
+async function addBackup(productId, supplierId, itemId, actor) {
+    const p = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
+    if (!p) throw new Error('Không tìm thấy sản phẩm.');
+    if (!p.supplier_id) throw new Error('Sản phẩm này chưa nối nguồn sỉ. Hãy bán nó từ một nguồn trước (trang Nguồn hàng sỉ → "Bán món này").');
+    const s = get(parseInt(supplierId, 10));
+    if (!s) throw new Error('Không tìm thấy nguồn.');
+    const id = String(itemId || '').trim();
+    if (!id || id.length > 120) throw new Error('Chọn món của nguồn dự phòng.');
+    if (s.id === p.supplier_id && id === String(p.supplier_item_id)) throw new Error('Món này đang là nguồn chính của sản phẩm.');
+    if (!itemRow(s.id, id)) {
+        const it = JSON.parse(s.config).item ? await getItem(s, id) : null;
+        if (!it) throw new Error('Không thấy món này bên nguồn. Bấm "Kiểm tra kết nối & đồng bộ" ở trang nguồn rồi thử lại.');
+        db.prepare(`INSERT INTO supplier_items (supplier_id, item_id, name, price, stock, updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(supplier_id, item_id) DO UPDATE SET name = excluded.name, price = excluded.price, stock = excluded.stock, updated_at = excluded.updated_at`)
+            .run(s.id, id, it.name, it.price, it.stock);
+    }
+    // Lần đầu có nguồn dự phòng: ghi giá/kho hiện tại của nguồn chính vào supplier_items nếu chưa có (nguồn chỉ hỏi từng món)
+    if (!itemRow(p.supplier_id, p.supplier_item_id)) {
+        db.prepare(`INSERT OR IGNORE INTO supplier_items (supplier_id, item_id, name, price, stock, updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`)
+            .run(p.supplier_id, String(p.supplier_item_id), p.name, p.supplier_price, p.supplier_stock || 0);
+    }
+    db.prepare('INSERT OR IGNORE INTO product_sources (product_id, supplier_id, item_id) VALUES (?, ?, ?)').run(p.id, s.id, id);
+    refreshProduct(p.id);
+    require('./auditService').log(actor, 'them-nguon-du-phong', { san_pham: p.id, nguon: s.id, ma_nguon: id });
+}
+
+function removeBackup(productId, backupId, actor) {
+    const changed = db.prepare('DELETE FROM product_sources WHERE id = ? AND product_id = ?').run(parseInt(backupId, 10), productId).changes;
+    if (!changed) throw new Error('Không tìm thấy nguồn dự phòng.');
+    const p = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
+    if (p && p.supplier_id) {
+        if (backupsOf(p.id).length) refreshProduct(p.id);
+        else {
+            const s = get(p.supplier_id);
+            const it = itemRow(p.supplier_id, p.supplier_item_id);
+            if (s) applyItem(p, s, it ? { price: it.price, stock: it.stock } : null);
+        }
+    }
+    require('./auditService').log(actor, 'bo-nguon-du-phong', { san_pham: productId, id: backupId });
+}
+
 /** Đồng bộ một nguồn: danh sách sản phẩm, giá + kho các sản phẩm đang bán, số dư. */
 async function sync(supplierId) {
     const s = get(supplierId);
@@ -409,6 +505,20 @@ async function sync(supplierId) {
             }
             applyItem(p, s, item);
         }
+        // Nguồn này làm nguồn dự phòng cho sản phẩm khác (nguồn chỉ hỏi từng món: hỏi riêng món đó)
+        const asBackup = db.prepare('SELECT * FROM product_sources WHERE supplier_id = ?').all(s.id);
+        if (!all) {
+            for (const b of asBackup) {
+                const it = await getItem(s, b.item_id).catch(() => null);
+                if (it) {
+                    db.prepare(`INSERT INTO supplier_items (supplier_id, item_id, name, price, stock, updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                        ON CONFLICT(supplier_id, item_id) DO UPDATE SET name = excluded.name, price = excluded.price, stock = excluded.stock, updated_at = excluded.updated_at`)
+                        .run(s.id, String(b.item_id), it.name, it.price, it.stock);
+                }
+            }
+        }
+        // Sản phẩm nhiều nguồn: tính lại số còn (cộng các nguồn) và giá bán
+        for (const pid of new Set([...linked.map((p) => p.id), ...asBackup.map((b) => b.product_id)])) refreshProduct(pid);
         let balance = s.balance;
         if (JSON.parse(s.config).balance) {
             try { balance = await getBalance(s); } catch (e) { /* số dư không bắt buộc */ }
@@ -470,18 +580,31 @@ async function linkProduct({ supplierId, itemId, productId = null, name = null, 
     if (cat !== undefined) db.prepare('UPDATE products SET category_id = ? WHERE id = ?').run(cat, pid);
     const p = db.prepare('SELECT * FROM products WHERE id = ?').get(pid);
     applyItem(p, s, item ? { id, name: item.name, price: item.price, stock: item.stock } : null);
+    refreshProduct(pid); // có nguồn dự phòng thì tính lại số còn gộp + giá
     require('./translateService').soon(); // tên món từ nguồn → tự dịch tiếng Trung
     require('./auditService').log(actor, 'ban-hang-nguon-si', { nguon: s.id, ma_nguon: id, san_pham: pid });
     return pid;
 }
 
 function unlinkProduct(productId, actor) {
+    db.prepare('DELETE FROM product_sources WHERE product_id = ?').run(productId);
     db.prepare(`UPDATE products SET supplier_id = NULL, supplier_item_id = NULL, markup_type = NULL, markup_value = NULL,
         supplier_price = NULL, supplier_stock = NULL WHERE id = ?`).run(productId);
     require('./auditService').log(actor, 'bo-nguon-si', { san_pham: productId });
 }
 
 function remove(id, actor) {
+    db.prepare('DELETE FROM product_sources WHERE supplier_id = ?').run(id);
+    // Sản phẩm có nguồn dự phòng: nguồn dự phòng đầu tiên lên làm nguồn chính, vẫn bán tiếp
+    for (const p of db.prepare('SELECT id FROM products WHERE supplier_id = ?').all(id)) {
+        const b = backupsOf(p.id)[0];
+        if (!b) continue;
+        db.prepare('UPDATE products SET supplier_id = ?, supplier_item_id = ? WHERE id = ?').run(b.supplier_id, b.item_id, p.id);
+        db.prepare('DELETE FROM product_sources WHERE id = ?').run(b.id);
+        const np = db.prepare('SELECT * FROM products WHERE id = ?').get(p.id);
+        if (backupsOf(p.id).length) refreshProduct(p.id);
+        else { const it = itemRow(b.supplier_id, b.item_id); const s = get(b.supplier_id); if (s) applyItem(np, s, it ? { price: it.price, stock: it.stock } : null); }
+    }
     db.prepare(`UPDATE products SET supplier_id = NULL, supplier_item_id = NULL, supplier_stock = NULL, is_active = 0 WHERE supplier_id = ?`).run(id);
     db.prepare('DELETE FROM supplier_items WHERE supplier_id = ?').run(id);
     db.prepare('DELETE FROM suppliers WHERE id = ?').run(id);
@@ -504,5 +627,6 @@ function start(bot) {
 module.exports = {
     PRESETS, setFetch, pick, checkBaseUrl, validateConfig, listItems, getItem, buy, getBalance, connect,
     get, list, items, save, remove, sync, syncAll, linkProduct, unlinkProduct, sellPrice, parseMarkup, markupText, markupFor, start,
+    backupsOf, sourcesFor, buyOrder, refreshProduct, addBackup, removeBackup,
     DEFAULT_FIXED_MARKUP,
 };
