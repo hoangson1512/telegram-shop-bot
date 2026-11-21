@@ -6,6 +6,22 @@ const i18n = require('../i18n');
 const { Markup } = require('telegraf');
 
 /**
+ * Gửi thông tin sản phẩm: có ảnh thì gửi ảnh kèm chú thích (quá dài thì ảnh trước, chữ sau); gửi ảnh lỗi thì gửi chữ.
+ */
+async function replyWithProduct(ctx, product, html, keyboard = {}) {
+    const productImage = require('../services/productImage');
+    try {
+        if (html.replace(/<[^>]+>/g, '').length <= productImage.CAPTION_MAX) {
+            const r = await productImage.sendWith(product.id, (photo) => ctx.replyWithPhoto(photo, { caption: html, parse_mode: 'HTML', ...keyboard }));
+            if (r) return;
+        } else {
+            await productImage.sendWith(product.id, (photo) => ctx.replyWithPhoto(photo));
+        }
+    } catch (e) { /* ảnh lỗi: vẫn gửi chữ bên dưới */ }
+    await ctx.replyWithHTML(html, keyboard);
+}
+
+/**
  * Hiện một sản phẩm cho khách (chọn số lượng, hoặc thông tin liên hệ với SP "liên hệ").
  * Dùng khi bấm sản phẩm trong danh sách và khi mở link "Mua ngay" từ kênh (/start buy_<id>).
  * Trả về false nếu sản phẩm không tồn tại hoặc đang tắt.
@@ -25,7 +41,7 @@ async function showProduct(ctx, productId) {
         if (adminUsername) buttons.push([Markup.button.url(i18n.t(lang, 'btn_contact_buy'), `https://t.me/${adminUsername}`)]);
         if (product.contact_url) buttons.push([Markup.button.url(i18n.t(lang, 'btn_zalo_hotline'), product.contact_url)]);
         buttons.push([Markup.button.callback(i18n.t(lang, 'btn_back'), 'refresh_products')]);
-        await ctx.replyWithHTML(messages.contactOnly(product, lang), Markup.inlineKeyboard(buttons));
+        await replyWithProduct(ctx, product, messages.contactOnly(product, lang), Markup.inlineKeyboard(buttons));
         return true;
     }
 
@@ -42,7 +58,7 @@ async function showProduct(ctx, productId) {
     }
 
     const maxQty = Math.min(availableStock, 10);
-    await ctx.replyWithHTML(messages.selectQuantity(product, lang), quantityKeyboard(product.id, maxQty, lang));
+    await replyWithProduct(ctx, product, messages.selectQuantity(product, lang), quantityKeyboard(product.id, maxQty, lang));
     return true;
 }
 
@@ -59,3 +75,4 @@ module.exports = (bot) => {
 };
 
 module.exports.showProduct = showProduct;
+module.exports.replyWithProduct = replyWithProduct;

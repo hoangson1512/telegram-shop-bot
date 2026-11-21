@@ -17,7 +17,7 @@ async function showPreorder(ctx, product) {
     const lang = i18n.langOf(ctx);
     const rows = [[1, 2, 3, 5].map((n) => Markup.button.callback(String(n), `preq_${product.id}_${n}`))];
     rows.push([Markup.button.callback(i18n.t(lang, 'btn_back'), 'refresh_products')]);
-    await ctx.replyWithHTML(i18n.t(lang, 'preorder_intro', {
+    await require('./productSelect').replyWithProduct(ctx, product, i18n.t(lang, 'preorder_intro', {
         name: messages.esc(i18n.productName(product, lang)), price: formatPrice(product.price),
         bal: formatPrice(wallet.getBalance(ctx.from.id)), min: formatPrice(wallet.minTopup()),
         desc: i18n.productDescription(product, lang),

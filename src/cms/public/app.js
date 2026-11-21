@@ -13,6 +13,37 @@ document.addEventListener('change', function (e) {
   for (var i = 0; i < boxes.length; i++) boxes[i].checked = all.checked;
 });
 
+// Chọn ảnh sản phẩm → thu nhỏ trên trình duyệt (tối đa 1280px, JPG) rồi đưa vào ô ẩn để gửi đi
+document.addEventListener('change', function (e) {
+  var input = e.target;
+  if (!input.matches || !input.matches('input[type=file][data-image-to]')) return;
+  var target = document.getElementById(input.getAttribute('data-image-to'));
+  var preview = document.querySelector('[data-image-preview="' + input.getAttribute('data-image-to') + '"]');
+  var file = input.files && input.files[0];
+  if (!target || !file) return;
+  if (!/^image\//.test(file.type)) { window.alert('Hãy chọn file ảnh (JPG, PNG, WEBP).'); input.value = ''; return; }
+  if (file.size > 20 * 1024 * 1024) { window.alert('Ảnh quá lớn (tối đa 20 MB).'); input.value = ''; return; }
+  var reader = new FileReader();
+  reader.onload = function () {
+    var img = new Image();
+    img.onload = function () {
+      var max = 1280, w = img.width, h = img.height;
+      if (w > max || h > max) { var r = Math.min(max / w, max / h); w = Math.round(w * r); h = Math.round(h * r); }
+      var canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      var c = canvas.getContext('2d');
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); // nền trắng cho ảnh PNG trong suốt
+      c.drawImage(img, 0, 0, w, h);
+      var data = canvas.toDataURL('image/jpeg', 0.85);
+      target.value = data;
+      if (preview) { preview.src = data; preview.hidden = false; }
+    };
+    img.onerror = function () { window.alert('Không đọc được ảnh này.'); input.value = ''; };
+    img.src = String(reader.result || '');
+  };
+  reader.readAsDataURL(file);
+});
+
 // Chọn file .txt → đọc ngay trên trình duyệt và đưa vào ô dán (máy chủ chỉ nhận chữ)
 document.addEventListener('change', function (e) {
   var input = e.target;

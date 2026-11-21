@@ -109,10 +109,14 @@ module.exports = function registerProducts(app) {
         const product = findOr404(req, res);
         if (!product) return;
         const flash = req.query.msg === 'source_added' ? { type: 'ok', text: 'Đã thêm nguồn dự phòng. Bot mua ở nguồn rẻ nhất còn hàng, nguồn này lỗi thì tự chuyển nguồn kia.' }
-            : req.query.msg === 'source_removed' ? { type: 'ok', text: 'Đã bỏ nguồn dự phòng.' } : null;
+            : req.query.msg === 'source_removed' ? { type: 'ok', text: 'Đã bỏ nguồn dự phòng.' }
+            : req.query.msg === 'image_saved' ? { type: 'ok', text: 'Đã lưu ảnh. Khách thấy ảnh khi bấm vào sản phẩm và trong tin "hàng về".' }
+            : req.query.msg === 'image_removed' ? { type: 'ok', text: 'Đã xóa ảnh sản phẩm.' } : null;
         renderForm(res, 200, {
             product, values: { ...product, is_active: String(product.is_active) }, isOwner: req.user.role === 'owner',
             flash, sourceError: req.query.err ? String(req.query.err).slice(0, 200) : null,
+            image: require('../../services/productImage').info(product.id) || null,
+            imageError: req.query.imgerr ? String(req.query.imgerr).slice(0, 200) : null,
         });
     }));
 
@@ -133,6 +137,34 @@ module.exports = function registerProducts(app) {
         if (!product) return;
         productService.setGuide(product.id, req.body.guide, req.user, req.body.guide_zh);
         res.redirect(302, '/products?msg=guide');
+    }));
+
+    // Ảnh sản phẩm (khách thấy khi bấm vào sản phẩm + tin "hàng về" trên kênh)
+    const productImage = require('../../services/productImage');
+    app.get('/products/:id/image', wrap(async (req, res) => {
+        const img = productImage.get(parseInt(req.params.id, 10));
+        if (!img) return res.status(404).end();
+        res.setHeader('Content-Type', img.mime);
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        res.end(img.data);
+    }));
+
+    app.post('/products/:id/image', ownerOnly, wrap(async (req, res) => {
+        const product = findOr404(req, res);
+        if (!product) return;
+        try {
+            productImage.set(product.id, req.body.image_data, req.user);
+            res.redirect(302, `/products/${product.id}/edit?msg=image_saved#anh`);
+        } catch (err) {
+            res.redirect(302, `/products/${product.id}/edit?imgerr=${encodeURIComponent(err.message)}#anh`);
+        }
+    }));
+
+    app.post('/products/:id/image/delete', ownerOnly, wrap(async (req, res) => {
+        const product = findOr404(req, res);
+        if (!product) return;
+        productImage.remove(product.id, req.user);
+        res.redirect(302, `/products/${product.id}/edit?msg=image_removed#anh`);
     }));
 
     // Nguồn dự phòng (một sản phẩm, nhiều nguồn) — chỉ chủ shop

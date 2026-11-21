@@ -74,6 +74,30 @@
   </form>
 </div>
 
+<% if (product) { %>
+<div class="card" id="anh">
+  <h3>🖼 Ảnh sản phẩm</h3>
+  <p class="muted small">Khách thấy ảnh khi bấm vào sản phẩm trên bot, và ảnh đi kèm tin "🛍 hàng về" đăng lên kênh. Ảnh lớn được tự thu nhỏ trước khi gửi.</p>
+  <% if (typeof imageError !== 'undefined' && imageError) { %><div class="alert alert-bad"><%= imageError %></div><% } %>
+  <div class="toolbar">
+    <img data-image-preview="image-data" class="product-thumb" alt="Ảnh sản phẩm"
+      <% if (typeof image !== 'undefined' && image) { %>src="/products/<%= product.id %>/image?v=<%= encodeURIComponent(image.updated_at) %>"<% } else { %>hidden<% } %>>
+  </div>
+  <form method="post" action="/products/<%= product.id %>/image" class="toolbar">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="image_data" id="image-data">
+    <input type="file" accept="image/jpeg,image/png,image/webp" data-image-to="image-data" aria-label="Chọn ảnh">
+    <button class="btn btn-primary" type="submit">💾 Lưu ảnh</button>
+  </form>
+  <% if (typeof image !== 'undefined' && image) { %>
+  <form method="post" action="/products/<%= product.id %>/image/delete" class="toolbar" data-confirm="Xóa ảnh của sản phẩm này?">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn btn-ghost" type="submit">🗑️ Xóa ảnh</button>
+  </form>
+  <% } %>
+</div>
+<% } %>
+
 <% if (typeof sources !== 'undefined' && sources) { %>
 <div class="card" id="nguon">
   <h3>🔗 Nguồn hàng của sản phẩm này</h3>

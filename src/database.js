@@ -237,6 +237,16 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_stock_batches_product ON stock_batches(product_id);
 `);
+// Ảnh sản phẩm (lưu trong database để bản sao lưu có luôn ảnh); tg_file_id = mã ảnh Telegram đã gửi, gửi lại không phải tải lên
+db.exec(`
+  CREATE TABLE IF NOT EXISTS product_images (
+    product_id INTEGER PRIMARY KEY,
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL,
+    tg_file_id TEXT,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+`);
 try { db.exec('ALTER TABLE stock ADD COLUMN cost INTEGER'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE stock ADD COLUMN batch_id INTEGER'); } catch (e) { /* already exists */ }
 

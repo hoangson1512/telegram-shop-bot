@@ -44,17 +44,42 @@ async function post(bot, text, extra = {}) {
     }
 }
 
-/** Đăng "hàng về" kèm nút Mua ngay (mở thẳng sản phẩm trong bot) khi có hàng mới. */
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const UNIT = { Account: 'tài khoản', Key: 'mã', Link: 'link' };
+
+/** Nội dung tin "hàng về": tên, mô tả, giá, số VỪA THÊM, số còn. */
+function restockText(product, added) {
+    const desc = i18n.productDescription(product, 'vi');
+    const stock = product.supplier_id ? (product.supplier_stock || 0) : (product.stock_count || product.display_stock || 0);
+    const unit = UNIT[product.type] || 'sản phẩm';
+    return `🛍 ✨ <b>${esc(product.name)}</b>\n` +
+        (desc ? `📝 ${desc}\n` : '') +
+        `💰 Giá: <b>${formatPrice(product.price)}</b>\n` +
+        `✅ Vừa thêm: <b>${added}</b> ${unit}\n` +
+        `📦 Còn: ${stock}\n\n` +
+        `👇 Bấm nút dưới đây để mua ngay.`;
+}
+
+/** Đăng "hàng về" (kèm ảnh sản phẩm nếu có) + nút Mua ngay mở thẳng sản phẩm trong bot. */
 async function notifyRestock(bot, productId, added) {
     if (!on('notify_restock') || !added) return false;
     const product = require('./productService').getById(productId);
     if (!product || !product.is_active) return false;
+    const t = target();
+    if (!t) return false;
     const username = bot.botInfo && bot.botInfo.username;
-    const text = `🆕 HÀNG VỀ: ${product.name}\n💵 Giá: ${formatPrice(product.price)}\n📦 Còn: ${product.stock_count}`;
-    const extra = username
+    const kb = username
         ? Markup.inlineKeyboard([[Markup.button.url('🛒 Mua ngay', `https://t.me/${username}?start=buy_${product.id}`)]])
         : {};
-    return post(bot, text, extra);
+    const text = restockText(product, added);
+    try {
+        const sentPhoto = await require('./productImage').sendWith(product.id,
+            (photo) => bot.telegram.sendPhoto(t.chatId, photo, { ...t.extra, caption: text, parse_mode: 'HTML', ...kb }));
+        if (sentPhoto) return true;
+    } catch (err) {
+        console.error('📣 Không đăng được ảnh hàng về, đăng chữ:', err.message);
+    }
+    return post(bot, text, { parse_mode: 'HTML', ...kb });
 }
 
 const MEMBER = ['creator', 'administrator', 'member'];
@@ -108,4 +133,4 @@ function forceJoinMiddleware(bot = null) {
     };
 }
 
-module.exports = { target, joinLink, post, notifyRestock, forceJoinMiddleware };
+module.exports = { target, joinLink, post, notifyRestock, restockText, forceJoinMiddleware };

@@ -485,6 +485,9 @@ function removeBackup(productId, backupId, actor) {
 async function sync(supplierId) {
     const s = get(supplierId);
     if (!s) throw new Error('Không tìm thấy nguồn.');
+    // Số còn trước khi đồng bộ (để biết món nào vừa có hàng lại → báo "hàng về")
+    const before = new Map(db.prepare(`SELECT id, COALESCE(supplier_stock, 0) AS st FROM products
+        WHERE supplier_id = ? OR id IN (SELECT product_id FROM product_sources WHERE supplier_id = ?)`).all(s.id, s.id).map((r) => [r.id, r.st]));
     try {
         const all = await listItems(s);
         if (all) {
@@ -524,7 +527,13 @@ async function sync(supplierId) {
             try { balance = await getBalance(s); } catch (e) { /* số dư không bắt buộc */ }
         }
         db.prepare('UPDATE suppliers SET last_sync_at = CURRENT_TIMESTAMP, last_error = NULL, balance = ? WHERE id = ?').run(balance, s.id);
-        return { ok: true, items: all ? all.length : linked.length, linked: linked.length, balance };
+        // Món đang bán vừa từ HẾT hàng thành CÓ hàng
+        const restocked = [];
+        for (const [pid, old] of before) {
+            const p = db.prepare('SELECT supplier_stock, is_active FROM products WHERE id = ?').get(pid);
+            if (p && p.is_active && old <= 0 && (p.supplier_stock || 0) > 0) restocked.push({ productId: pid, added: p.supplier_stock });
+        }
+        return { ok: true, items: all ? all.length : linked.length, linked: linked.length, balance, restocked };
     } catch (err) {
         db.prepare('UPDATE suppliers SET last_sync_at = CURRENT_TIMESTAMP, last_error = ? WHERE id = ?').run(err.message.slice(0, 300), s.id);
         return { ok: false, error: err.message };
@@ -611,12 +620,34 @@ function remove(id, actor) {
     require('./auditService').log(actor, 'xoa-nguon-si', { id });
 }
 
+const RESTOCK_GAP_MS = 60 * 60 * 1000; // mỗi món báo "hàng về" tối đa 1 lần / giờ (nguồn lên xuống liên tục không spam kênh)
+
+/**
+ * Sau khi đồng bộ: giao các đơn đặt trước (nguồn có hàng lại), rồi đăng "hàng về" lên kênh cho món vừa có hàng.
+ * `results`: kết quả sync() (một hoặc nhiều nguồn).
+ */
+async function afterSync(bot, results) {
+    if (!bot) return;
+    await require('./preorderService').deliverSupplierWaiting(bot);
+    const settings = require('./settingsService');
+    const seen = new Set();
+    for (const r of [].concat(results || [])) {
+        for (const ev of (r && r.restocked) || []) {
+            if (seen.has(ev.productId)) continue;
+            seen.add(ev.productId);
+            const key = 'restock_at_' + ev.productId;
+            if (Date.now() - (parseInt(settings.get(key, '0'), 10) || 0) < RESTOCK_GAP_MS) continue;
+            if (await require('./channelService').notifyRestock(bot, ev.productId, ev.added)) settings.set(key, String(Date.now()));
+        }
+    }
+}
+
 /** Đồng bộ định kỳ (mặc định 5 phút). */
 function start(bot) {
     const minutes = Math.max(2, parseInt(require('./settingsService').get('supplier_sync_minutes', '5'), 10) || 5);
-    // Đồng bộ xong: nguồn có hàng lại → tự giao các đơn đặt trước
+    // Đồng bộ xong: nguồn có hàng lại → tự giao các đơn đặt trước, rồi báo "hàng về" lên kênh
     const run = () => syncAll()
-        .then(() => require('./preorderService').deliverSupplierWaiting(bot))
+        .then((results) => afterSync(bot, results))
         .catch((e) => console.error('🔗 Lỗi đồng bộ nguồn sỉ:', e.message));
     setTimeout(run, 15000);
     setInterval(run, minutes * 60 * 1000);
@@ -627,6 +658,6 @@ function start(bot) {
 module.exports = {
     PRESETS, setFetch, pick, checkBaseUrl, validateConfig, listItems, getItem, buy, getBalance, connect,
     get, list, items, save, remove, sync, syncAll, linkProduct, unlinkProduct, sellPrice, parseMarkup, markupText, markupFor, start,
-    backupsOf, sourcesFor, buyOrder, refreshProduct, addBackup, removeBackup,
+    backupsOf, sourcesFor, buyOrder, refreshProduct, addBackup, removeBackup, afterSync,
     DEFAULT_FIXED_MARKUP,
 };

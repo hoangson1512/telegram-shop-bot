@@ -600,8 +600,9 @@ Khách có thể đã chặn bot, hãy liên hệ khách (Zalo/Telegram).`);
             if (lines.length === 0) return ctx.reply('❌ Không có dữ liệu.');
 
             productService.addStock(state.productId, lines);
-            require('../services/channelService').notifyRestock(bot, state.productId, lines.length).catch(() => {});
+            // Giao đơn đang chờ hàng trước, rồi mới báo "hàng về" lên kênh (số còn đúng)
             require('./paymentConfirm').deliverWaitingPaid(bot, state.productId)
+                .then(() => require('../services/channelService').notifyRestock(bot, state.productId, lines.length).catch(() => {}))
                 .then(() => require('../services/stockAlert').check(bot, state.productId))
                 .catch((e) => console.error('Không tự giao đơn chờ hàng:', e.message));
             const product = productService.getById(state.productId);

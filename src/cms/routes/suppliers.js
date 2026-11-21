@@ -67,6 +67,7 @@ module.exports = function registerSuppliers(app) {
         }
         await sup.connect(s); // báo nguồn biết bot nào dùng key (nguồn nào có bước này)
         const r = await sup.sync(s.id); // thêm xong kiểm tra kết nối ngay
+        if (r.ok) await sup.afterSync(req.app.locals.bot, r).catch(() => {}); // giao đơn đặt trước + báo "hàng về"
         back(res, s.id, r.ok ? `sync=ok&n=${r.items}` : `sync=fail&err=${encodeURIComponent(r.error)}`);
     }));
 
@@ -85,6 +86,7 @@ module.exports = function registerSuppliers(app) {
             return renderOne(req, res, s, 400, { error: err.message });
         }
         const r = await sup.sync(s.id);
+        if (r.ok) await sup.afterSync(req.app.locals.bot, r).catch(() => {}); // giao đơn đặt trước + báo "hàng về"
         back(res, s.id, r.ok ? `sync=ok&n=${r.items}` : `sync=fail&err=${encodeURIComponent(r.error)}`);
     }));
 
@@ -93,6 +95,7 @@ module.exports = function registerSuppliers(app) {
         const s = load(req, res);
         if (!s) return;
         const r = await sup.sync(s.id);
+        if (r.ok) await sup.afterSync(req.app.locals.bot, r).catch(() => {}); // giao đơn đặt trước + báo "hàng về"
         back(res, s.id, r.ok ? `sync=ok&n=${r.items}` : `sync=fail&err=${encodeURIComponent(r.error)}`);
     }));
 

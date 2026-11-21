@@ -45,7 +45,7 @@
     <% products.forEach(function (p) { %>
       <tr>
         <% if (isOwner) { %><td><input type="checkbox" name="ids" value="<%= p.id %>" form="bulk" aria-label="Chọn <%= p.name %>"></td><% } %>
-        <td><span class="icon-btn"><%= p.emoji || '📦' %></span></td>
+        <td><% if (p.image_at) { %><img class="thumb-xs" src="/products/<%= p.id %>/image?v=<%= encodeURIComponent(p.image_at) %>" alt=""><% } else { %><span class="icon-btn"><%= p.emoji || '📦' %></span><% } %></td>
         <td>
           <div class="cell-title"><%= p.name %></div>
           <% if (p.description) { %><div class="cell-sub"><%= p.description %></div><% } %>
