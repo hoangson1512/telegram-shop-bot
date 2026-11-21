@@ -115,7 +115,7 @@
         <label>ID chủ đề/Topic (không bắt buộc)<input name="channel_topic_id" inputmode="numeric" maxlength="10" value="<%= cfg.channel.topic %>"></label>
       </div>
       <label class="checkbox"><input type="checkbox" name="force_join" value="1" <%= cfg.channel.forceJoin ? 'checked' : '' %>> Bắt buộc khách tham gia kênh/nhóm mới dùng được bot</label>
-      <label class="checkbox"><input type="checkbox" name="notify_restock" value="1" <%= cfg.channel.notifyRestock ? 'checked' : '' %>> Đăng "Hàng về" kèm nút 🛒 Mua ngay vào kênh mỗi khi thêm hàng</label>
+      <label class="checkbox"><input type="checkbox" name="notify_restock" value="1" <%= cfg.channel.notifyRestock ? 'checked' : '' %>> Đăng "Hàng về" kèm nút 🛒 Mua ngay vào kênh mỗi khi thêm hàng (khách đã dùng bot luôn được nhắn riêng, không cần bật)</label>
       <label class="checkbox"><input type="checkbox" name="broadcast_to_channel" value="1" <%= cfg.channel.broadcastToChannel ? 'checked' : '' %>> Gửi kèm thông báo hàng loạt vào kênh</label>
       <div class="actions"><button class="btn btn-primary" type="submit">Lưu kênh</button></div>
     </form>

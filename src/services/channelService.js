@@ -60,13 +60,18 @@ function restockText(product, added) {
         `👇 Bấm nút dưới đây để mua ngay.`;
 }
 
-/** Đăng "hàng về" (kèm ảnh sản phẩm nếu có) + nút Mua ngay mở thẳng sản phẩm trong bot. */
+/**
+ * Hàng về: LUÔN nhắn riêng cho mọi khách đã dùng bot (chạy nền), và đăng lên kênh nếu bật trong Cài đặt.
+ * Trả về true nếu đã báo (khách hoặc kênh).
+ */
 async function notifyRestock(bot, productId, added) {
-    if (!on('notify_restock') || !added) return false;
+    if (!added) return false;
     const product = require('./productService').getById(productId);
     if (!product || !product.is_active) return false;
+    require('./restockNotify').enqueue(bot, productId, added);
+    if (!on('notify_restock')) return true;
     const t = target();
-    if (!t) return false;
+    if (!t) return true; // chưa khai báo kênh: khách vẫn được báo riêng
     const username = bot.botInfo && bot.botInfo.username;
     const kb = username
         ? Markup.inlineKeyboard([[Markup.button.url('🛒 Mua ngay', `https://t.me/${username}?start=buy_${product.id}`)]])
@@ -79,7 +84,8 @@ async function notifyRestock(bot, productId, added) {
     } catch (err) {
         console.error('📣 Không đăng được ảnh hàng về, đăng chữ:', err.message);
     }
-    return post(bot, text, { parse_mode: 'HTML', ...kb });
+    await post(bot, text, { parse_mode: 'HTML', ...kb });
+    return true;
 }
 
 const MEMBER = ['creator', 'administrator', 'member'];

@@ -637,7 +637,8 @@ async function afterSync(bot, results) {
             seen.add(ev.productId);
             const key = 'restock_at_' + ev.productId;
             if (Date.now() - (parseInt(settings.get(key, '0'), 10) || 0) < RESTOCK_GAP_MS) continue;
-            if (await require('./channelService').notifyRestock(bot, ev.productId, ev.added)) settings.set(key, String(Date.now()));
+            await require('./channelService').notifyRestock(bot, ev.productId, ev.added);
+            settings.set(key, String(Date.now()));
         }
     }
 }

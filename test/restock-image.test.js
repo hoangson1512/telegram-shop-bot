@@ -134,10 +134,38 @@ test('nguồn sỉ: món từ HẾT hàng → CÓ hàng thì tự đăng "hàng 
   assert.ok(!sent.some((x) => x.id === CHANNEL));
 });
 
-test('tắt "hàng về" trong Cài đặt thì không đăng gì', async () => {
+test('tắt "hàng về" trong Cài đặt thì không đăng KÊNH (khách vẫn được nhắn riêng)', async () => {
+  await require('../src/services/restockNotify').idle();
   settings.set('notify_restock', '0');
   sent.length = 0;
-  assert.strictEqual(await channel.notifyRestock(bot, pid, 3), false);
-  assert.strictEqual(sent.length, 0);
+  await channel.notifyRestock(bot, pid, 3);
+  await require('../src/services/restockNotify').idle();
+  assert.ok(!sent.some((s) => s.id === CHANNEL));
   settings.set('notify_restock', '1');
+});
+
+test('hàng về: nhắn riêng MỌI khách (đúng ngôn ngữ, có ảnh, nút Mua ngay mở sản phẩm); chủ shop không nhận; khách chặn bot thì bỏ qua', async () => {
+  const rn = require('../src/services/restockNotify');
+  rn.configure({ sleep: async () => {} });
+  await rn.idle();
+  db.prepare("INSERT OR IGNORE INTO users (telegram_id, full_name, language) VALUES (800, 'Lan', 'vi'), (801, 'Li', 'zh'), (802, 'Chan bot', 'vi'), (111, 'Chu shop', 'vi')").run();
+  const realPhoto = telegram.sendPhoto;
+  telegram.sendPhoto = async (id, photo, extra) => { if (String(id) === '802') { const e = new Error('Forbidden: bot was blocked by the user'); e.code = 403; throw e; } return realPhoto(id, photo, extra); };
+  sent.length = 0;
+  await channel.notifyRestock(bot, pid, 20);
+  const r = await rn.idle();
+  telegram.sendPhoto = realPhoto;
+  const vi = sent.find((s) => s.id === '800');
+  assert.ok(vi && vi.kind === 'photo', 'khách vi nhận ảnh');
+  assert.ok(/HÀNG MỚI VỀ/.test(vi.extra.caption) && /Số lượng vừa nhập: <b>20<\/b> tài khoản/.test(vi.extra.caption) && /Tồn kho hiện tại/.test(vi.extra.caption));
+  assert.ok(JSON.stringify(vi.extra.reply_markup).includes(`"product_${pid}"`), 'nút mở thẳng sản phẩm trong bot');
+  const zh = sent.find((s) => s.id === '801');
+  assert.ok(zh && /新货到/.test(zh.extra.caption) && /立即购买/.test(JSON.stringify(zh.extra.reply_markup)));
+  assert.ok(/\$2\.59/.test(zh.extra.caption), 'khách 中文 thấy giá USD');
+  assert.ok(!sent.some((s) => s.id === '111' && s.kind === 'photo' && /HÀNG MỚI VỀ/.test(s.extra.caption || '')), 'chủ shop không nhận');
+  assert.strictEqual(r.failed, 1, 'khách chặn bot: bỏ qua, không làm dừng');
+  assert.ok(r.sent >= 2);
+  // ảnh chỉ tải lên 1 lần, các khách sau dùng mã ảnh
+  const photos = sent.filter((s) => s.kind === 'photo' && s.id !== CHANNEL);
+  assert.ok(photos.slice(1).every((s) => typeof s.photo === 'string'));
 });

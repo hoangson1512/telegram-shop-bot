@@ -139,6 +139,16 @@ const vi = {
     wallet_err_insufficient: (v) => `Số dư không đủ (cần ${v.need}, hiện có ${v.have}).`,
     topup_hint: '\n\nNạp thêm bằng lệnh /nap [số tiền], ví dụ: /nap 50000',
 
+    // Hàng về: nhắn riêng cho mọi khách
+    restock_dm: (v) => `🔔 <b>HÀNG MỚI VỀ</b>\n\n` +
+        `✅ Sản phẩm: <b>${v.name}</b>\n` +
+        (v.desc ? `📝 ${v.desc}\n` : '') +
+        `🛒 Số lượng vừa nhập: <b>${v.added}</b> ${v.unit}\n` +
+        `💲 Giá: <b>${v.price}</b>\n` +
+        `📦 Tồn kho hiện tại: ${v.stock}\n\n` +
+        `👇 Bấm nút dưới để mua ngay!`,
+    btn_buy_now: '🛒 Mua ngay',
+
     // Đặt trước khi hết hàng (trả bằng ví)
     label_preorder: ' (⏳ Hết — đặt trước)',
     preorder_intro: (v) => `⏳ <b>${v.name}</b> đang hết hàng.\n` + (v.desc ? `📝 ${v.desc}\n` : '') + `💵 Giá: <b>${v.price}</b>\n\n` +
@@ -399,6 +409,16 @@ const zh = {
     wallet_err_insufficient: (v) => `余额不足（需要 ${v.need}，当前 ${v.have}）。`,
     topup_hint: '\n\n使用 /nap [金额] 充值，例如：/nap 50000',
 
+    // 新货到货通知
+    restock_dm: (v) => `🔔 <b>新货到！</b>\n\n` +
+        `✅ 商品：<b>${v.name}</b>\n` +
+        (v.desc ? `📝 ${v.desc}\n` : '') +
+        `🛒 本次到货：<b>${v.added}</b> 个\n` +
+        `💲 价格：<b>${v.price}</b>\n` +
+        `📦 当前库存：${v.stock}\n\n` +
+        `👇 点击下方按钮立即购买！`,
+    btn_buy_now: '🛒 立即购买',
+
     // 缺货预订（用钱包余额支付）
     label_preorder: '（⏳ 缺货 — 可预订）',
     preorder_intro: (v) => `⏳ <b>${v.name}</b> 暂时缺货。\n` + (v.desc ? `📝 ${v.desc}\n` : '') + `💵 价格：<b>${v.price}</b>\n\n` +
@@ -574,7 +594,7 @@ function moneyZh(text, withVnd = false) {
 }
 
 // Câu chỉ để XEM giá (không chuyển tiền ngay) → chỉ hiện USD cho gọn
-const USD_ONLY_KEYS = new Set(['select_quantity', 'contact_only', 'btn_pay_wallet', 'btn_pay_order', 'only_left', 'my_orders_btn']);
+const USD_ONLY_KEYS = new Set(['select_quantity', 'contact_only', 'btn_pay_wallet', 'btn_pay_order', 'only_left', 'my_orders_btn', 'restock_dm']);
 
 /** Dịch một câu. Thiếu bản dịch thì dùng tiếng Việt. */
 function t(lang, key, vars = {}) {
