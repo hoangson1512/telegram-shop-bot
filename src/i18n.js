@@ -59,6 +59,14 @@ const vi = {
     kb_topup: '💵 Nạp tiền',
     kb_menu: '🏠 Menu',
     kb_support: '💬 Hỗ trợ',
+    btn_topup_custom: '✍️ Nhập số tiền khác',
+    btn_cancel_action: '❌ Hủy thao tác',
+    topup_ask: (v) => `✍️ <b>NHẬP SỐ TIỀN</b>
+
+Nhập số tiền muốn nạp, ví dụ: <code>150000</code>
+<i>(từ ${v.min} đến ${v.max})</i>`,
+    topup_ask_again: (v) => `❌ Số tiền chưa đúng. Nhập số từ ${v.min} đến ${v.max}, ví dụ: <code>150000</code>`,
+    action_cancelled: '❌ Đã hủy thao tác.',
     home_topup: (v) => `💵 <b>Nạp tiền vào ví</b>
 
 Chọn số tiền muốn nạp (tối thiểu ${v.min}), hoặc gõ <code>/nap số_tiền</code>, ví dụ <code>/nap 150000</code>.`,
@@ -346,6 +354,14 @@ const zh = {
     kb_topup: '💵 充值',
     kb_menu: '🏠 主菜单',
     kb_support: '💬 客服',
+    btn_topup_custom: '✍️ 输入其他金额',
+    btn_cancel_action: '❌ 取消操作',
+    topup_ask: (v) => `✍️ <b>输入金额</b>
+
+请输入充值金额，例如：<code>150000</code>
+<i>（${v.min} 至 ${v.max}）</i>`,
+    topup_ask_again: (v) => `❌ 金额不正确。请输入 ${v.min} 至 ${v.max} 之间的数字，例如：<code>150000</code>`,
+    action_cancelled: '❌ 已取消操作。',
     home_topup: (v) => `💵 <b>充值到钱包</b>
 
 请选择充值金额（最低 ${v.min}），或输入 <code>/nap 金额</code>，例如 <code>/nap 150000</code>。`,

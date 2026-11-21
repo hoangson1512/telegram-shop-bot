@@ -83,8 +83,47 @@ function sendTopup(ctx) {
     const label = (a) => (lang === 'zh' ? i18n.moneyZh(formatPrice(a), true) : formatPrice(a));
     const rows = [];
     for (let i = 0; i < amounts.length; i += 2) rows.push(amounts.slice(i, i + 2).map((a) => Markup.button.callback(label(a), `nap_${a}`)));
+    rows.push([Markup.button.callback(i18n.t(lang, 'btn_topup_custom'), 'home_topup_custom')]);
     rows.push(backRow(lang));
     return ctx.replyWithHTML(i18n.t(lang, 'home_topup', { min: formatPrice(min) }), Markup.inlineKeyboard(rows));
+}
+
+const range = () => ({ min: formatPrice(wallet.minTopup()), max: formatPrice(wallet.MAX_TOPUP) });
+const cancelKb = (lang) => Markup.inlineKeyboard([[Markup.button.callback(i18n.t(lang, 'btn_cancel_action'), 'home_topup_cancel')]]);
+
+/** "✍️ Nhập số tiền khác": bot chờ khách gõ số tiền (tin nhắn kế tiếp). */
+function askTopupAmount(ctx) {
+    const lang = i18n.langOf(ctx);
+    ctx.session = ctx.session || {};
+    ctx.session.awaitTopup = true;
+    return ctx.replyWithHTML(i18n.t(lang, 'topup_ask', range()), cancelKb(lang));
+}
+
+/** Đọc số tiền khách gõ: "150000", "150.000", "150,000", "150k", "1tr", "1.5tr". NaN nếu không đọc được. */
+function parseAmount(raw) {
+    const s = String(raw || '').trim().toLowerCase().replace(/\s+/g, '').replace(/(đ|vnd|vnđ|d)$/, '');
+    let m = s.match(/^(\d+(?:[.,]\d+)?)(k|nghìn|ngàn)$/);
+    if (m) return Math.round(parseFloat(m[1].replace(',', '.')) * 1000);
+    m = s.match(/^(\d+(?:[.,]\d+)?)(tr|triệu|m)$/);
+    if (m) return Math.round(parseFloat(m[1].replace(',', '.')) * 1000000);
+    if (/^\d{1,3}([.,]\d{3})+$/.test(s)) return parseInt(s.replace(/[.,]/g, ''), 10);
+    if (/^\d{1,12}$/.test(s)) return parseInt(s, 10);
+    return NaN;
+}
+
+/** Khách đang được hỏi số tiền nạp: xử lý tin nhắn. true = đã xử lý. */
+async function handleTopupAmount(ctx, text) {
+    if (!ctx.session || !ctx.session.awaitTopup) return false;
+    if (text.startsWith('/')) { ctx.session.awaitTopup = false; return false; } // gõ lệnh khác: bỏ chờ
+    const lang = i18n.langOf(ctx);
+    const amount = parseAmount(text);
+    if (!(Number.isSafeInteger(amount) && amount >= wallet.minTopup() && amount <= wallet.MAX_TOPUP)) {
+        await ctx.replyWithHTML(i18n.t(lang, 'topup_ask_again', range()), cancelKb(lang));
+        return true;
+    }
+    ctx.session.awaitTopup = false;
+    await require('./nap').sendTopup(ctx, amount); // QR đúng số tiền + nội dung NAPxxxxxx
+    return true;
 }
 
 function sendSupport(ctx) {
@@ -131,10 +170,22 @@ const answer = async (ctx) => { try { await ctx.answerCbQuery(); } catch (e) { /
 module.exports = (bot) => {
     // Nút ở thanh dưới cùng (đăng ký trước các bộ xử lý tin nhắn khác)
     bot.on('text', async (ctx, next) => {
-        const what = quickAction(String((ctx.message && ctx.message.text) || '').trim());
-        if (!what) return next();
-        if (ctx.session) ctx.session.warrantyNote = null;
-        return runQuick(ctx, what);
+        const text = String((ctx.message && ctx.message.text) || '').trim();
+        const what = quickAction(text);
+        if (what) {
+            if (ctx.session) { ctx.session.warrantyNote = null; ctx.session.awaitTopup = false; }
+            return runQuick(ctx, what);
+        }
+        if (await handleTopupAmount(ctx, text)) return;
+        return next();
+    });
+
+    bot.action('home_topup_custom', async (ctx) => { await answer(ctx); return askTopupAmount(ctx); });
+    bot.action('home_topup_cancel', async (ctx) => {
+        await answer(ctx);
+        if (ctx.session) ctx.session.awaitTopup = false;
+        try { await ctx.editMessageReplyMarkup(undefined); } catch (e) { /* bỏ qua */ }
+        return ctx.reply(i18n.t(i18n.langOf(ctx), 'action_cancelled'), Markup.inlineKeyboard([backRow(i18n.langOf(ctx))]));
     });
 
     bot.action('home', async (ctx) => { await answer(ctx); return sendHome(ctx); });
@@ -150,3 +201,4 @@ module.exports.sendStart = sendStart;
 module.exports.homeKeyboard = homeKeyboard;
 module.exports.replyKeyboard = replyKeyboard;
 module.exports.quickAction = quickAction;
+module.exports.parseAmount = parseAmount;

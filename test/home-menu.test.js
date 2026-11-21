@@ -61,8 +61,8 @@ const press = async (data, uid) => {
   await a.fn(ctx);
   return ctx;
 };
-const type = async (text, uid) => {
-  const ctx = ctxFor(uid, { message: { text } });
+const type = async (text, uid, session) => {
+  const ctx = ctxFor(uid, { message: { text }, ...(session ? { session } : {}) });
   let i = 0;
   const handlers = H.on.filter((x) => x.ev === 'text');
   const next = async () => { const hh = handlers[i++]; if (hh) await hh.fn(ctx, next); };
@@ -188,6 +188,50 @@ test('khách 中文: lời chào + tên nút + nội dung tự dịch (giữ {na
   assert.ok(/第一步/.test(all(await press(`mb_${id}`, 501))));
   const w = await type('💰 我的钱包', 501);
   assert.ok(/余额/.test(all(w)));
+});
+
+test('nạp tiền "✍️ Nhập số tiền khác": khách gõ số → QR đúng số tiền + nội dung NAPxxxxxx; gõ sai thì hỏi lại; hủy được', async () => {
+  const paymentService = require('../src/services/paymentService');
+  const qrCalls = [];
+  const orig = paymentService.generateQRImage;
+  paymentService.generateQRImage = async (amount, content, bank) => { qrCalls.push({ amount, content }); return orig.call(paymentService, amount, content, bank); };
+  const session = {};
+  try {
+    let ctx = await press('home_topup', 502);
+    assert.ok(kb(ctx).includes('home_topup_custom') && /Nhập số tiền khác/.test(kb(ctx)));
+    const a = H.actions.find((x) => x.pattern === 'home_topup_custom');
+    ctx = ctxFor(502, { callbackQuery: { data: 'home_topup_custom' }, session });
+    await a.fn(ctx);
+    assert.ok(/NHẬP SỐ TIỀN/.test(all(ctx)) && /150000/.test(all(ctx)) && kb(ctx).includes('home_topup_cancel'));
+    // gõ sai / dưới mức tối thiểu → hỏi lại, chưa tạo lệnh nạp
+    ctx = await type('abc', 502, session);
+    assert.ok(/chưa đúng/.test(all(ctx)));
+    ctx = await type('20000', 502, session);
+    assert.ok(/chưa đúng/.test(all(ctx)));
+    assert.strictEqual(qrCalls.length, 0);
+    // gõ đúng (cả kiểu 150.000 / 150k) → QR
+    ctx = await type('150.000', 502, session);
+    assert.strictEqual(ctx.log.photos.length, 1, 'gửi ảnh QR');
+    const cap = ctx.log.photos[0].o.caption;
+    const code = (cap.match(/NAP[A-Z0-9]{6}/) || [])[0];
+    assert.ok(code && /150\.000đ/.test(cap), cap);
+    assert.deepStrictEqual(qrCalls[0], { amount: 150000, content: code }, 'QR chứa đúng số tiền + nội dung chuyển khoản');
+    const payload = paymentService.buildVietQRPayload({ bin: '963388', account: '0123456789', amount: 150000, content: code });
+    assert.ok(payload.includes('150000') && payload.includes(code), 'chuỗi VietQR có số tiền và mã nạp');
+    assert.strictEqual(db.prepare('SELECT amount_requested FROM topups WHERE code = ?').get(code).amount_requested, 150000);
+    assert.strictEqual(session.awaitTopup, false, 'xong thì thôi chờ');
+    ctx = await type('xin chào', 502, session);
+    assert.strictEqual(ctx.log.replies.length + ctx.log.photos.length, 0, 'tin sau không bị coi là số tiền');
+    // "150k" + hủy thao tác
+    await a.fn(ctxFor(502, { callbackQuery: { data: 'home_topup_custom' }, session }));
+    const c = H.actions.find((x) => x.pattern === 'home_topup_cancel');
+    ctx = ctxFor(502, { callbackQuery: { data: 'home_topup_cancel' }, session, editMessageReplyMarkup: async () => {} });
+    await c.fn(ctx);
+    assert.ok(/Đã hủy/.test(all(ctx)) && session.awaitTopup === false);
+  } finally { paymentService.generateQRImage = orig; }
+  const { parseAmount } = require('../src/commands/home');
+  assert.deepStrictEqual(['150000', '150.000', '150,000', '150k', '1tr', '1.5tr', '200000đ', 'abc'].map(parseAmount),
+    [150000, 150000, 150000, 150000, 1000000, 1500000, 200000, NaN]);
 });
 
 test('/menu mở menu chính', async () => {
