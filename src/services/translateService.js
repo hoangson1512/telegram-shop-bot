@@ -96,6 +96,8 @@ async function fillMissing() {
         ['products', 'guide', 'guide_zh', 'guide_zh_src', 'is_active = 1'],
         ['products', 'promotion', 'promotion_zh', 'promotion_zh_src', 'is_active = 1'],
         ['products', 'description', 'description_zh', 'description_zh_src', 'is_active = 1'],
+        ['menu_buttons', 'label', 'label_zh', 'label_zh_src', 'active = 1'],
+        ['menu_buttons', 'content', 'content_zh', 'content_zh_src', 'active = 1'],
         ['categories', 'name', 'name_zh', 'name_zh_src', '1 = 1'],
     ];
     for (const [table, col, zh, srcCol, where] of fields) {
@@ -108,6 +110,18 @@ async function fillMissing() {
             const out = await translate(r.v, 'zh');
             if (!out) continue;
             db.prepare(`UPDATE ${table} SET ${zh} = ?, ${srcCol} = ? WHERE id = ?`).run(out, r.v, r.id);
+            n++;
+        }
+    }
+    // Lời chào chủ shop tự viết (chưa gõ bản tiếng Trung): dịch, giữ nguyên chỗ trống {name} {shop}
+    const settings = require('./settingsService');
+    const welcome = String(settings.get('welcome_text', '') || '').trim();
+    if (welcome && !String(settings.get('welcome_text_zh', '') || '').trim() && settings.get('welcome_text_zh_auto_src', '') !== welcome) {
+        const masked = welcome.replace(/\{name\}/g, '⟦1⟧').replace(/\{shop\}/g, '⟦2⟧');
+        const out = await translate(masked, 'zh');
+        if (out) {
+            settings.set('welcome_text_zh_auto', out.replace(/⟦\s*1\s*⟧/g, '{name}').replace(/⟦\s*2\s*⟧/g, '{shop}'));
+            settings.set('welcome_text_zh_auto_src', welcome);
             n++;
         }
     }

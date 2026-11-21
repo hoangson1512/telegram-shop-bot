@@ -25,7 +25,9 @@ function itemsBlock(items, product, lang = 'vi', { title = true } = {}) {
  * Tin nhắn gửi KHÁCH. Tham số cuối `lang` ('vi' | 'zh', mặc định 'vi'); câu chữ nằm trong src/i18n.js.
  */
 const messages = {
-    welcome: (name, lang = 'vi') => i18n.t(lang, 'welcome', { name: esc(name), shop: esc(shop()) }),
+    // Lời chào chủ shop tự viết (trang quản lý → Menu bot); chưa viết thì dùng lời chào mặc định
+    welcome: (name, lang = 'vi') => require('../services/menuService').welcomeText(lang, { name, shop: shop() })
+        || i18n.t(lang, 'welcome', { name: esc(name), shop: esc(shop()) }),
 
     accountInfo: (user, lang = 'vi') => i18n.t(lang, 'account_info', {
         id: user.telegram_id, name: user.full_name, balance: formatPrice(user.balance || 0), created: user.created_at,

@@ -34,19 +34,34 @@ const vi = {
     error: '❌ Đã xảy ra lỗi. Vui lòng thử lại sau.',
 
     welcome: (v) =>
-        `👋 Chào mừng <b>${v.name}</b> đến với <b>${v.shop}</b>!\n\n` +
-        `🛒 Chuyên cung cấp tài khoản Premium giá rẻ\n\n` +
-        `📋 <b>Danh sách lệnh:</b>\n` +
-        `/start — 🔄 Bắt đầu / Khởi động lại\n` +
-        `/menu — 👤 Thông tin tài khoản\n` +
-        `/product — 📦 Danh sách sản phẩm\n` +
-        `/nap — 💰 Nạp số dư\n` +
-        `/checkpay — 🔍 Kiểm tra thanh toán\n` +
-        `/donhang — 📦 Đơn đã mua (xem lại tài khoản)\n` +
-        `/baohanh — 🛠 Bảo hành đơn đã mua\n` +
-        `/support — 🆘 Hỗ trợ\n` +
-        `/myid — 🆔 Lấy ID của bạn\n` +
-        `/lang — 🌐 Đổi ngôn ngữ / 切换语言`,
+        `👋 Chào mừng <b>${v.name}</b> đến với <b>${v.shop}</b>!
+` +
+        `🛒 Chuyên cung cấp tài khoản Premium giá rẻ
+` +
+        `✅ Thanh toán tự động 24/7 — trả tiền xong nhận hàng ngay`,
+    // Menu chính (nút bấm)
+    home_balance: (v) => `💰 Số dư của bạn: <b>${v.bal}</b>`,
+    home_choose: 'Chọn mục bên dưới 👇',
+    home_kb_hint: (v) => `👋 Chào <b>${v.name}</b>!
+⌨️ Menu nhanh luôn nằm ở thanh dưới cùng — bấm là đi, khỏi kéo lên tìm.`,
+    btn_home_buy: '🛒 Mua hàng',
+    btn_home_wallet: '💰 Ví của tôi',
+    btn_home_topup: '💵 Nạp tiền',
+    btn_home_orders: '🎁 Đơn hàng của tôi',
+    btn_home_warranty: '🛡 Bảo hành',
+    btn_home_support: '💬 Hỗ trợ',
+    btn_home_lang: '🌐 Ngôn ngữ / 语言',
+    btn_home_refresh: '🔄 Làm mới menu',
+    btn_back_home: '🏠 Về menu',
+    kb_buy: '🛒 Mua hàng',
+    kb_wallet: '💰 Ví của tôi',
+    kb_orders: '🎁 Đơn hàng',
+    kb_topup: '💵 Nạp tiền',
+    kb_menu: '🏠 Menu',
+    kb_support: '💬 Hỗ trợ',
+    home_topup: (v) => `💵 <b>Nạp tiền vào ví</b>
+
+Chọn số tiền muốn nạp (tối thiểu ${v.min}), hoặc gõ <code>/nap số_tiền</code>, ví dụ <code>/nap 150000</code>.`,
     account_info: (v) =>
         `👤 <b>Thông tin tài khoản</b>\n\n` +
         `🆔 ID: <code>${v.id}</code>\n` +
@@ -307,19 +322,33 @@ const zh = {
     error: '❌ 出错了，请稍后再试。',
 
     welcome: (v) =>
-        `👋 欢迎 <b>${v.name}</b> 光临 <b>${v.shop}</b>！\n\n` +
-        `🛒 专业提供低价 Premium 账号\n\n` +
-        `📋 <b>指令列表：</b>\n` +
-        `/start — 🔄 开始 / 重新启动\n` +
-        `/menu — 👤 账户信息\n` +
-        `/product — 📦 商品列表\n` +
-        `/nap — 💰 充值余额\n` +
-        `/checkpay — 🔍 查询付款\n` +
-        `/donhang — 📦 已购订单（查看账号）\n` +
-        `/baohanh — 🛠 已购订单保修\n` +
-        `/support — 🆘 客服\n` +
-        `/myid — 🆔 获取您的 ID\n` +
-        `/lang — 🌐 切换语言 / Đổi ngôn ngữ`,
+        `👋 欢迎 <b>${v.name}</b> 光临 <b>${v.shop}</b>！
+` +
+        `🛒 专业提供低价 Premium 账号
+` +
+        `✅ 24/7 自动付款 — 付款后立即发货`,
+    home_balance: (v) => `💰 您的余额：<b>${v.bal}</b>`,
+    home_choose: '请选择下方菜单 👇',
+    home_kb_hint: (v) => `👋 您好 <b>${v.name}</b>！
+⌨️ 快捷菜单一直在屏幕最下方 — 点一下即可，无需往上翻找。`,
+    btn_home_buy: '🛒 购买商品',
+    btn_home_wallet: '💰 我的钱包',
+    btn_home_topup: '💵 充值',
+    btn_home_orders: '🎁 我的订单',
+    btn_home_warranty: '🛡 保修',
+    btn_home_support: '💬 客服',
+    btn_home_lang: '🌐 语言 / Ngôn ngữ',
+    btn_home_refresh: '🔄 刷新菜单',
+    btn_back_home: '🏠 返回菜单',
+    kb_buy: '🛒 购买',
+    kb_wallet: '💰 我的钱包',
+    kb_orders: '🎁 我的订单',
+    kb_topup: '💵 充值',
+    kb_menu: '🏠 主菜单',
+    kb_support: '💬 客服',
+    home_topup: (v) => `💵 <b>充值到钱包</b>
+
+请选择充值金额（最低 ${v.min}），或输入 <code>/nap 金额</code>，例如 <code>/nap 150000</code>。`,
     account_info: (v) =>
         `👤 <b>账户信息</b>\n\n` +
         `🆔 ID: <code>${v.id}</code>\n` +
@@ -661,7 +690,7 @@ function languageKeyboard() {
 const COMMANDS = {
     vi: [
         { command: 'start', description: '🔄 Bắt đầu / Khởi động lại' },
-        { command: 'menu', description: '👤 Thông tin tài khoản' },
+        { command: 'menu', description: '🏠 Menu chính' },
         { command: 'product', description: '📦 Danh sách sản phẩm' },
         { command: 'nap', description: '💰 Nạp số dư' },
         { command: 'checkpay', description: '🔍 Kiểm tra thanh toán' },
@@ -673,7 +702,7 @@ const COMMANDS = {
     ],
     zh: [
         { command: 'start', description: '🔄 开始 / 重新启动' },
-        { command: 'menu', description: '👤 账户信息' },
+        { command: 'menu', description: '🏠 主菜单' },
         { command: 'product', description: '📦 商品列表' },
         { command: 'nap', description: '💰 充值余额' },
         { command: 'checkpay', description: '🔍 查询付款' },

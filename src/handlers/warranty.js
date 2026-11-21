@@ -40,19 +40,22 @@ async function submit(ctx, orderId, reason, note) {
     }
 }
 
+/** Danh sách đơn còn bảo hành để khách chọn (lệnh /baohanh và nút "🛡 Bảo hành" trên menu). */
+function showWarranty(ctx) {
+    const lang = i18n.langOf(ctx);
+    const list = warranty.eligibleOrders(ctx.from.id);
+    if (!list.length) {
+        return ctx.reply(i18n.t(lang, 'wr_none'), withContact([], lang));
+    }
+    const rows = list.map((e) => [Markup.button.callback(
+        i18n.t(lang, 'wr_btn_order', { id: e.order.id, name: i18n.productName(e.product, lang), days: e.daysLeft }),
+        `wr_${e.order.id}`
+    )]);
+    return ctx.reply(i18n.t(lang, 'wr_choose'), withContact(rows, lang));
+}
+
 module.exports = (bot) => {
-    bot.command('baohanh', async (ctx) => {
-        const lang = i18n.langOf(ctx);
-        const list = warranty.eligibleOrders(ctx.from.id);
-        if (!list.length) {
-            return ctx.reply(i18n.t(lang, 'wr_none'), withContact([], lang));
-        }
-        const rows = list.map((e) => [Markup.button.callback(
-            i18n.t(lang, 'wr_btn_order', { id: e.order.id, name: i18n.productName(e.product, lang), days: e.daysLeft }),
-            `wr_${e.order.id}`
-        )]);
-        return ctx.reply(i18n.t(lang, 'wr_choose'), withContact(rows, lang));
-    });
+    bot.command('baohanh', (ctx) => showWarranty(ctx));
 
     bot.action(/^wr_(\d+)$/, async (ctx) => {
         try { await ctx.answerCbQuery(); } catch (e) { /* bỏ qua */ }
@@ -84,3 +87,5 @@ module.exports = (bot) => {
         await submit(ctx, pending.orderId, 'other', text);
     });
 };
+
+module.exports.showWarranty = showWarranty;

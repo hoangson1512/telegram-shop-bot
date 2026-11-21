@@ -49,6 +49,7 @@ bot.catch((err, ctx) => {
 // Register commands
 require('./commands/start')(bot);
 require('./commands/menu')(bot);
+require('./commands/home')(bot); // menu nút bấm + menu nhanh ở thanh dưới cùng
 require('./commands/product')(bot);
 require('./commands/nap')(bot);
 require('./commands/checkpay')(bot);

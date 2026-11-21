@@ -237,6 +237,23 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_stock_batches_product ON stock_batches(product_id);
 `);
+// Nút tùy chỉnh trên menu bot (chủ shop tạo): 'info' = bấm hiện nội dung, 'link' = mở đường link
+db.exec(`
+  CREATE TABLE IF NOT EXISTS menu_buttons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    label TEXT NOT NULL,
+    label_zh TEXT,
+    label_zh_src TEXT,
+    kind TEXT NOT NULL DEFAULT 'info',
+    content TEXT,
+    content_zh TEXT,
+    content_zh_src TEXT,
+    url TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+`);
 // Ảnh sản phẩm (lưu trong database để bản sao lưu có luôn ảnh); tg_file_id = mã ảnh Telegram đã gửi, gửi lại không phải tải lên
 db.exec(`
   CREATE TABLE IF NOT EXISTS product_images (

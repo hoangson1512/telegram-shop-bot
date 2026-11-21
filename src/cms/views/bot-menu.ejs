@@ -1,0 +1,78 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">🧩 Menu bot</h1>
+    <p class="page-sub">Lời chào khi khách mở bot và các nút trên menu</p>
+  </div>
+</div>
+
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+
+<div class="card">
+  <h3>👋 Lời chào</h3>
+  <p class="muted small">Khách mở bot sẽ thấy lời chào này, bên dưới là <b>số dư ví</b> của khách và các nút: 🛒 Mua hàng · 💰 Ví · 💵 Nạp tiền · 🎁 Đơn hàng · 🛡 Bảo hành · <i>(nút tùy chỉnh của bạn)</i> · 💬 Hỗ trợ · 🌐 Ngôn ngữ · 🔄 Làm mới. Thanh dưới cùng luôn có menu nhanh.</p>
+  <p class="muted small">Chỗ trống: <code>{name}</code> = tên khách, <code>{shop}</code> = tên shop. Để trống ô này = dùng lời chào mặc định:</p>
+  <pre class="muted small"><%= defaultWelcome %></pre>
+  <form method="post" action="/bot-menu/welcome" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Lời chào (tiếng Việt)
+      <textarea name="welcome_text" rows="7" maxlength="1500" placeholder="👋 Chào mừng {name} đến với {shop}&#10;Chuyên Instagram có sẵn nút Meta One…&#10;✅ Nạp tiền tự động 24/7 — giao nick ngay sau khi mua&#10;✅ Bảo hành lần bật đầu tiên&#10;📝 Hết hàng vẫn đặt trước được — có hàng bot giao ngay"><%= welcome %></textarea>
+    </label>
+    <label>🇨🇳 Lời chào tiếng Trung <span class="muted small">(không bắt buộc — để trống thì bot tự dịch nếu đang bật tự dịch)</span>
+      <textarea name="welcome_text_zh" rows="5" maxlength="1500" placeholder="<%= welcomeZhAuto ? 'Bản bot tự dịch: ' + welcomeZhAuto : '' %>"><%= welcomeZh %></textarea>
+    </label>
+    <div class="actions"><button class="btn btn-primary" type="submit">Lưu lời chào</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <h3>🧩 Nút tùy chỉnh (<%= buttons.length %>/<%= max %>)</h3>
+  <p class="muted small"><b>Nút thông tin</b>: khách bấm sẽ hiện nội dung bạn viết — ví dụ "❓ Cách đăng nhập nick", "🔍 Không thấy Meta One", "📖 Lưu ý trước khi mua" (bảo hành, giờ duyệt đơn, ngân hàng đang bảo trì…). <b>Nút link</b>: mở video hướng dẫn, nhóm, chat hỗ trợ. Số "thứ tự" nhỏ đứng trước. Tên và nội dung tiếng Trung để trống thì bot tự dịch.</p>
+
+  <% buttons.forEach(function (b) { %>
+  <form method="post" action="/bot-menu/buttons/<%= b.id %>" class="form card">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <label>Tên nút<input name="label" required maxlength="40" value="<%= b.label %>"></label>
+      <label>🇨🇳 Tên tiếng Trung<input name="label_zh" maxlength="40" value="<%= b.label_zh || '' %>"></label>
+      <label>Loại
+        <select name="kind">
+          <option value="info" <%= b.kind === 'info' ? 'selected' : '' %>>Thông tin (hiện nội dung)</option>
+          <option value="link" <%= b.kind === 'link' ? 'selected' : '' %>>Link (mở trang)</option>
+        </select>
+      </label>
+      <label>Thứ tự<input name="sort_order" inputmode="numeric" maxlength="3" value="<%= b.sort_order %>"></label>
+    </div>
+    <label>Nội dung (nút thông tin)<textarea name="content" rows="4" maxlength="3500"><%= b.content || '' %></textarea></label>
+    <label>🇨🇳 Nội dung tiếng Trung<textarea name="content_zh" rows="3" maxlength="3500"><%= b.content_zh || '' %></textarea></label>
+    <label>Link (nút link)<input name="url" maxlength="300" value="<%= b.url || '' %>" placeholder="https://..."></label>
+    <label class="checkbox"><input type="checkbox" name="active" value="1" <%= b.active ? 'checked' : '' %>> Đang hiện trên menu</label>
+    <div class="actions"><button class="btn btn-primary" type="submit">Lưu nút</button></div>
+  </form>
+  <form method="post" action="/bot-menu/buttons/<%= b.id %>/delete" class="actions" data-confirm="Xóa nút &quot;<%= b.label %>&quot;?">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn btn-danger btn-sm" type="submit">🗑️ Xóa nút "<%= b.label %>"</button>
+  </form>
+  <% }) %>
+
+  <% if (buttons.length < max) { %>
+  <h3>＋ Thêm nút</h3>
+  <form method="post" action="/bot-menu/buttons" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <label>Tên nút<input name="label" required maxlength="40" value="<%= form.label || '' %>" placeholder="❓ Cách đăng nhập nick"></label>
+      <label>Loại
+        <select name="kind">
+          <option value="info" <%= form.kind !== 'link' ? 'selected' : '' %>>Thông tin (hiện nội dung)</option>
+          <option value="link" <%= form.kind === 'link' ? 'selected' : '' %>>Link (mở trang)</option>
+        </select>
+      </label>
+      <label>Thứ tự<input name="sort_order" inputmode="numeric" maxlength="3" value="<%= form.sort_order || buttons.length + 1 %>"></label>
+    </div>
+    <label>Nội dung (nút thông tin)<textarea name="content" rows="4" maxlength="3500" placeholder="Bước 1: ...&#10;Bước 2: ..."><%= form.content || '' %></textarea></label>
+    <label>Link (nút link)<input name="url" maxlength="300" value="<%= form.url || '' %>" placeholder="https://youtube.com/... hoặc https://t.me/..."></label>
+    <div class="actions"><button class="btn btn-primary" type="submit">＋ Thêm nút</button></div>
+  </form>
+  <% } %>
+</div>
+<%- include('partials/footer') %>

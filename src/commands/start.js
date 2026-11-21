@@ -1,14 +1,9 @@
-const { Markup } = require('telegraf');
 const userService = require('../services/userService');
-const messages = require('../utils/messages');
 const i18n = require('../i18n');
 
-/** Lời chào theo ngôn ngữ của khách, kèm nút đổi ngôn ngữ. */
+/** Lời chào + menu nút bấm (kèm menu nhanh ở thanh dưới cùng). */
 function sendWelcome(ctx, user, lang) {
-    return ctx.replyWithHTML(
-        messages.welcome(user.full_name || ctx.from.first_name || '', lang),
-        Markup.inlineKeyboard([[Markup.button.callback(i18n.t(lang, 'btn_lang'), 'lang_menu')]])
-    );
+    return require('./home').sendStart(ctx, user, lang);
 }
 
 const askLanguage = (ctx) => ctx.reply(i18n.t('vi', 'choose_lang'), i18n.languageKeyboard());

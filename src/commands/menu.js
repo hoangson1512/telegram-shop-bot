@@ -1,10 +1,9 @@
 const userService = require('../services/userService');
-const messages = require('../utils/messages');
-const i18n = require('../i18n');
 
 module.exports = (bot) => {
+    // /menu: mở menu chính (lời chào + số dư + nút bấm)
     bot.command('menu', (ctx) => {
         const user = userService.findOrCreate(ctx.from);
-        ctx.replyWithHTML(messages.accountInfo(user, i18n.langOf(ctx)));
+        return require('./home').sendHome(ctx, user);
     });
 };
