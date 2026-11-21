@@ -60,6 +60,7 @@ const vi = {
     kb_menu: '🏠 Menu',
     kb_support: '💬 Hỗ trợ',
     btn_topup_custom: '✍️ Nhập số tiền khác',
+    btn_check_balance: '💰 Kiểm tra số dư ví',
     btn_cancel_action: '❌ Hủy thao tác',
     topup_ask: (v) => `✍️ <b>NHẬP SỐ TIỀN</b>
 
@@ -355,6 +356,7 @@ const zh = {
     kb_menu: '🏠 主菜单',
     kb_support: '💬 客服',
     btn_topup_custom: '✍️ 输入其他金额',
+    btn_check_balance: '💰 查询钱包余额',
     btn_cancel_action: '❌ 取消操作',
     topup_ask: (v) => `✍️ <b>输入金额</b>
 

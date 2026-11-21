@@ -100,11 +100,11 @@ module.exports = function registerPaymentConfig(app, { bot } = {}) {
         res.redirect(302, '/settings?msg=' + (warn ? 'payment_warn' : 'payment_saved'));
     }));
 
-    // QR thử để quét bằng app ngân hàng TRƯỚC khi lưu (2.000đ, nội dung PAYTEST01 — không cần chuyển)
+    // QR thử để quét bằng app ngân hàng TRƯỚC khi lưu (2.000đ, nội dung TRANOTEST1 — không cần chuyển)
     app.get('/settings/bank-qr.png', ownerOnly, wrap(async (req, res) => {
         const bin = String(req.query.bin || ''), account = String(req.query.account || '');
         if (!BIN_RE.test(bin) || !ACCOUNT_RE.test(account)) return res.status(400).type('text').send('Mã BIN hoặc số tài khoản không hợp lệ');
-        const png = await paymentService.generateQRImage(2000, 'PAYTEST01', { BIN: bin, ACCOUNT: account });
+        const png = await paymentService.generateQRImage(2000, 'TRANOTEST1', { BIN: bin, ACCOUNT: account });
         res.setHeader('Cache-Control', 'no-store');
         res.type('png').send(png);
     }));

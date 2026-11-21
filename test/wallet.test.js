@@ -78,13 +78,13 @@ test('sổ cái: cộng/trừ ghi số dư sau giao dịch; không trừ quá s�
 });
 
 // ── Nạp tiền ──
-test('nạp tiền: /nap tạo mã NAP + QR; email về thì TỰ cộng đúng số tiền thực nhận, báo khách và admin', async () => {
+test('nạp tiền: /nap tạo mã TRANO + QR; email về thì TỰ cộng đúng số tiền thực nhận, báo khách và admin', async () => {
   const fb = fakeTelegramBot();
   require('../src/commands/nap')(fb.b);
   const ctx = ctxFor(700, { message: { text: '/nap 50000' } });
   await fb.commands.nap(ctx);
   assert.strictEqual(ctx.log.photos.length, 1);
-  const code = (ctx.log.photos[0].o.caption.match(/NAP[A-Z0-9]{6}/) || [])[0];
+  const code = (ctx.log.photos[0].o.caption.match(/TRANO[A-Z0-9]{6}/) || [])[0];
   assert.ok(code, 'có mã nạp trong chú thích QR');
   sent.length = 0;
   assert.strictEqual(await mail(code, 50000), 'topup');

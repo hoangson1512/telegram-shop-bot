@@ -152,7 +152,7 @@ test('khách tiếng Trung: giao hàng, hướng dẫn tiếng Trung, tin nạp 
   assert.ok(/客服|帮助/.test(all(await cmd('support', 900))));
   assert.ok(/保修/.test(all(await cmd('baohanh', 900))));
   const nap = await cmd('nap', 900, '/nap 50000');
-  assert.ok(/充值/.test(nap.log.photos[0].o.caption) && /NAP[A-Z0-9]{6}/.test(nap.log.photos[0].o.caption));
+  assert.ok(/充值/.test(nap.log.photos[0].o.caption) && /TRANO[A-Z0-9]{6}/.test(nap.log.photos[0].o.caption));
 });
 
 test('khách tiếng Việt không bị ảnh hưởng', async () => {

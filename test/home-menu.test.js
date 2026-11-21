@@ -190,7 +190,7 @@ test('khách 中文: lời chào + tên nút + nội dung tự dịch (giữ {na
   assert.ok(/余额/.test(all(w)));
 });
 
-test('nạp tiền "✍️ Nhập số tiền khác": khách gõ số → QR đúng số tiền + nội dung NAPxxxxxx; gõ sai thì hỏi lại; hủy được', async () => {
+test('nạp tiền "✍️ Nhập số tiền khác": khách gõ số → QR đúng số tiền + nội dung TRANOxxxxxx; gõ sai thì hỏi lại; hủy được', async () => {
   const paymentService = require('../src/services/paymentService');
   const qrCalls = [];
   const orig = paymentService.generateQRImage;
@@ -213,7 +213,7 @@ test('nạp tiền "✍️ Nhập số tiền khác": khách gõ số → QR đ�
     ctx = await type('150.000', 502, session);
     assert.strictEqual(ctx.log.photos.length, 1, 'gửi ảnh QR');
     const cap = ctx.log.photos[0].o.caption;
-    const code = (cap.match(/NAP[A-Z0-9]{6}/) || [])[0];
+    const code = (cap.match(/TRANO[A-Z0-9]{6}/) || [])[0];
     assert.ok(code && /150\.000đ/.test(cap), cap);
     assert.deepStrictEqual(qrCalls[0], { amount: 150000, content: code }, 'QR chứa đúng số tiền + nội dung chuyển khoản');
     const payload = paymentService.buildVietQRPayload({ bin: '963388', account: '0123456789', amount: 150000, content: code });

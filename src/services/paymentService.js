@@ -80,7 +80,7 @@ const paymentService = {
      * Generate unique payment code
      */
     generatePaymentCode() {
-        return `PAY${generateId()}`;
+        return require('../utils/transferCode').newCode(); // TRANOxxxxxx
     },
 
     /**

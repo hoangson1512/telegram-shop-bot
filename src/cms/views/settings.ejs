@@ -161,7 +161,7 @@
     </label>
     <div class="form-row">
       <div>
-        <p class="muted small">QR thử (2.000đ, nội dung PAYTEST01 — chỉ quét để kiểm tra, không cần chuyển):</p>
+        <p class="muted small">QR thử (2.000đ, nội dung TRANOTEST1 — chỉ quét để kiểm tra, không cần chuyển):</p>
         <% if (b1.BIN && b1.ACCOUNT) { %><img class="qr-preview" alt="QR thử" data-qr-img src="/settings/bank-qr.png?bin=<%= encodeURIComponent(b1.BIN) %>&account=<%= encodeURIComponent(b1.ACCOUNT) %>"><% } else { %><img class="qr-preview" alt="QR thử" data-qr-img><% } %>
       </div>
       <%- include('partials/confirm-field') %>
@@ -178,13 +178,13 @@
     <form method="post" action="/settings/email-test" class="form">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <label>🧪 Thử đọc email (dán nội dung email báo tiền vào; có thể che số tài khoản)
-        <textarea name="sample" maxlength="5000" placeholder="VD: Tài khoản ...1234 vừa tăng 50.000 VND lúc 10:20. Mô tả: PAYABC123"><%= emailTest ? emailTest.sample : '' %></textarea>
+        <textarea name="sample" maxlength="5000" placeholder="VD: Tài khoản ...1234 vừa tăng 50.000 VND lúc 10:20. Mô tả: TRANO7K2QXM"><%= emailTest ? emailTest.sample : '' %></textarea>
       </label>
       <div class="actions"><button class="btn" type="submit">Thử đọc</button></div>
       <% if (emailTest) { %>
         <table><tbody>
           <tr><td>Số tiền đọc được</td><td><%- emailTest.amount !== null ? '<span class="chip chip-ok">' + vnd(emailTest.amount) + '</span>' : '<span class="chip chip-bad">Không đọc được</span>' %></td></tr>
-          <tr><td>Mã đơn / mã nạp</td><td><%- emailTest.code ? '<code>' + emailTest.code + '</code>' : '<span class="muted">Không có (email thật của khách sẽ có mã PAY... hoặc NAP...)</span>' %></td></tr>
+          <tr><td>Mã đơn / mã nạp</td><td><%- emailTest.code ? '<code>' + emailTest.code + '</code>' : '<span class="muted">Không có (email thật của khách sẽ có mã TRANO...)</span>' %></td></tr>
           <tr><td>Giống tiền RA?</td><td><%- emailTest.outgoing ? '<span class="chip chip-warn">Có — bot sẽ KHÔNG tự giao</span>' : '<span class="chip chip-ok">Không</span>' %></td></tr>
         </tbody></table>
         <% if (emailTest.amount === null) { %><p class="muted small">Không đọc được số tiền: gõ chữ đứng ngay trước số tiền vào ô bên cạnh (vd. <code>Số tiền GD</code>), lưu, rồi thử lại.</p><% } %>

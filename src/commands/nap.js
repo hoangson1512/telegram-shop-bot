@@ -2,6 +2,7 @@ const paymentService = require('../services/paymentService');
 const wallet = require('../services/walletService');
 const { formatPrice } = require('../utils/keyboard');
 const i18n = require('../i18n');
+const { Markup } = require('telegraf');
 
 const range = () => ({ min: formatPrice(wallet.MIN_TOPUP), max: formatPrice(wallet.MAX_TOPUP) });
 
@@ -20,6 +21,8 @@ async function sendTopup(ctx, amount) {
             amount: formatPrice(amount), code: topup.code, bal: formatPrice(wallet.getBalance(ctx.from.id)),
         }),
         parse_mode: 'HTML',
+        // Chuyển xong bấm để xem tiền đã vào ví chưa
+        ...Markup.inlineKeyboard([[Markup.button.callback(i18n.t(lang, 'btn_check_balance'), 'home_wallet')]]),
     });
 }
 

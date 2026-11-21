@@ -88,7 +88,7 @@ function createTopup(userId, amount) {
         throw new Error(`Số tiền nạp từ ${vnd(minTopup())} đến ${vnd(MAX_TOPUP)}.`);
     }
     ensureUser(userId);
-    const code = 'NAP' + genCode();
+    const code = require('../utils/transferCode').newCode(); // TRANOxxxxxx (chung kiểu với mua hàng)
     const id = db.prepare('INSERT INTO topups (user_id, amount_requested, code) VALUES (?, ?, ?)').run(userId, amount, code).lastInsertRowid;
     return { id, code, amount };
 }

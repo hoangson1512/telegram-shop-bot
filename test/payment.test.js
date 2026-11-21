@@ -56,8 +56,8 @@ test('ảnh QR là PNG và quét ngược ra đúng chuỗi', async () => {
   assert.strictEqual(res.data, ps.buildVietQRPayload({ bin: '963388', account: '0123456789', amount: 8000, content: 'PAYABC123' }));
 });
 
-test('generatePayment trả về bank và mã PAY', () => {
+test('generatePayment trả về bank và mã TRANO', () => {
   const p = ps.generatePayment(8000, 0);
-  assert.match(p.paymentCode, /^PAY[A-Z0-9]{6}$/);
+  assert.match(p.paymentCode, /^TRANO[A-Z0-9]{6}$/);
   assert.strictEqual(p.bank.BIN, '963388');
 });

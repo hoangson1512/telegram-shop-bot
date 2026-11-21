@@ -11,9 +11,9 @@ const orderService = require('./orderService');
 const wallet = require('./walletService');
 const i18n = require('../i18n');
 
-// PAYxxxxxx = mã đơn hàng, NAPxxxxxx = mã nạp ví
-// Cho phép ngân hàng chèn 1 dấu cách / gạch / chấm / gạch dưới sau PAY|NAP ("PAY ABC123", "PAY-ABC123")
-const CODE_REGEX = /\b(PAY|NAP)[\s._-]?([A-Z0-9]{6})\b/;
+// Mã chuyển khoản: TRANOxxxxxx (đơn hàng hoặc nạp ví — tra trong database), mã cũ PAYxxxxxx / NAPxxxxxx vẫn nhận
+const transferCode = require('../utils/transferCode');
+const CODE_REGEX = transferCode.CODE_REGEX;
 
 /** Biến HTML thành text thô (khi email không có phần text/plain). */
 function htmlToText(html) {
@@ -255,7 +255,7 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
     const amount = extractAmount(body, config.EMAIL.AMOUNT_REGEX);
     const ref = 'email:' + messageId;
 
-    if (code.startsWith('NAP')) return handleTopup(bot, code, amount, ref);
+    if (transferCode.isTopup(code)) return handleTopup(bot, code, amount, ref);
 
     const order = orderService.getByPaymentCode(code);
     if (!order) {
