@@ -35,10 +35,12 @@ const messages = {
 
     selectQuantity: (product, lang = 'vi') => i18n.t(lang, 'select_quantity', {
         name: i18n.productName(product, lang), price: formatPrice(product.price), stock: product.display_stock || product.stock_count,
+        desc: i18n.productDescription(product, lang),
     }),
 
     contactOnly: (product, lang = 'vi') => i18n.t(lang, 'contact_only', {
         name: i18n.productName(product, lang), price: formatPrice(product.price), promo: i18n.productPromotion(product, lang),
+        desc: i18n.productDescription(product, lang),
     }),
 
     orderSuccess: (product, quantity, accounts, lang = 'vi') => {

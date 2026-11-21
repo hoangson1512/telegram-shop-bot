@@ -172,6 +172,8 @@ const productService = {
         // Bản tiếng Trung (không bắt buộc): để trống thì khách tiếng Trung thấy bản tiếng Việt
         const nameZh = String(input.name_zh || '').trim().slice(0, 120) || null;
         const guideZh = String(input.guide_zh || '').trim().slice(0, 2000) || null;
+        // undefined = form không gửi ô này (giữ như cũ)
+        const descriptionZh = input.description_zh === undefined ? undefined : (String(input.description_zh || '').trim().slice(0, 500) || null);
         const isActive = input.is_active === '1' || input.is_active === 1 || input.is_active === true ? 1 : 0;
 
         // Bảo hành: số ngày (0 = không bảo hành) và số lần đổi tối đa cho mỗi tài khoản
@@ -181,7 +183,7 @@ const productService = {
         if (!/^\d{1,2}$/.test(wMaxRaw) || parseInt(wMaxRaw, 10) < 1 || parseInt(wMaxRaw, 10) > 10) throw new Error('Số lần đổi bảo hành phải từ 1 đến 10.');
         const warrantyDays = parseInt(wDaysRaw, 10);
         const warrantyMax = parseInt(wMaxRaw, 10);
-        return { name, price, type, categoryId, description, guide, isActive, warrantyDays, warrantyMax, nameZh, guideZh, costPrice };
+        return { name, price, type, categoryId, description, guide, isActive, warrantyDays, warrantyMax, nameZh, guideZh, costPrice, descriptionZh };
     },
 
     createFromCms(input, actor) {
@@ -191,6 +193,7 @@ const productService = {
       VALUES (?, ?, ?, ?, ?, ?, ?, '📦', ?, ?, ?, ?, ?)
     `).run(v.categoryId, v.name, v.price, v.description, v.type, v.guide, v.isActive, v.warrantyDays, v.warrantyMax, v.nameZh, v.guideZh,
         v.costPrice === undefined ? null : v.costPrice).lastInsertRowid;
+        if (v.descriptionZh) db.prepare('UPDATE products SET description_zh = ? WHERE id = ?').run(v.descriptionZh, id);
         require('./translateService').soon();
         require('./auditService').log(actor, 'them-san-pham', { id, name: v.name, price: v.price });
         return id;
@@ -210,6 +213,15 @@ const productService = {
         // Chủ shop sửa ô tiếng Trung (khác bản bot tự dịch) → giữ bản của chủ shop, bot không dịch đè
         if (existing && (v.nameZh || null) !== (existing.name_zh || null)) db.prepare('UPDATE products SET name_zh_src = NULL WHERE id = ?').run(id);
         if (existing && (v.guideZh || null) !== (existing.guide_zh || null)) db.prepare('UPDATE products SET guide_zh_src = NULL WHERE id = ?').run(id);
+        if (v.descriptionZh !== undefined) {
+            db.prepare('UPDATE products SET description_zh = ? WHERE id = ?').run(v.descriptionZh, id);
+            // Chủ shop tự gõ bản tiếng Trung (khác bản bot dịch) → giữ, bot không dịch đè
+            if (existing && (v.descriptionZh || null) !== (existing.description_zh || null)) db.prepare('UPDATE products SET description_zh_src = NULL WHERE id = ?').run(id);
+        }
+        // Xóa mô tả tiếng Việt → bỏ luôn bản tiếng Trung do bot tự dịch (không để khách Trung thấy mô tả cũ)
+        if (existing && !v.description && existing.description_zh_src && (v.descriptionZh === undefined || v.descriptionZh === existing.description_zh)) {
+            db.prepare('UPDATE products SET description_zh = NULL, description_zh_src = NULL WHERE id = ?').run(id);
+        }
         require('./translateService').soon();
         require('./auditService').log(actor, 'sua-san-pham', {
             id, name: v.name, price: v.price, is_active: v.isActive, ...(v.costPrice !== undefined ? { gia_von: v.costPrice } : {}),

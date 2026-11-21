@@ -214,6 +214,8 @@ for (const sql of [
   'ALTER TABLE products ADD COLUMN guide_zh_src TEXT',
   'ALTER TABLE products ADD COLUMN promotion_zh TEXT',
   'ALTER TABLE products ADD COLUMN promotion_zh_src TEXT',
+  'ALTER TABLE products ADD COLUMN description_zh TEXT', // mô tả ngắn tiếng Trung (khách 中文 thấy khi bấm vào sản phẩm)
+  'ALTER TABLE products ADD COLUMN description_zh_src TEXT',
   'ALTER TABLE categories ADD COLUMN name_zh_src TEXT',
 ]) {
   try { db.exec(sql); } catch (e) { /* already exists */ }

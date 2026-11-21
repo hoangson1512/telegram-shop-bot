@@ -20,6 +20,7 @@ async function showPreorder(ctx, product) {
     await ctx.replyWithHTML(i18n.t(lang, 'preorder_intro', {
         name: messages.esc(i18n.productName(product, lang)), price: formatPrice(product.price),
         bal: formatPrice(wallet.getBalance(ctx.from.id)), min: formatPrice(wallet.minTopup()),
+        desc: i18n.productDescription(product, lang),
     }), Markup.inlineKeyboard(rows));
 }
 

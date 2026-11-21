@@ -70,11 +70,13 @@ const vi = {
     label_stock: (v) => ` (Còn: ${v.n})`,
     select_quantity: (v) =>
         `📦 <b>${v.name}</b>\n` +
+        (v.desc ? `📝 ${v.desc}\n` : '') +
         `💰 Giá: ${v.price}/cái\n` +
         `📊 Còn lại: ${v.stock} sản phẩm\n\n` +
         `Chọn số lượng muốn mua:`,
     contact_only: (v) =>
         `📦 <b>${v.name}</b>\n\n` +
+        (v.desc ? `📝 ${v.desc}\n` : '') +
         `💰 Giá: ${v.price}\n` +
         (v.promo ? `📋 ${v.promo}\n` : '') +
         `Liên hệ mua ở phía dưới để mình nâng nha các tình yêu\n\n` +
@@ -139,7 +141,7 @@ const vi = {
 
     // Đặt trước khi hết hàng (trả bằng ví)
     label_preorder: ' (⏳ Hết — đặt trước)',
-    preorder_intro: (v) => `⏳ <b>${v.name}</b> đang hết hàng.\n💵 Giá: <b>${v.price}</b>\n\n` +
+    preorder_intro: (v) => `⏳ <b>${v.name}</b> đang hết hàng.\n` + (v.desc ? `📝 ${v.desc}\n` : '') + `💵 Giá: <b>${v.price}</b>\n\n` +
         `Bạn có thể <b>ĐẶT TRƯỚC</b>: trả bằng số dư ví, có hàng là bot tự gửi cho bạn (ai đặt trước nhận trước).\n` +
         `Chưa nhận hàng thì hủy được bất cứ lúc nào, tiền hoàn lại vào ví.\n\n` +
         `👛 Số dư ví: <b>${v.bal}</b> · nạp ví tối thiểu ${v.min}\n\n👇 Chọn số lượng muốn đặt trước:`,
@@ -330,11 +332,13 @@ const zh = {
     label_stock: (v) => ` (库存: ${v.n})`,
     select_quantity: (v) =>
         `📦 <b>${v.name}</b>\n` +
+        (v.desc ? `📝 ${v.desc}\n` : '') +
         `💰 价格: ${v.price}/个\n` +
         `📊 库存: ${v.stock} 个\n\n` +
         `请选择购买数量：`,
     contact_only: (v) =>
         `📦 <b>${v.name}</b>\n\n` +
+        (v.desc ? `📝 ${v.desc}\n` : '') +
         `💰 价格: ${v.price}\n` +
         (v.promo ? `📋 ${v.promo}\n` : '') +
         `\n💬 此商品需要联系客服购买。\n` +
@@ -397,7 +401,7 @@ const zh = {
 
     // 缺货预订（用钱包余额支付）
     label_preorder: '（⏳ 缺货 — 可预订）',
-    preorder_intro: (v) => `⏳ <b>${v.name}</b> 暂时缺货。\n💵 价格：<b>${v.price}</b>\n\n` +
+    preorder_intro: (v) => `⏳ <b>${v.name}</b> 暂时缺货。\n` + (v.desc ? `📝 ${v.desc}\n` : '') + `💵 价格：<b>${v.price}</b>\n\n` +
         `您可以<b>预订</b>：用钱包余额支付，到货后机器人自动发货给您（先订先发）。\n` +
         `收货前可随时取消，款项退回钱包。\n\n` +
         `👛 钱包余额：<b>${v.bal}</b> · 最低充值 ${v.min}\n\n👇 请选择预订数量：`,
@@ -618,6 +622,11 @@ function langOf(ctxOrId) {
 const productName = (p, lang) => (p ? (lang === 'zh' && p.name_zh ? p.name_zh : p.name) : '');
 const productPromotion = (p, lang) => (p ? (lang === 'zh' && p.promotion_zh ? p.promotion_zh : p.promotion) : '');
 const productGuide = (p, lang) => (p ? (lang === 'zh' && p.guide_zh ? p.guide_zh : p.guide) || '' : '');
+/** Mô tả ngắn khách thấy khi bấm vào sản phẩm (đã escape cho Telegram HTML). */
+const productDescription = (p, lang) => {
+    const s = p ? (lang === 'zh' && p.description_zh ? p.description_zh : p.description) || '' : '';
+    return String(s).trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+};
 
 /** Bàn phím chọn ngôn ngữ. */
 function languageKeyboard() {
@@ -656,4 +665,4 @@ const COMMANDS = {
     ],
 };
 
-module.exports = { LANGS, dict, t, moneyZh, usd, usdRate, DEFAULT_USD_RATE, statusText, getLang, setLang, langOf, detect, productName, productGuide, productPromotion, languageKeyboard, COMMANDS };
+module.exports = { LANGS, dict, t, moneyZh, usd, usdRate, DEFAULT_USD_RATE, statusText, getLang, setLang, langOf, detect, productName, productGuide, productPromotion, productDescription, languageKeyboard, COMMANDS };

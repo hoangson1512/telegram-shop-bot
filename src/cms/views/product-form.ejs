@@ -32,8 +32,11 @@
     <label>🇨🇳 Tên tiếng Trung <span class="muted small">(không bắt buộc — để trống thì khách tiếng Trung thấy tên tiếng Việt)</span>
       <input name="name_zh" maxlength="120" value="<%= v.name_zh || '' %>" placeholder="Ví dụ: ChatGPT Plus 一个月">
     </label>
-    <label>Mô tả ngắn
+    <label>Mô tả ngắn <span class="muted small">(khách thấy khi bấm vào sản phẩm trên bot, ngay dưới tên — vd. "BH 1 tháng, login được trên mọi thiết bị")</span>
       <input name="description" maxlength="500" value="<%= v.description || '' %>">
+    </label>
+    <label>🇨🇳 Mô tả tiếng Trung <span class="muted small">(không bắt buộc — để trống thì bot tự dịch nếu đang bật tự dịch)</span>
+      <input name="description_zh" maxlength="500" value="<%= v.description_zh || '' %>">
     </label>
     <div class="form-row">
       <label>Danh mục
