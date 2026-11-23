@@ -98,6 +98,7 @@ async function fillMissing() {
         ['products', 'description', 'description_zh', 'description_zh_src', 'is_active = 1'],
         ['menu_buttons', 'label', 'label_zh', 'label_zh_src', 'active = 1'],
         ['menu_buttons', 'content', 'content_zh', 'content_zh_src', 'active = 1'],
+        ['support_contacts', 'note', 'note_zh', 'note_zh_src', 'active = 1'],
         ['categories', 'name', 'name_zh', 'name_zh_src', '1 = 1'],
     ];
     for (const [table, col, zh, srcCol, where] of fields) {

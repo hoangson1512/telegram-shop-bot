@@ -254,6 +254,21 @@ db.exec(`
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 `);
+// Người hỗ trợ (nhiều người): mỗi người có Telegram và/hoặc Zalo, ghi chú (vd "Hỗ trợ 8h–22h")
+db.exec(`
+  CREATE TABLE IF NOT EXISTS support_contacts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    telegram TEXT,
+    zalo TEXT,
+    note TEXT,
+    note_zh TEXT,
+    note_zh_src TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+`);
 // Ảnh sản phẩm (lưu trong database để bản sao lưu có luôn ảnh); tg_file_id = mã ảnh Telegram đã gửi, gửi lại không phải tải lên
 db.exec(`
   CREATE TABLE IF NOT EXISTS product_images (

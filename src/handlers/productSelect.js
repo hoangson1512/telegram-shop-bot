@@ -36,9 +36,12 @@ async function showProduct(ctx, productId) {
 
     // Contact-only products → show contact info + Zalo link
     if (product.contact_only) {
-        const buttons = [];
-        const adminUsername = String(config.SUPPORT_CONTACT || '').replace('@', '');
-        if (adminUsername) buttons.push([Markup.button.url(i18n.t(lang, 'btn_contact_buy'), `https://t.me/${adminUsername}`)]);
+        // Nút liên hệ mua: mọi người hỗ trợ (Telegram / Zalo); chưa có ai thì liên hệ cũ trong Cài đặt
+        const buttons = require('../services/supportService').buttonRows(lang);
+        if (!buttons.length) {
+            const adminUsername = String(config.SUPPORT_CONTACT || '').replace('@', '');
+            if (/^[A-Za-z0-9_]{5,}$/.test(adminUsername)) buttons.push([Markup.button.url(i18n.t(lang, 'btn_contact_buy'), `https://t.me/${adminUsername}`)]);
+        }
         if (product.contact_url) buttons.push([Markup.button.url(i18n.t(lang, 'btn_zalo_hotline'), product.contact_url)]);
         buttons.push([Markup.button.callback(i18n.t(lang, 'btn_back'), 'refresh_products')]);
         await replyWithProduct(ctx, product, messages.contactOnly(product, lang), Markup.inlineKeyboard(buttons));

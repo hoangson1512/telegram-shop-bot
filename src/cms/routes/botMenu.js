@@ -12,7 +12,11 @@ const MESSAGES = {
     added: 'Đã thêm nút. Khách bấm "🔄 Làm mới menu" là thấy.',
     saved: 'Đã lưu nút.',
     deleted: 'Đã xóa nút.',
+    support_added: 'Đã thêm người hỗ trợ. Khách bấm "💬 Hỗ trợ" là thấy.',
+    support_saved: 'Đã lưu người hỗ trợ.',
+    support_deleted: 'Đã xóa người hỗ trợ.',
 };
+const supportService = require('../../services/supportService');
 
 module.exports = function registerBotMenu(app) {
     const ownerOnly = requireRole('owner');
@@ -26,6 +30,10 @@ module.exports = function registerBotMenu(app) {
         welcomeZhAuto: settings.get('welcome_text_zh_auto_src', '') === settings.get('welcome_text', '') ? settings.get('welcome_text_zh_auto', '') : '',
         defaultWelcome: require('../../i18n').t('vi', 'welcome', { name: '{name}', shop: config.SHOP_NAME }).replace(/<\/?b>/g, ''),
         form: {},
+        supportForm: {},
+        supports: supportService.list(),
+        supportMax: supportService.MAX,
+        legacySupport: { telegram: config.SUPPORT_CONTACT, zalo: config.ZALO_URL },
         error: null,
         flash: MESSAGES[req.query.msg] ? { type: 'ok', text: MESSAGES[req.query.msg] } : null,
         ...extra,
@@ -59,5 +67,29 @@ module.exports = function registerBotMenu(app) {
     app.post('/bot-menu/buttons/:id/delete', ownerOnly, wrap(async (req, res) => {
         menuService.remove(parseInt(req.params.id, 10), req.user);
         res.redirect(302, '/bot-menu?msg=deleted');
+    }));
+
+    // Người hỗ trợ (nhiều người, mỗi người Telegram và/hoặc Zalo)
+    app.post('/bot-menu/support', ownerOnly, wrap(async (req, res) => {
+        try {
+            supportService.create(req.body, req.user);
+            res.redirect(302, '/bot-menu?msg=support_added#ho-tro');
+        } catch (err) {
+            render(req, res, 400, { error: err.message, supportForm: req.body });
+        }
+    }));
+
+    app.post('/bot-menu/support/:id', ownerOnly, wrap(async (req, res) => {
+        try {
+            supportService.update(parseInt(req.params.id, 10), req.body, req.user);
+            res.redirect(302, '/bot-menu?msg=support_saved#ho-tro');
+        } catch (err) {
+            render(req, res, 400, { error: err.message });
+        }
+    }));
+
+    app.post('/bot-menu/support/:id/delete', ownerOnly, wrap(async (req, res) => {
+        supportService.remove(parseInt(req.params.id, 10), req.user);
+        res.redirect(302, '/bot-menu?msg=support_deleted#ho-tro');
     }));
 };

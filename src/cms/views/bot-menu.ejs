@@ -2,7 +2,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">🧩 Menu bot</h1>
-    <p class="page-sub">Lời chào khi khách mở bot và các nút trên menu</p>
+    <p class="page-sub">Lời chào khi khách mở bot, người hỗ trợ và các nút trên menu</p>
   </div>
 </div>
 
@@ -23,6 +23,53 @@
     </label>
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu lời chào</button></div>
   </form>
+</div>
+
+<div class="card" id="ho-tro">
+  <h3>💬 Người hỗ trợ (<%= supports.length %>/<%= supportMax %>)</h3>
+  <p class="muted small">Khách bấm "💬 Hỗ trợ", "Bảo hành" hoặc sản phẩm cần liên hệ sẽ thấy <b>tên + ghi chú</b> của từng người và <b>nút bấm</b> mở thẳng Telegram / Zalo của người đó (số điện thoại, link không in ra chữ). Telegram: <code>@tên_người_dùng</code> hoặc link t.me. Zalo: số điện thoại hoặc link zalo.me.</p>
+  <% if (!supports.length) { %>
+    <p class="muted small">Chưa thêm ai → bot đang dùng liên hệ trong Cài đặt: Telegram <code><%= legacySupport.telegram || '(trống)' %></code>, Zalo <code><%= legacySupport.zalo || '(trống)' %></code>.</p>
+  <% } %>
+
+  <% supports.forEach(function (c) { %>
+  <form method="post" action="/bot-menu/support/<%= c.id %>" class="form card">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <label>Tên<input name="name" required maxlength="40" value="<%= c.name %>"></label>
+      <label>Telegram<input name="telegram" maxlength="60" value="<%= c.telegram || '' %>" placeholder="@hotro_shop"></label>
+      <label>Zalo<input name="zalo" maxlength="120" value="<%= c.zalo || '' %>" placeholder="0912345678"></label>
+      <label>Thứ tự<input name="sort_order" inputmode="numeric" maxlength="3" value="<%= c.sort_order %>"></label>
+    </div>
+    <div class="form-row">
+      <label>Ghi chú<input name="note" maxlength="100" value="<%= c.note || '' %>" placeholder="Hỗ trợ 8h–22h"></label>
+      <label>🇨🇳 Ghi chú tiếng Trung<input name="note_zh" maxlength="100" value="<%= c.note_zh || '' %>" placeholder="để trống = bot tự dịch"></label>
+    </div>
+    <label class="checkbox"><input type="checkbox" name="active" value="1" <%= c.active ? 'checked' : '' %>> Đang hiện cho khách</label>
+    <div class="actions"><button class="btn btn-primary" type="submit">Lưu</button></div>
+  </form>
+  <form method="post" action="/bot-menu/support/<%= c.id %>/delete" class="actions" data-confirm="Xóa người hỗ trợ &quot;<%= c.name %>&quot;?">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn btn-danger btn-sm" type="submit">🗑️ Xóa "<%= c.name %>"</button>
+  </form>
+  <% }) %>
+
+  <% if (supports.length < supportMax) { %>
+  <h3>＋ Thêm người hỗ trợ</h3>
+  <form method="post" action="/bot-menu/support" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <label>Tên<input name="name" required maxlength="40" value="<%= supportForm.name || '' %>" placeholder="Admin Lan"></label>
+      <label>Telegram<input name="telegram" maxlength="60" value="<%= supportForm.telegram || '' %>" placeholder="@hotro_shop"></label>
+      <label>Zalo<input name="zalo" maxlength="120" value="<%= supportForm.zalo || '' %>" placeholder="0912345678"></label>
+    </div>
+    <div class="form-row">
+      <label>Ghi chú<input name="note" maxlength="100" value="<%= supportForm.note || '' %>" placeholder="Hỗ trợ 8h–22h / Chuyên bảo hành"></label>
+      <label>Thứ tự<input name="sort_order" inputmode="numeric" maxlength="3" value="<%= supportForm.sort_order || supports.length + 1 %>"></label>
+    </div>
+    <div class="actions"><button class="btn btn-primary" type="submit">＋ Thêm người hỗ trợ</button></div>
+  </form>
+  <% } %>
 </div>
 
 <div class="card">

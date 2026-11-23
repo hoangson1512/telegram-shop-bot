@@ -72,19 +72,18 @@ const messages = {
 
     // getter: luôn đọc cấu hình mới nhất (kể cả sau khi admin đổi bằng /setshop)
     // Liên hệ hỗ trợ chỉ hiện bằng NÚT BẤM (không in số điện thoại / link ra chữ)
+    /** Liên hệ hỗ trợ ĐẦU TIÊN (người hỗ trợ trên trang Menu bot; chưa có thì liên hệ cũ trong Cài đặt). */
     supportLinks() {
-        const tg = String(config.SUPPORT_CONTACT || '').trim();
-        return {
-            telegram: /^@[A-Za-z0-9_]{5,}$/.test(tg) ? `https://t.me/${tg.slice(1)}` : null,
-            zalo: /^https:\/\/\S+$/.test(config.ZALO_URL || '') ? config.ZALO_URL : null,
-        };
+        const first = require('../services/supportService').contacts('vi')[0] || {};
+        return { telegram: first.telegram || null, zalo: first.zalo || null };
     },
 
     supportFor(lang = 'vi') {
-        const links = this.supportLinks();
-        let msg = i18n.t(lang, 'support_buttons');
+        const support = require('../services/supportService');
+        const hasButtons = support.buttonRows(lang).length > 0;
+        let msg = i18n.t(lang, 'support_buttons') + support.namesText(lang);
         // Dự phòng: không có nút nào hợp lệ thì mới in tên liên hệ Telegram ra chữ
-        if (!links.telegram && !links.zalo && config.SUPPORT_CONTACT) {
+        if (!hasButtons && config.SUPPORT_CONTACT) {
             msg = i18n.t(lang, 'support_text', { contact: esc(config.SUPPORT_CONTACT) });
         }
         return msg + i18n.t(lang, 'support_247');

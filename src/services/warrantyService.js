@@ -28,13 +28,11 @@ const MAX_OPEN_PER_USER = 3;
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/** Nút liên hệ người hỗ trợ (mỗi người một hàng). */
 function supportKeyboard(lang = 'vi') {
     const { Markup } = require('telegraf');
-    const links = require('../utils/messages').supportLinks();
-    const row = [];
-    if (links.telegram) row.push(Markup.button.url(i18n.t(lang, 'btn_contact_admin'), links.telegram));
-    if (links.zalo) row.push(Markup.button.url('💬 Zalo', links.zalo));
-    return row.length ? Markup.inlineKeyboard([row]) : {};
+    const rows = require('./supportService').buttonRows(lang);
+    return rows.length ? Markup.inlineKeyboard(rows) : {};
 }
 
 function get(id) {

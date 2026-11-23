@@ -129,7 +129,7 @@ async function handleTopupAmount(ctx, text) {
 function sendSupport(ctx) {
     const lang = i18n.langOf(ctx);
     const { supportButtons } = require('./support');
-    const kb = supportButtons();
+    const kb = supportButtons(lang);
     const rows = kb.reply_markup ? kb.reply_markup.inline_keyboard.slice() : [];
     rows.push(backRow(lang));
     return ctx.replyWithHTML(messages.supportFor(lang), { disable_web_page_preview: true, ...Markup.inlineKeyboard(rows) });

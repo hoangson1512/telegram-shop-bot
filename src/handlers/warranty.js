@@ -6,15 +6,12 @@ const { Markup } = require('telegraf');
 const warranty = require('../services/warrantyService');
 const i18n = require('../i18n');
 
-const contactRow = (lang) => {
+const contactRows = (lang) => {
     const kb = warranty.supportKeyboard(lang);
-    return kb.reply_markup ? kb.reply_markup.inline_keyboard[0] : [];
+    return kb.reply_markup ? kb.reply_markup.inline_keyboard : [];
 };
 
-const withContact = (rows, lang) => {
-    const c = contactRow(lang);
-    return Markup.inlineKeyboard(c.length ? [...rows, c] : rows);
-};
+const withContact = (rows, lang) => Markup.inlineKeyboard([...rows, ...contactRows(lang)]);
 
 /** Lỗi bảo hành theo ngôn ngữ khách (dịch theo mã lỗi; không có mã thì giữ nguyên câu). */
 const errText = (lang, e) => (e && e.code ? i18n.t(lang, 'wr_err_' + e.code, e.vars || {}) : (e && (e.error || e.message)) || '');
