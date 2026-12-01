@@ -257,8 +257,8 @@ Nếu cần hỗ trợ cài đặt, tùy chỉnh, hoặc có câu hỏi:
 
 | Kênh | Liên hệ |
 |------|---------|
-| 💬 **Telegram** | [@kentng](https://t.me/kentng) |
-| 📱 **Nhóm Zalo** | [Tham gia nhóm chat](https://zalo.me/g/agaxxc699) |
+| 💬 **Telegram** | [@Sooson03](https://t.me/Sooson03) |
+| 📱 **Zalo** | [Liên hệ Sơn](https://zalo.me/0866090529) |
 | 🐛 **Bug Report** | [Mở Issue](https://github.com/hoangson1512/telegram-shop-bot/issues) |
 
 ## 🤝 Đóng góp

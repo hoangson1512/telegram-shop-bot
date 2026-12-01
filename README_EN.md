@@ -257,8 +257,8 @@ Need help with setup, customization, or have questions?
 
 | Channel | Contact |
 |---------|---------|
-| 💬 **Telegram** | [@kentng](https://t.me/kentng) |
-| 📱 **Zalo Group** | [Join group chat](https://zalo.me/g/agaxxc699) |
+| 💬 **Telegram** | [@Sooson03](https://t.me/Sooson03) |
+| 📱 **Zalo** | [Contact Sơn](https://zalo.me/0866090529) |
 | 🐛 **Bug Report** | [Open Issue](https://github.com/hoangson1512/telegram-shop-bot/issues) |
 
 ## 🤝 Contributing
