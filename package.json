@@ -1,7 +1,7 @@
 {
-    "name": "starizzi-shop-bot",
+    "name": "hoangson1512-telegram-shop-bot",
     "version": "1.0.0",
-    "description": "Telegram Shop Bot - Starizzi Shop",
+    "description": "Bot bán hàng Telegram và CMS do Sơn (hoangson1512) phát triển",
     "main": "src/bot.js",
     "scripts": {
         "start": "node src/bot.js",
