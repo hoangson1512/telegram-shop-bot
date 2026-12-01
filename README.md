@@ -388,3 +388,36 @@ Kiểm tra cấu hình Caddy rồi reload dịch vụ Caddy. Mở CMS qua HTTPS,
 Khi cần quay lại phiên bản trước, kiểm tra sự tương thích của database sau nâng cấp. Bản sao lưu trước cập nhật và commit trước cập nhật cần được giữ để có thể phục hồi đúng cặp. Các nút `.vbs` trong thư mục Điều khiển bot phục vụ Windows; VPS Linux dùng dịch vụ systemd ở trên.
 
 Tài liệu tham khảo chính thức [Node.js](https://nodejs.org/en/about/previous-releases), [dịch vụ systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) và [reverse proxy Caddy](https://caddyserver.com/docs/quick-starts/reverse-proxy).
+
+
+## Thông báo phiên bản mới cho CMS và Telegram
+
+Tính năng kiểm tra bản phát hành chính thức của nhánh `main`, hiển thị trên CMS cho tài khoản chủ shop và gửi Telegram tới các chủ shop đang hoạt động đã gắn ID. Nhân viên và khách hàng không nhận thông báo này. Bot kiểm tra sau 30 giây khởi động và mỗi 6 giờ; chủ shop có thể bấm Cài đặt → Phiên bản và cập nhật → Kiểm tra phiên bản ngay.
+
+### Bật kiểm tra trên từng shop
+
+Tạo fine-grained token GitHub cho đúng repo, cấp quyền **Contents → Read-only**, rồi đặt `RELEASE_GITHUB_TOKEN` trong file cấu hình riêng của shop. Token này dùng cho API đọc bản phát hành; deploy key SSH đang dùng để clone mã nguồn phục vụ một chức năng khác. Chọn thời hạn và lưu token theo từng VPS để dễ thu hồi khi cần. CMS chỉ hiện trạng thái cấu hình, không hiện token.
+
+`RELEASE_REPOSITORY` mặc định là `hoangson1512/telegram-shop-bot`. Phiên bản đang chạy được đọc một lần từ `package.json` khi tiến trình khởi động. Nếu dùng `APP_VERSION`, giá trị phải trùng phiên bản thực đã triển khai, dạng `1.2.3`.
+
+### Phát hành bản đã kiểm thử
+
+1. Hoàn tất sửa đổi chung trên `main`. Tăng phiên bản trong `package.json` và `package-lock.json`, ví dụ bằng `npm version patch --no-git-tag-version`.
+2. Chạy `npm test` trên đúng bản sẽ phát hành. Kiểm tra các luồng liên quan và ghi rõ thay đổi trong ghi chú.
+3. Commit, push lên `main`, rồi tạo GitHub Release với tag đúng phiên bản, ví dụ `v1.0.1`, Target chọn `main`.
+4. Đặt dấu `[shop-bot-tested]` trong ghi chú phát hành sau khi đã kiểm thử. Chọn bản chính thức, bỏ chọn pre-release, rồi Publish release.
+
+Mẫu ghi chú phát hành để Sơn chỉnh theo thay đổi thực tế.
+
+```text
+[shop-bot-tested]
+Phiên bản 1.0.1
+- Các thay đổi đã hoàn tất.
+- Phạm vi đã kiểm thử và lưu ý trước khi triển khai.
+```
+
+Bot chỉ xét bản có đủ tag dạng `v1.2.3` / `1.2.3`, Target là `main`, đã Publish, không phải draft/pre-release và có dấu xác nhận trên. Dấu này xác nhận việc Sơn đã kiểm thử thủ công, không thay thế kết quả kiểm thử. Đẩy commit mới hoặc lưu bản nháp sẽ không kích hoạt thông báo phiên bản mới.
+
+Mỗi chủ shop được ghi nhận riêng sau khi Telegram chấp nhận tin; cùng phiên bản sẽ không bị nhắc lại ở các lần kiểm tra bình thường hoặc khi khởi động lại. Nếu Telegram từ chối, CMS báo lỗi và thử lại ở lần kiểm tra sau. Lỗi GitHub được hiển thị trên CMS, metadata đã đọc trước đó vẫn được giữ để tham khảo. Một sự cố xảy ra ngay giữa lúc gửi Telegram và ghi nhận kết quả vẫn có thể khiến thông báo được gửi lại.
+
+Tính năng đọc metadata bản phát hành và lưu trạng thái thông báo. Nó không tải source, đổi nhánh, cài thư viện hoặc khởi động lại dịch vụ. Chủ shop quyết định thời điểm cập nhật theo quy trình VPS ở trên. Tham khảo quyền API tại [GitHub Releases](https://docs.github.com/en/rest/releases/releases#list-releases).

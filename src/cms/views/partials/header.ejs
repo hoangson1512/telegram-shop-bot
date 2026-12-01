@@ -46,3 +46,11 @@
 <% if (typeof flash !== 'undefined' && flash) { %>
   <div class="alert alert-<%= flash.type || 'ok' %>"><%= flash.text %></div>
 <% } %>
+
+<% if (typeof releaseNotice !== 'undefined' && releaseNotice && releaseNotice.available) { %>
+<div class="alert alert-warn">
+  Có phiên bản mới <b><%= releaseNotice.latest.version %></b> đã được đánh dấu kiểm thử.
+  Bản đang chạy <%= releaseNotice.currentVersion %>.
+  <a href="/settings#phien-ban">Xem bản phát hành</a>
+</div>
+<% } %>
