@@ -1,6 +1,6 @@
-require('./logToFile').setup(); // chạy bằng nút "Chay bot": ghi nhật ký ra bot.log
-const { Telegraf, session } = require('telegraf');
 const config = require('./config');
+require('./logToFile').setup(); // nạp BOT_LOG theo cấu hình shop trước khi ghi nhật ký
+const { Telegraf, session } = require('telegraf');
 
 // Mã thoát: 0 = dừng bình thường / đã có bot khác đang chạy; 2 = cấu hình sai (không tự chạy lại);
 // mã khác = lỗi bất thường → file "Chay bot" tự chạy lại sau 10 giây.
@@ -14,10 +14,13 @@ if (!config.BOT_TOKEN || config.BOT_TOKEN === 'your_bot_token_here') {
 
 require('./singleInstance').acquire().then((lock) => {
     if (!lock) {
-        console.log('ℹ️ Bot đang chạy rồi (mỗi máy chỉ chạy 1 bản). Không mở thêm.');
+        console.log('ℹ️ Bot đang chạy rồi (cổng khóa của shop đã được sử dụng). Không mở thêm.');
         process.exit(0);
     }
     main();
+}).catch((error) => {
+    console.error('❌ Không khởi động được bot:', error.message);
+    process.exit(EXIT_CONFIG);
 });
 
 function main() {

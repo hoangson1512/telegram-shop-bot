@@ -15,8 +15,8 @@ if errorlevel 1 (
   exit /b 3
 )
 for /f "tokens=1 delims=." %%v in ('node -p "process.versions.node"') do set "NODE_MAJOR=%%v"
-if %NODE_MAJOR% LSS 20 (
-  echo [LOI] Node.js qua cu. Hay cai Node.js ban LTS moi tai https://nodejs.org
+if not "%NODE_MAJOR%"=="24" (
+  echo [LOI] Phien ban Node.js chua duoc kiem thu. Hay cai Node.js 24 LTS tai https://nodejs.org
   echo.
   pause
   exit /b 4
@@ -24,7 +24,7 @@ if %NODE_MAJOR% LSS 20 (
 echo Node.js: OK
 echo Dang cai thu vien (can mang Internet, khoang 1-3 phut)...
 echo.
-call npm install --omit=dev --no-audit --no-fund
+call npm ci --omit=dev --no-audit --no-fund
 if errorlevel 1 (
   echo.
   echo [LOI] Cai thu vien that bai. Kiem tra mang Internet roi thu lai.

@@ -97,3 +97,54 @@ test('bot đọc file cất trước, .env cũ sau, không ghi đè biến đã 
   assert.strictEqual(process.env.K_B, 'chi-co-o-env-cu');
   assert.strictEqual(process.env.K_C, 'co-san');
 });
+
+
+function profileEnv(file) {
+  const env = { ...process.env, BOT_ENV_FILE: file, SEED_SAMPLE: '0' };
+  for (const key of ['BOT_TOKEN','DB_PATH','BACKUP_DIR','CMS_PORT','BOT_LOCK_PORT','BOT_LOG']) delete env[key];
+  return env;
+}
+
+test('profile không đọc .env chung và báo rõ khi thiếu file cấu hình', () => {
+  const { execFileSync, spawnSync } = require('node:child_process');
+  const file = path.join(tmp,'profile.env');
+  fs.writeFileSync(file,'SHOP_NAME=Shop riêng\n');
+  const output = execFileSync(process.execPath,['-e',"require('./src/secretsFile').load();console.log(JSON.stringify({own:process.env.SHOP_NAME,hasToken:!!process.env.BOT_TOKEN}))"],{cwd:path.join(__dirname,'..'),env:profileEnv(file),encoding:'utf8'});
+  assert.deepStrictEqual(JSON.parse(output),{own:'Shop riêng',hasToken:false});
+  const absent = spawnSync(process.execPath,['-e',"require('./src/secretsFile').load()"],{cwd:path.join(__dirname,'..'),env:profileEnv(path.join(tmp,'missing.env')),encoding:'utf8'});
+  assert.notStrictEqual(absent.status,0);
+  assert.ok(absent.stderr.includes('Không tìm thấy file BOT_ENV_FILE'));
+});
+
+test('hai profile tạo chủ shop đúng database riêng, tự tạo thư mục dữ liệu bên ngoài', () => {
+  const { execFileSync } = require('node:child_process');
+  const Database = require('better-sqlite3');
+  const files=[];
+  for (const name of ['pikapu','aiera']) {
+    const file=path.join(tmp,name+'.env');
+    const database=path.join(tmp,'runtime',name,'shop.db');
+    fs.writeFileSync(file,[
+      'BOT_TOKEN=x','ADMIN_ID=111','DB_PATH='+database,'BACKUP_DIR='+path.join(tmp,'backup',name),
+      'CMS_PORT=3100','BOT_LOCK_PORT=3199','SHOP_NAME='+name,
+    ].join('\n'));
+    execFileSync(process.execPath,['scripts/cms-create-owner.js'],{
+      cwd:path.join(__dirname,'..'),encoding:'utf8',
+      env:{...profileEnv(file),CMS_OWNER_USERNAME:name,CMS_OWNER_PASSWORD:'Fake-Password-For-Test-1'},
+    });
+    const databaseFile=new Database(database,{readonly:true});
+    assert.strictEqual(databaseFile.prepare('SELECT username FROM staff').get().username,name);
+    assert.strictEqual(databaseFile.prepare('SELECT COUNT(*) AS n FROM orders').get().n,0);
+    databaseFile.close();files.push(database);
+  }
+  assert.notStrictEqual(files[0],files[1]);
+});
+
+test('profile từ chối đường dẫn dữ liệu tương đối và hai cổng bị trùng', () => {
+  const { spawnSync } = require('node:child_process');
+  const file=path.join(tmp,'invalid-profile.env');
+  fs.writeFileSync(file,'DB_PATH=data/shop.db\nBACKUP_DIR='+tmp+'\nCMS_PORT=3100\nBOT_LOCK_PORT=3199');
+  const run=()=>spawnSync(process.execPath,['-e',"require('./src/config')"],{cwd:path.join(__dirname,'..'),env:profileEnv(file),encoding:'utf8'});
+  let result=run();assert.notStrictEqual(result.status,0);assert.ok(result.stderr.includes('DB_PATH phải là đường dẫn tuyệt đối'));
+  fs.writeFileSync(file,'DB_PATH='+path.join(tmp,'safe.db')+'\nBACKUP_DIR='+tmp+'\nCMS_PORT=3100\nBOT_LOCK_PORT=3100');
+  result=run();assert.notStrictEqual(result.status,0);assert.ok(result.stderr.includes('CMS_PORT và BOT_LOCK_PORT phải khác nhau'));
+});

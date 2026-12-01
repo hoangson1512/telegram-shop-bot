@@ -1,6 +1,20 @@
 // Thông tin bí mật cất ngoài thư mục bot (xem src/secretsFile.js), rồi .env cũ nếu còn
 require('./secretsFile').load();
 
+// Khi chọn file cấu hình riêng, mọi đường dẫn lưu dữ liệu phải tách rõ theo shop.
+if (process.env.BOT_ENV_FILE) {
+    const path = require('path');
+    for (const key of ['DB_PATH', 'BACKUP_DIR']) {
+        if (!process.env[key] || !path.isAbsolute(process.env[key])) throw new Error(`${key} phải là đường dẫn tuyệt đối trong cấu hình shop.`);
+    }
+    for (const key of ['CMS_PORT', 'BOT_LOCK_PORT']) {
+        const value = String(process.env[key] || '');
+        if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535) throw new Error(`${key} phải được đặt riêng cho shop, từ 1 đến 65535.`);
+    }
+    if (Number(process.env.CMS_PORT) === Number(process.env.BOT_LOCK_PORT)) throw new Error('CMS_PORT và BOT_LOCK_PORT phải khác nhau.');
+    if (process.env.BOT_LOG && !path.isAbsolute(process.env.BOT_LOG)) throw new Error('BOT_LOG phải là đường dẫn tuyệt đối.');
+}
+
 module.exports = {
     BOT_TOKEN: process.env.BOT_TOKEN,
     ADMIN_ID: parseInt(process.env.ADMIN_ID) || 0,

@@ -36,10 +36,14 @@ function parse(text) {
     return out;
 }
 
-const readFile = (file) => (fs.existsSync(file) ? parse(fs.readFileSync(file, 'utf8')) : {});
+const readFile = (file) => (file && fs.existsSync(file) ? parse(fs.readFileSync(file, 'utf8')) : {});
+const projectPath = () => process.env.BOT_ENV_FILE ? null : PROJECT_ENV;
 
 /** Nạp vào process.env: file cất trước, .env trong thư mục bot sau; biến đã có sẵn không bị ghi đè. */
-function load({ secret = secretPath(), project = PROJECT_ENV } = {}) {
+function load({ secret = secretPath(), project = projectPath() } = {}) {
+    if (process.env.BOT_ENV_FILE && secret === secretPath() && !fs.existsSync(secret)) {
+        throw new Error('Không tìm thấy file BOT_ENV_FILE của shop. Kiểm tra đường dẫn cấu hình trước khi chạy.');
+    }
     for (const file of [secret, project]) {
         for (const [k, v] of Object.entries(readFile(file))) {
             if (process.env[k] === undefined) process.env[k] = v;
@@ -67,7 +71,7 @@ function lockPermissions(file) {
  * Ghi các giá trị vào file cất (gộp với giá trị đang có; giá trị rỗng = giữ nguyên).
  * migrate=true: gộp luôn .env cũ trong thư mục bot rồi XÓA file đó (đã chuyển hết sang chỗ cất).
  */
-function save(values, { secret = secretPath(), project = PROJECT_ENV, migrate = true } = {}) {
+function save(values, { secret = secretPath(), project = projectPath(), migrate = true } = {}) {
     const merged = { ...(migrate ? readFile(project) : {}), ...readFile(secret) };
     for (const [k, v] of Object.entries(values)) {
         if (v !== undefined && v !== null && String(v) !== '') merged[k] = String(v);
@@ -84,7 +88,7 @@ function save(values, { secret = secretPath(), project = PROJECT_ENV, migrate = 
     fs.renameSync(tmp, secret);
     const locked = lockPermissions(secret);
     let migrated = false;
-    if (migrate && fs.existsSync(project)) {
+    if (migrate && project && fs.existsSync(project)) {
         // Chỉ xóa .env cũ khi file cất đã có đủ mọi khóa của nó
         const check = readFile(secret);
         if (Object.keys(readFile(project)).every((k) => k in check)) {
@@ -98,4 +102,4 @@ function save(values, { secret = secretPath(), project = PROJECT_ENV, migrate = 
 /** Hiện bí mật dạng che: "••••AbCd". */
 const mask = (v) => (v ? '••••' + String(v).slice(-4) : '');
 
-module.exports = { secretPath, parse, readFile, load, save, lockPermissions, mask, PROJECT_ENV };
+module.exports = { secretPath, parse, readFile, load, save, lockPermissions, mask, projectPath, PROJECT_ENV };

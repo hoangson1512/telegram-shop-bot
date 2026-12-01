@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Node.js-18+-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js"/>
+  <img src="https://img.shields.io/badge/Node.js-24_LTS-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js"/>
   <img src="https://img.shields.io/badge/Telegraf-4.x-229ED9?style=flat-square&logo=telegram&logoColor=white" alt="Telegraf"/>
   <img src="https://img.shields.io/badge/SQLite-3-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite"/>
   <img src="https://img.shields.io/badge/VietQR-Payment-FF6B35?style=flat-square" alt="VietQR"/>
@@ -57,7 +57,7 @@ Khách: /product → Chọn SP → Chọn SL → Chọn Bank
 ## ⚡ Cài đặt nhanh
 
 ### Yêu cầu
-- [Node.js](https://nodejs.org/) v18 trở lên
+- [Node.js](https://nodejs.org/) 24 LTS
 - Telegram Bot Token (từ [@BotFather](https://t.me/BotFather))
 - Tài khoản ngân hàng (hỗ trợ [VietQR](https://vietqr.io/))
 
@@ -66,7 +66,7 @@ Khách: /product → Chọn SP → Chọn SL → Chọn Bank
 ```bash
 git clone https://github.com/hoangson1512/telegram-shop-bot.git
 cd telegram-shop-bot
-npm install
+npm ci
 ```
 
 ### 2️⃣ Tạo Bot Telegram
@@ -277,3 +277,114 @@ Dựa trên mã nguồn gốc của [kentzu213](https://github.com/kentzu213/tel
   Nếu project hữu ích, hãy ⭐ <b>star</b> repo nhé!<br/>
   💬 Liên hệ: <a href="https://t.me/Sooson03">@Sooson03</a> | 📱 <a href="https://zalo.me/0866090529">Zalo của Sơn</a>
 </p>
+
+
+## Triển khai VPS Linux
+
+Bản mã nguồn này được kiểm thử bằng Node.js 24 LTS. Hai shop chạy hai tiến trình, mỗi shop có file cấu hình, database, tài khoản CMS, kho, ví nhận tiền và sao lưu riêng. Thay đổi trên `main` chỉ được áp dụng cho VPS sau khi triển khai và khởi động lại dịch vụ của shop đó.
+
+### Chuẩn bị máy chủ
+
+Chuẩn bị Node.js 24 LTS, Git và Caddy trên VPS Linux có systemd. Dùng deploy key GitHub chỉ đọc để clone repo riêng tư vào `/opt/shop-bot`, checkout đúng phiên bản đã kiểm thử rồi chạy `npm ci --omit=dev`. Cài thêm Python 3 và bộ công cụ biên dịch nếu thư viện SQLite cần biên dịch tại máy chủ. Tài khoản chạy bot cần đọc được mã nguồn và thư viện trong `/opt/shop-bot`.
+
+Các bước bên dưới là mẫu cho shop `pikapu`. Shop `aiera` dùng tên người dùng, file cấu hình và thư mục dữ liệu tương ứng. Nếu hai shop cùng một máy, dùng cổng CMS và cổng khóa khác nhau.
+
+### Cấu hình và dữ liệu riêng
+
+Tạo tài khoản dịch vụ `shopbot-pikapu` có nhóm cùng tên, thư mục dữ liệu `/var/lib/shop-bot/pikapu`, thư mục nhật ký `/var/log/shop-bot/pikapu` và file `/etc/shop-bot/pikapu.env`. Chủ sở hữu file cấu hình là `root`, nhóm `shopbot-pikapu`, quyền `640`. Hai thư mục dữ liệu và nhật ký thuộc `shopbot-pikapu`, quyền `700`.
+
+Điền token thật và các giá trị riêng trực tiếp trên VPS. Mẫu tối thiểu được đặt trong file cấu hình riêng.
+
+```dotenv
+BOT_TOKEN=DIEN_TOKEN_BOT_CUA_SHOP
+ADMIN_ID=DIEN_ID_CHU_SHOP
+SHOP_NAME=Shop Pikapu
+DB_PATH=/var/lib/shop-bot/pikapu/shop.db
+BACKUP_DIR=/var/lib/shop-bot/pikapu/backups
+BOT_LOG=/var/log/shop-bot/pikapu/bot.log
+BACKUP_PASSPHRASE=your_unique_backup_passphrase
+CMS_HOST=127.0.0.1
+CMS_PORT=3100
+CMS_BASE_URL=https://cms.example.com
+CMS_TRUST_PROXY=1
+BOT_LOCK_PORT=3199
+SEED_SAMPLE=0
+TZ=Asia/Ho_Chi_Minh
+NODE_ENV=production
+```
+
+`BOT_ENV_FILE` được đặt khi chạy tiến trình. Nếu thiếu file, đường dẫn dữ liệu không rõ ràng hoặc cổng bị cấu hình sai, bot sẽ báo lỗi. Cấu hình profile không đọc bổ sung `.env` của mã nguồn chung.
+
+Với shop mới, tạo tài khoản CMS bằng lệnh dưới đây sau khi đã tạo thư mục dữ liệu. Nhập mật khẩu khi được hỏi.
+
+```bash
+cd /opt/shop-bot
+sudo -u shopbot-pikapu env BOT_ENV_FILE=/etc/shop-bot/pikapu.env node scripts/cms-create-owner.js
+```
+
+Với shop đang bán hàng, chuyển đúng bản sao lưu đã xác minh sang VPS trong lúc bot nguồn đã dừng, phục hồi vào đường dẫn `DB_PATH`, rồi kiểm tra tài khoản CMS và cấu hình hiện có. Mật khẩu giải mã lấy từ cấu hình shop qua `BOT_ENV_FILE`. Mỗi token chỉ chạy ở một nơi tại một thời điểm.
+
+### Dịch vụ tự khởi động
+
+Lưu mẫu sau thành `/etc/systemd/system/shop-bot@.service`. Kiểm tra `command -v node` và sửa `ExecStart` theo đường dẫn Node.js thực tế trên VPS.
+
+```ini
+[Unit]
+Description=Telegram shop bot %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=shopbot-%i
+Group=shopbot-%i
+WorkingDirectory=/opt/shop-bot
+Environment=BOT_ENV_FILE=/etc/shop-bot/%i.env
+EnvironmentFile=/etc/shop-bot/%i.env
+ExecStart=/usr/bin/node /opt/shop-bot/src/bot.js
+Restart=on-failure
+RestartSec=10
+RestartPreventExitStatus=2
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/shop-bot/%i /var/log/shop-bot/%i
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Sau khi kiểm tra cấu hình và dữ liệu, bật riêng shop được triển khai.
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now shop-bot@pikapu
+sudo systemctl status shop-bot@pikapu
+sudo journalctl -u shop-bot@pikapu -n 50 --no-pager
+```
+
+### Domain và HTTPS
+
+Trỏ DNS của domain CMS về VPS, mở cổng 80/443 cho Caddy. Cổng 3100 của CMS và 3199 của khóa bot chỉ nghe nội bộ. Thêm nội dung sau vào Caddyfile, thay domain mẫu bằng domain thực.
+
+```caddyfile
+cms.example.com {
+    reverse_proxy 127.0.0.1:3100
+}
+```
+
+Kiểm tra cấu hình Caddy rồi reload dịch vụ Caddy. Mở CMS qua HTTPS, kiểm tra đăng nhập, cài đặt thanh toán, sao lưu và mục Kiểm thử bot với tài khoản thử.
+
+### Cập nhật phiên bản
+
+1. Kiểm thử bản sửa bằng `npm ci` và `npm test` trên máy phát triển. Ghi lại commit mới và commit đang chạy của từng VPS.
+2. Trên shop cần cập nhật, bật bảo trì để ngừng đơn mua mới, đợi tác vụ đang xử lý hoàn tất và sao lưu dữ liệu.
+3. Dừng đúng dịch vụ của shop. Khi hai shop dùng chung thư mục mã nguồn trên cùng máy, dừng cả hai trước khi thay mã hoặc thư viện; cập nhật ở thời điểm đã thống nhất.
+4. Checkout đúng commit đã duyệt, chạy `npm ci --omit=dev`, rồi bật lại dịch vụ.
+5. Kiểm tra nhật ký, đăng nhập CMS, số tiền và trạng thái các đơn chờ, thử menu rồi mở bán lại.
+
+Khi cần quay lại phiên bản trước, kiểm tra sự tương thích của database sau nâng cấp. Bản sao lưu trước cập nhật và commit trước cập nhật cần được giữ để có thể phục hồi đúng cặp. Các nút `.vbs` trong thư mục Điều khiển bot phục vụ Windows; VPS Linux dùng dịch vụ systemd ở trên.
+
+Tài liệu tham khảo chính thức [Node.js](https://nodejs.org/en/about/previous-releases), [dịch vụ systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) và [reverse proxy Caddy](https://caddyserver.com/docs/quick-starts/reverse-proxy).

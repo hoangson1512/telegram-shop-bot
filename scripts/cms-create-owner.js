@@ -8,6 +8,7 @@
  * Dùng cho tự động hóa/test: đặt CMS_OWNER_USERNAME và CMS_OWNER_PASSWORD thì không hỏi.
  */
 const readline = require('readline');
+require('../src/config'); // nạp đúng cấu hình shop trước khi mở database
 const staffService = require('../src/services/staffService');
 
 function ask(question, hidden) {

@@ -13,3 +13,14 @@ test('khóa một bản: lần hai không lấy được, trả khóa rồi lấ
   assert.ok(again, 'bot tắt rồi thì chạy lại được');
   again.close();
 });
+
+
+test('lỗi mở cổng khóa không được báo thành công', async (t) => {
+  const { EventEmitter } = require('node:events');
+  t.mock.method(require('node:net'),'createServer',()=>{
+    const server=new EventEmitter();
+    server.listen=()=>{process.nextTick(()=>server.emit('error',Object.assign(new Error('permission'),{code:'EACCES'})));};
+    return server;
+  });
+  await assert.rejects(acquire(3199),{code:'EACCES'});
+});

@@ -10,11 +10,10 @@
  * cũ nếu có), rồi bật lại bot. Script này KHÔNG tự ghi đè data/shop.db.
  */
 const fs = require('fs');
-const path = require('path');
 const zlib = require('zlib');
 const readline = require('readline');
 
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+require('../src/secretsFile').load();
 
 function ask(question) {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });

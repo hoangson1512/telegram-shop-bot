@@ -2,17 +2,15 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
 
-// Ensure data directory exists
-const dataDir = path.join(__dirname, '..', 'data');
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
-}
-
-const db = new Database(process.env.DB_PATH || path.join(dataDir, 'shop.db'));
+// Tạo thư mục của đúng database đã chọn, kể cả khi dữ liệu nằm ngoài mã nguồn.
+const dbPath = path.resolve(process.env.DB_PATH || path.join(__dirname, '..', 'data', 'shop.db'));
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+const db = new Database(dbPath);
 
 // Enable WAL mode for better performance
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
+db.pragma('busy_timeout = 5000');
 
 // Create tables
 db.exec(`

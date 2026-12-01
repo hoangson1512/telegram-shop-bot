@@ -83,13 +83,14 @@ function readBody(req) {
 /** ID admin cũng có thể đã được đặt trên trang quản lý (được ưu tiên): cập nhật luôn cho thống nhất. */
 function syncAdminSettingInDb(adminId) {
     try {
+        secrets.load();
         const db = require('../src/database');
         db.prepare("UPDATE settings SET value = ? WHERE key = 'admin_telegram_id'").run(String(adminId));
     } catch (e) { /* chưa có database thì bỏ qua */ }
 }
 
 function createSetupServer({
-    secret = secrets.secretPath(), project = secrets.PROJECT_ENV, getMe = telegramGetMe, onDone = () => {},
+    secret = secrets.secretPath(), project = secrets.projectPath(), getMe = telegramGetMe, onDone = () => {},
     syncAdmin = syncAdminSettingInDb,
 } = {}) {
     const key = crypto.randomBytes(24).toString('hex');

@@ -3,6 +3,7 @@
     "version": "1.0.0",
     "description": "Bot bán hàng Telegram và CMS do Sơn (hoangson1512) phát triển",
     "main": "src/bot.js",
+    "engines": { "node": ">=24 <25" },
     "scripts": {
         "start": "node src/bot.js",
         "dev": "node --watch src/bot.js",

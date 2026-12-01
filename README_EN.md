@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Node.js-18+-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js"/>
+  <img src="https://img.shields.io/badge/Node.js-24_LTS-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js"/>
   <img src="https://img.shields.io/badge/Telegraf-4.x-229ED9?style=flat-square&logo=telegram&logoColor=white" alt="Telegraf"/>
   <img src="https://img.shields.io/badge/SQLite-3-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite"/>
   <img src="https://img.shields.io/badge/VietQR-Payment-FF6B35?style=flat-square" alt="VietQR"/>
@@ -57,7 +57,7 @@ Customer: /product → Select Item → Choose Qty → Choose Bank
 ## ⚡ Quick Start
 
 ### Requirements
-- [Node.js](https://nodejs.org/) v18 or higher
+- [Node.js](https://nodejs.org/) 24 LTS
 - Telegram Bot Token (from [@BotFather](https://t.me/BotFather))
 - Vietnamese bank account (supports [VietQR](https://vietqr.io/))
 
@@ -277,3 +277,8 @@ Based on the original project by [kentzu213](https://github.com/kentzu213/telegr
   If this project helped you, please ⭐ <b>star</b> the repo!<br/>
   💬 Contact: <a href="https://t.me/Sooson03">@Sooson03</a> | 📱 <a href="https://zalo.me/0866090529">Contact Sơn on Zalo</a>
 </p>
+
+
+## VPS deployment
+
+Use the shared VPS deployment guide in [README.md](README.md#triển-khai-vps-linux). The tested runtime is Node.js 24 LTS, with separate configuration and persistent data per shop.
