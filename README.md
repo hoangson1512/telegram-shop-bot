@@ -275,5 +275,5 @@ Dựa trên mã nguồn gốc của [kentzu213](https://github.com/kentzu213/tel
 
 <p align="center">
   Nếu project hữu ích, hãy ⭐ <b>star</b> repo nhé!<br/>
-  💬 Liên hệ: <a href="https://t.me/kentng">@kentng</a> | 📱 <a href="https://zalo.me/g/agaxxc699">Nhóm Zalo</a>
+  💬 Liên hệ: <a href="https://t.me/Sooson03">@Sooson03</a> | 📱 <a href="https://zalo.me/0866090529">Zalo của Sơn</a>
 </p>

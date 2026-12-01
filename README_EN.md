@@ -275,5 +275,5 @@ Based on the original project by [kentzu213](https://github.com/kentzu213/telegr
 
 <p align="center">
   If this project helped you, please ⭐ <b>star</b> the repo!<br/>
-  💬 Contact: <a href="https://t.me/kentng">@kentng</a> | 📱 <a href="https://zalo.me/g/agaxxc699">Zalo Group</a>
+  💬 Contact: <a href="https://t.me/Sooson03">@Sooson03</a> | 📱 <a href="https://zalo.me/0866090529">Contact Sơn on Zalo</a>
 </p>
