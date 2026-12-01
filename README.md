@@ -15,8 +15,8 @@
 
 <p align="center">
   <a href="#-cài-đặt-nhanh"><img src="https://img.shields.io/badge/Cài_đặt-3_phút-brightgreen?style=for-the-badge" alt="Setup"/></a>
-  <a href="https://github.com/kentzu213/telegram-shop-bot/stargazers"><img src="https://img.shields.io/github/stars/kentzu213/telegram-shop-bot?style=for-the-badge&color=yellow" alt="Stars"/></a>
-  <a href="https://github.com/kentzu213/telegram-shop-bot/blob/main/LICENSE"><img src="https://img.shields.io/github/license/kentzu213/telegram-shop-bot?style=for-the-badge&color=blue" alt="License"/></a>
+  <a href="https://github.com/hoangson1512/telegram-shop-bot/stargazers"><img src="https://img.shields.io/github/stars/hoangson1512/telegram-shop-bot?style=for-the-badge&color=yellow" alt="Stars"/></a>
+  <a href="https://github.com/hoangson1512/telegram-shop-bot/blob/main/LICENSE"><img src="https://img.shields.io/github/license/hoangson1512/telegram-shop-bot?style=for-the-badge&color=blue" alt="License"/></a>
 </p>
 
 <p align="center">
@@ -64,7 +64,7 @@ Khách: /product → Chọn SP → Chọn SL → Chọn Bank
 ### 1️⃣ Clone & cài đặt
 
 ```bash
-git clone https://github.com/kentzu213/telegram-shop-bot.git
+git clone https://github.com/hoangson1512/telegram-shop-bot.git
 cd telegram-shop-bot
 npm install
 ```
@@ -259,7 +259,7 @@ Nếu cần hỗ trợ cài đặt, tùy chỉnh, hoặc có câu hỏi:
 |------|---------|
 | 💬 **Telegram** | [@kentng](https://t.me/kentng) |
 | 📱 **Nhóm Zalo** | [Tham gia nhóm chat](https://zalo.me/g/agaxxc699) |
-| 🐛 **Bug Report** | [Mở Issue](https://github.com/kentzu213/telegram-shop-bot/issues) |
+| 🐛 **Bug Report** | [Mở Issue](https://github.com/hoangson1512/telegram-shop-bot/issues) |
 
 ## 🤝 Đóng góp
 
@@ -267,7 +267,9 @@ Pull requests luôn được chào đón! Với thay đổi lớn, vui lòng m�
 
 ## 📄 License
 
-[MIT](LICENSE) © 2026 [kentzu213](https://github.com/kentzu213)
+[MIT](LICENSE). Phiên bản này do Sơn ([hoangson1512](https://github.com/hoangson1512)) phát triển và quản lý.
+
+Dựa trên mã nguồn gốc của [kentzu213](https://github.com/kentzu213/telegram-shop-bot). Thông báo bản quyền được giữ trong `LICENSE`.
 
 ---
 

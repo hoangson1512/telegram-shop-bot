@@ -83,5 +83,7 @@ Mọi nút nằm trong thư mục **`Dieu khien bot`** — xem file **`0. DOC TR
 | Đổi token bot / mật khẩu sao lưu | Bấm `7. Cai dat ban dau`, rồi `2. Dung bot` → `1. Chay bot`. |
 
 ## Giấy phép
+Phiên bản này do Sơn ([hoangson1512](https://github.com/hoangson1512)) phát triển và quản lý tại [repo riêng của Sơn](https://github.com/hoangson1512/telegram-shop-bot).
+
 Dựa trên mã nguồn mở [telegram-shop-bot](https://github.com/kentzu213/telegram-shop-bot) của kentzu213, giấy phép **MIT** (xem file `LICENSE`).
 Được dùng, sửa, chia sẻ tự do; khi chia sẻ phải **giữ nguyên file LICENSE**.

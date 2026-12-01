@@ -15,8 +15,8 @@
 
 <p align="center">
   <a href="#-quick-start"><img src="https://img.shields.io/badge/Setup-3_minutes-brightgreen?style=for-the-badge" alt="Setup"/></a>
-  <a href="https://github.com/kentzu213/telegram-shop-bot/stargazers"><img src="https://img.shields.io/github/stars/kentzu213/telegram-shop-bot?style=for-the-badge&color=yellow" alt="Stars"/></a>
-  <a href="https://github.com/kentzu213/telegram-shop-bot/blob/main/LICENSE"><img src="https://img.shields.io/github/license/kentzu213/telegram-shop-bot?style=for-the-badge&color=blue" alt="License"/></a>
+  <a href="https://github.com/hoangson1512/telegram-shop-bot/stargazers"><img src="https://img.shields.io/github/stars/hoangson1512/telegram-shop-bot?style=for-the-badge&color=yellow" alt="Stars"/></a>
+  <a href="https://github.com/hoangson1512/telegram-shop-bot/blob/main/LICENSE"><img src="https://img.shields.io/github/license/hoangson1512/telegram-shop-bot?style=for-the-badge&color=blue" alt="License"/></a>
 </p>
 
 <p align="center">
@@ -64,7 +64,7 @@ Customer: /product → Select Item → Choose Qty → Choose Bank
 ### 1️⃣ Clone & install
 
 ```bash
-git clone https://github.com/kentzu213/telegram-shop-bot.git
+git clone https://github.com/hoangson1512/telegram-shop-bot.git
 cd telegram-shop-bot
 npm install
 ```
@@ -259,7 +259,7 @@ Need help with setup, customization, or have questions?
 |---------|---------|
 | 💬 **Telegram** | [@kentng](https://t.me/kentng) |
 | 📱 **Zalo Group** | [Join group chat](https://zalo.me/g/agaxxc699) |
-| 🐛 **Bug Report** | [Open Issue](https://github.com/kentzu213/telegram-shop-bot/issues) |
+| 🐛 **Bug Report** | [Open Issue](https://github.com/hoangson1512/telegram-shop-bot/issues) |
 
 ## 🤝 Contributing
 
@@ -267,7 +267,9 @@ Pull requests are welcome! For major changes, please open an issue first.
 
 ## 📄 License
 
-[MIT](LICENSE) © 2026 [kentzu213](https://github.com/kentzu213)
+[MIT](LICENSE). This version is developed and maintained by Sơn ([hoangson1512](https://github.com/hoangson1512)).
+
+Based on the original project by [kentzu213](https://github.com/kentzu213/telegram-shop-bot). Copyright notices are preserved in `LICENSE`.
 
 ---
 
