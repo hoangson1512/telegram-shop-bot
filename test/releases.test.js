@@ -8,6 +8,8 @@ process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'shopbot-r
 process.env.BOT_TOKEN = 'fake';
 process.env.ADMIN_ID = '111';
 process.env.APP_VERSION = '1.0.0';
+process.env.RELEASE_SHOP = '';
+process.env.RELEASE_SHOP_VERSION = '0.0.0';
 process.env.RELEASE_GITHUB_TOKEN = 'fake-read-only-token';
 process.env.SEED_SAMPLE = '0';
 const db = require('../src/database');
@@ -68,7 +70,7 @@ test('báo bản mới cho chủ shop, ghi nhớ bản đã báo và không sử
     assert.equal(state.latest.version, '1.10.0');
     assert.equal(state.available, true);
     assert.deepEqual(sent.map(message => message.id), [111, 222]);
-    assert.ok(sent.every(message => message.text.includes('Bản đang chạy: 1.0.0')));
+    assert.ok(sent.every(message => message.text.includes('Bản đang chạy của luồng này: 1.0.0')));
     await service.check(bot);
     assert.equal(requests, 1, 'kiểm tra tự động có khoảng nghỉ');
     await service.check(bot, { force: true });
@@ -99,7 +101,7 @@ test('người chặn bot được thử lại, người đã nhận không bị
     rows = [fixture('v1.1.0')]; blocked = true;
     await service.check(bot, { force: true });
     assert.equal(sent.length, 1);
-    assert.ok(service.status().notifyError.includes('1 chủ shop'));
+    assert.ok(service.status().notifyError.includes('1 thông báo'));
     blocked = false;
     await service.check(bot, { force: true });
     assert.deepEqual(sent.map(message => message.id), [111, 222]);
@@ -156,4 +158,87 @@ test('CMS hiện bản mới cho chủ shop, nhân viên không xem thông báo 
     assert.equal((await owner.post('/settings/releases/check', {}, { csrf: false })).status, 403);
     assert.equal((await owner.post('/settings/releases/check')).status, 303);
     assert.equal(sent.length, 2);
+});
+
+
+async function asShop(shop, version, callback) {
+    const key = require.resolve('../src/services/releaseService');
+    const original = require.cache[key];
+    const oldShop = process.env.RELEASE_SHOP, oldVersion = process.env.RELEASE_SHOP_VERSION;
+    process.env.RELEASE_SHOP = shop; process.env.RELEASE_SHOP_VERSION = version;
+    delete require.cache[key];
+    try {
+        const scoped = require(key); scoped.setFetch(fakeFetch);
+        return await callback(scoped);
+    } finally {
+        require.cache[key] = original;
+        process.env.RELEASE_SHOP = oldShop; process.env.RELEASE_SHOP_VERSION = oldVersion;
+    }
+}
+
+test('Pikapu chỉ nhận main và riêng Pikapu, cùng số phiên bản vẫn báo đủ hai luồng', async () => {
+    rows = [fixture('v1.1.0'),
+        fixture('shop-pikapu-v1.1.0', {target_commitish:'shop-pikapu',body:service.TESTED_MARKER+' PRIVATE_PIKAPU_ONLY'}),
+        fixture('shop-aiera-v99.0.0', {target_commitish:'shop-aiera',body:service.TESTED_MARKER+' PRIVATE_AIERA_ONLY'}),
+        fixture('v9.0.0', {target_commitish:'shop-pikapu'}),
+        fixture('shop-pikapu-vv9.0.0', {target_commitish:'shop-pikapu'}),
+        fixture('shop-aiera-v2.0.0', {target_commitish:'shop-pikapu'}),
+        fixture('shop-pikapu-v8.0.0', {target_commitish:'shop-pikapu',draft:true}),
+        fixture('shop-pikapu-v7.0.0', {target_commitish:'shop-pikapu',prerelease:true}),
+        fixture('shop-pikapu-v6.0.0', {target_commitish:'shop-pikapu',body:'Chưa kiểm thử'})];
+    await asShop('shop-pikapu','1.0.0',async scoped=>{
+        const state=await scoped.check(bot,{force:true});
+        assert.deepEqual(state.updates.map(item=>item.channel),['main','shop-pikapu']);
+        assert.equal(sent.length,4);
+        assert.ok(sent.some(item=>item.text.includes('Bản chung')));
+        assert.ok(sent.some(item=>item.text.includes('Riêng Pikapu')));
+        assert.ok(!sent.some(item=>item.text.includes('PRIVATE_AIERA_ONLY')));
+        await scoped.check(bot,{force:true});assert.equal(sent.length,4);
+        const page=await owner.get('/settings');
+        assert.ok(page.text.includes('PRIVATE_PIKAPU_ONLY'));
+        assert.ok(!page.text.includes('PRIVATE_AIERA_ONLY'));
+    });
+});
+
+test('Aiera chỉ nhận đúng bản riêng và common vẫn hiện khi phiên bản riêng cao hơn', async () => {
+    rows=[fixture('v1.2.0'),fixture('shop-aiera-v5.0.0',{target_commitish:'shop-aiera'}),fixture('shop-pikapu-v99.0.0',{target_commitish:'shop-pikapu'})];
+    await asShop('shop-aiera','5.0.0',async scoped=>{
+        const state=await scoped.check(bot,{force:true});
+        assert.deepEqual(state.releases.map(item=>item.channel),['main','shop-aiera']);
+        assert.deepEqual(state.updates.map(item=>item.channel),['main']);
+        assert.equal(sent.length,2);
+    });
+    rows.push(fixture('shop-aiera-v5.0.1',{target_commitish:'shop-aiera'}));
+    await asShop('shop-aiera','5.0.0',async scoped=>{
+        const state=await scoped.check(bot,{force:true});
+        assert.deepEqual(state.updates.map(item=>item.channel),['main','shop-aiera']);
+        assert.equal(sent.length,4);
+        assert.ok(sent.at(-1).text.includes('Riêng Aiera'));
+    });
+});
+
+test('đổi nhận diện shop không giữ thông báo riêng của shop trước, nhận diện sai bị chặn', async () => {
+    rows=[fixture('shop-pikapu-v1.1.0',{target_commitish:'shop-pikapu'}),fixture('shop-aiera-v1.2.0',{target_commitish:'shop-aiera'})];
+    await asShop('shop-pikapu','0.0.0',async scoped=>{await scoped.check(bot,{force:true});});
+    await asShop('shop-aiera','0.0.0',async scoped=>{
+        assert.equal(scoped.status().available,false,'không dùng cache Pikapu');
+        const state=await scoped.check(bot);
+        assert.deepEqual(state.updates.map(item=>item.channel),['shop-aiera']);
+    });
+    const before=requests;
+    await asShop('shop-other','0.0.0',async scoped=>{
+        const state=await scoped.check(bot,{force:true});
+        assert.ok(state.error.includes('RELEASE_SHOP cần là'));
+        assert.equal(state.available,false);
+    });
+    assert.equal(requests,before);
+});
+
+test('tương thích cache main và dấu đã báo từ phiên bản cũ', async () => {
+    settings.set('release_repository','hoangson1512/telegram-shop-bot');
+    settings.set('release_latest',JSON.stringify({version:'1.1.0',notes:'Cũ',url:'https://github.com/hoangson1512/telegram-shop-bot/releases/tag/v1.1.0'}));
+    for(const id of [111,222])settings.set('release_notified:hoangson1512/telegram-shop-bot:1.1.0:'+id,'1');
+    assert.equal(service.status().available,true);
+    rows=[fixture('v1.1.0')];await service.check(bot,{force:true});
+    assert.equal(sent.length,0);
 });

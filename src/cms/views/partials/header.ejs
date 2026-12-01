@@ -49,8 +49,9 @@
 
 <% if (typeof releaseNotice !== 'undefined' && releaseNotice && releaseNotice.available) { %>
 <div class="alert alert-warn">
-  Có phiên bản mới <b><%= releaseNotice.latest.version %></b> đã được đánh dấu kiểm thử.
-  Bản đang chạy <%= releaseNotice.currentVersion %>.
+  <% releaseNotice.updates.forEach(function(update) { %>
+    <p>Có phiên bản mới <b><%= update.version %></b> · <%= update.label %> · đã được đánh dấu kiểm thử.</p>
+  <% }) %>
   <a href="/settings#phien-ban">Xem bản phát hành</a>
 </div>
 <% } %>
