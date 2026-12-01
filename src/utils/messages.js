@@ -36,12 +36,12 @@ const messages = {
     productHeader: i18n.t('vi', 'product_header'),
 
     selectQuantity: (product, lang = 'vi') => i18n.t(lang, 'select_quantity', {
-        name: i18n.productName(product, lang), price: formatPrice(product.price), stock: product.display_stock || product.stock_count,
+        name: esc(i18n.productName(product, lang)), price: require('../services/productService').priceText(product, lang), stock: product.display_stock || product.stock_count,
         desc: i18n.productDescription(product, lang),
     }),
 
     contactOnly: (product, lang = 'vi') => i18n.t(lang, 'contact_only', {
-        name: i18n.productName(product, lang), price: formatPrice(product.price), promo: i18n.productPromotion(product, lang),
+        name: esc(i18n.productName(product, lang)), price: require('../services/productService').priceText(product, lang), promo: i18n.productPromotion(product, lang),
         desc: i18n.productDescription(product, lang),
     }),
 
@@ -65,7 +65,7 @@ const messages = {
         id: order.id,
         name: lang === 'zh' && order.product_name_zh ? order.product_name_zh : order.product_name,
         qty: order.quantity,
-        total: formatPrice(order.total_price),
+        total: lang === 'zh' && order.usdt_amount ? require('../services/usdtPayment').format(order.usdt_amount) + ' USDT' : formatPrice(order.total_price),
         status: i18n.statusText(lang, order.status),
         created: order.created_at,
     }),
@@ -83,7 +83,7 @@ const messages = {
         const hasButtons = support.buttonRows(lang).length > 0;
         let msg = i18n.t(lang, 'support_buttons') + support.namesText(lang);
         // Dự phòng: không có nút nào hợp lệ thì mới in tên liên hệ Telegram ra chữ
-        if (!hasButtons && config.SUPPORT_CONTACT) {
+        if (!hasButtons && config.SUPPORT_CONTACT && require('../services/settingsService').get('support_active', '1') === '1') {
             msg = i18n.t(lang, 'support_text', { contact: esc(config.SUPPORT_CONTACT) });
         }
         return msg + i18n.t(lang, 'support_247');

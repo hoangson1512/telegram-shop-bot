@@ -6,6 +6,8 @@ const { wrap, requireRole } = require('../middleware');
 
 const STATUSES = ['open', 'replaced', 'refunded', 'rejected', 'all'];
 const MESSAGES = {
+    claimed: { type:'ok', text:'Bạn đã nhận xử lý yêu cầu.' },
+    unavailable: { type:'warn', text:'Yêu cầu đã có người phụ trách hoặc đã đóng.' },
     replaced: { type: 'ok', text: 'Đã duyệt đổi và gửi tài khoản mới cho khách.' },
     unsent: { type: 'warn', text: 'Đã đổi nhưng CHƯA gửi được cho khách (khách có thể đã chặn bot). Hãy liên hệ khách.' },
     rejected: { type: 'ok', text: 'Đã từ chối và gửi lý do cho khách.' },
@@ -29,6 +31,11 @@ module.exports = function registerWarranty(app, { bot } = {}) {
     };
 
     app.get('/warranty', wrap(async (req, res) => render(req, res)));
+
+    app.post('/warranty/:id/claim', wrap(async (req,res) => {
+        const won = warranty.claimOpen(Number(req.params.id),req.user);
+        res.redirect('/warranty?msg=' + (won ? 'claimed' : 'unavailable'));
+    }));
 
     app.post('/warranty/:id/replace', wrap(async (req, res) => {
         try {

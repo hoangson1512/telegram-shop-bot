@@ -8,10 +8,16 @@
 </div>
 
 <% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+<div class="card">
+  <label>Tìm trong cài đặt<input type="search" data-settings-filter placeholder="Tên shop, USDT, ngân hàng, thông báo..."></label>
+  <p class="muted small" data-settings-empty hidden>Không tìm thấy mục phù hợp.</p>
+</div>
+<div data-settings-list>
 
-<div class="form-row">
-  <div class="card">
-    <h3>🛒 Bán hàng</h3>
+
+
+  <details class="card settings-section" id="ban-hang" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>🛒 Bán hàng</span><span class="muted small settings-summary"><%= maintenance ? 'Đang tạm dừng' : 'Đang mở bán' %></span></summary>
     <% if (maintenance) { %>
       <p><span class="chip chip-warn">Đang tạm dừng (bảo trì)</span></p>
       <p class="muted small">Khách mua mới thấy lời nhắn bảo trì. Đơn đã chuyển khoản vẫn được giao tự động.</p>
@@ -27,10 +33,10 @@
         <button class="btn btn-danger" type="submit">⏸️ Tạm dừng bán</button>
       </form>
     <% } %>
-  </div>
+  </details>
 
-  <div class="card">
-    <h3>💾 Sao lưu</h3>
+  <details class="card settings-section" id="sao-luu" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>💾 Sao lưu</span><span class="muted small settings-summary"><%= backupEnabled ? 'Đã bật sao lưu tự động' : 'Chưa bật sao lưu tự động' %></span></summary>
     <% if (backupEnabled) { %>
       <p class="muted small">Bot tự sao lưu mã hoá mỗi ngày. Bấm để sao lưu ngay (ví dụ trước khi sửa nhiều thứ).</p>
       <form method="post" action="/settings/backup">
@@ -40,30 +46,30 @@
     <% } else { %>
       <p class="muted small">Chưa bật: trên máy chạy bot, bấm đúp <b>Dieu khien bot → 7. Cai dat ban dau</b> và đặt mật khẩu sao lưu.</p>
     <% } %>
-  </div>
-</div>
+  </details>
 
-<div class="card">
-  <h3>🏪 Thông tin shop</h3>
+
+<details class="card settings-section" id="thong-tin-shop" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>🏪 Thông tin shop</span><span class="muted small settings-summary"><%= shopName %> · Đơn chờ <%= values.order_expire_minutes %> phút</span></summary>
   <form method="post" action="/settings" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="form-row">
       <label>Tên shop<input name="shop_name" required maxlength="60" value="<%= values.shop_name || '' %>">
         <% if (cfg.botName) { %><span class="muted small">Bot Telegram: <b><%= cfg.botName %></b><%= cfg.botUsername ? ' (@' + cfg.botUsername + ')' : '' %>. Chưa đặt tên shop thì dùng tên bot.</span><% } %>
       </label>
-      <label>Liên hệ Telegram (@username)<input name="support_contact" maxlength="33" value="<%= values.support_contact || '' %>" placeholder="@ten_ho_tro"></label>
+      <p class="muted small">Quản lý liên hệ chủ shop và nhân viên tại <a href="/bot-menu#ho-tro">Người hỗ trợ</a>.</p>
     </div>
     <div class="form-row">
-      <label>Link Zalo hỗ trợ (để trống nếu không dùng)<input name="zalo_url" maxlength="200" value="<%= values.zalo_url || '' %>" placeholder="https://zalo.me/0912345678"></label>
+
       <label>Thời hạn đơn chờ thanh toán (phút)<input name="order_expire_minutes" inputmode="numeric" value="<%= values.order_expire_minutes %>"></label>
     </div>
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu cài đặt</button></div>
   </form>
-</div>
+</details>
 
-<div class="form-row">
-  <div class="card">
-    <h3>🤖 Tùy chọn bot</h3>
+
+  <details class="card settings-section" id="tuy-chon-bot" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>🤖 Tùy chọn bot</span><span class="muted small settings-summary"><%= cfg.hideOutOfStock ? 'Ẩn hàng hết' : 'Hiện hàng hết' %> · Tỷ giá <%= cfg.usdRate %>đ</span></summary>
     <form method="post" action="/settings/bot-options" class="form">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <label class="checkbox"><input type="checkbox" name="hide_out_of_stock" value="1" <%= cfg.hideOutOfStock ? 'checked' : '' %>> Ẩn sản phẩm hết hàng trên bot (SP "liên hệ" vẫn hiện; muốn khách đặt trước thì để TẮT ô này)</label>
@@ -80,10 +86,10 @@
       </label>
       <p class="muted small">Mỗi sản phẩm chỉ báo một lần khi chạm mức; nhập thêm hàng thì lần sau lại báo.</p>
       <input type="hidden" name="auto_translate_present" value="1">
-      <label>💵 Tỷ giá USD cho khách chọn 中文 (1 USD = ? đồng)
+      <label>💵 Tỷ giá quy đổi USD / USDT (1 USDT = ? đồng)
         <input name="usd_rate" inputmode="numeric" maxlength="9" value="<%= cfg.usdRate %>">
       </label>
-      <p class="muted small">Khách tiếng Trung thấy giá bằng USD (vd 80.000đ → $2.96 với tỷ giá 27.000). Chỗ chuyển khoản / nạp ví vẫn ghi kèm số VNĐ để khách chuyển đúng. Khách tiếng Việt không đổi.</p>
+      <p class="muted small">Giá USDT quy đổi từ VNĐ, làm tròn lên 2 số lẻ (ví dụ 30.000đ → 1.12 USDT khi tỷ giá là 27.000). Khách tiếng Trung dùng giá USDT riêng của sản phẩm nếu đã cấu hình.</p>
       <label class="checkbox"><input type="checkbox" name="auto_translate" value="1" <%= cfg.autoTranslate ? 'checked' : '' %>> 🌐 Tự dịch sang tiếng Trung cho khách chọn 中文 (tên sản phẩm, danh mục, hướng dẫn, tin shop gửi tay). Bản tiếng Trung tự gõ trên trang sản phẩm luôn được ưu tiên.</label>
       <label class="checkbox"><input type="checkbox" name="daily_report" value="1" <%= cfg.dailyReport ? 'checked' : '' %>> Gửi báo cáo bán hàng qua Telegram cho chủ shop (nhân viên không nhận)</label>
       <label>Giờ gửi báo cáo (0–23, nhiều giờ cách nhau dấu phẩy, ví dụ 21 hoặc 12,21)
@@ -100,10 +106,10 @@
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <div class="actions"><button class="btn" type="submit">📊 Gửi thử báo cáo hôm nay qua Telegram</button></div>
     </form>
-  </div>
+  </details>
 
-  <div class="card">
-    <h3>📣 Kênh / Nhóm của shop</h3>
+  <details class="card settings-section" id="kenh-thong-bao" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>📣 Kênh / Nhóm của shop</span><span class="muted small settings-summary"><%= cfg.channel.chat || 'Chưa kết nối kênh / nhóm' %></span></summary>
     <p class="muted small">Thêm bot làm <b>quản trị viên</b> của kênh/nhóm trước, rồi điền thông tin và bấm "Gửi tin thử".</p>
     <form method="post" action="/settings/channel" class="form">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -123,15 +129,15 @@
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <button class="btn" type="submit">📨 Gửi tin thử vào kênh</button>
     </form>
-  </div>
-</div>
+  </details>
+
 
 <%
   var b1 = cfg.bank1 || {}, b2 = cfg.bank2 || {};
   var inList = function (bin) { return banks.some(function (b) { return b.bin === bin; }); };
 %>
-<div class="card">
-  <h3>🏦 Ngân hàng nhận tiền</h3>
+<details class="card settings-section" id="ngan-hang" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>🏦 Ngân hàng nhận tiền</span><span class="muted small settings-summary"><%= cfg.bank1.NAME || cfg.bank1.BIN || 'Chưa cấu hình' %><%= cfg.bank1.ACCOUNT ? ' · Tài khoản …' + cfg.bank1.ACCOUNT.slice(-4) : '' %></span></summary>
   <div class="alert alert-warn">Đổi ngân hàng là đổi <b>nơi nhận tiền</b> của shop. Phải xác nhận bằng mã Telegram (hoặc mật khẩu); bot sẽ nhắn Telegram cho chủ shop mỗi lần đổi. Luôn quét "QR thử" bằng app ngân hàng trước khi bán.</div>
   <form method="post" action="/settings/payment" class="form" data-qr-form>
     <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -168,10 +174,10 @@
     </div>
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu ngân hàng</button></div>
   </form>
-</div>
+</details>
 
-<div class="card">
-  <h3>📨 Đọc email ngân hàng</h3>
+<details class="card settings-section" id="doc-email" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>📨 Đọc email ngân hàng</span><span class="muted small settings-summary"><%= cfg.amountPhrase ? 'Đã đặt mẫu đọc riêng' : 'Đang dùng mẫu đọc mặc định' %></span></summary>
   <p class="muted small">Bot đọc email báo "tiền vào" của ngân hàng để tự xác nhận. Đã đọc sẵn được kiểu thường gặp: "+50.000 VND", "Số tiền: 50.000 VND", "vừa tăng 50.000 VND".
     Ngân hàng của bạn viết khác thì <b>dán thử một email thật</b> bên dưới; nếu bot không đọc được số tiền, gõ <b>chữ đứng ngay trước số tiền</b> trong email đó.</p>
   <div class="form-row">
@@ -200,26 +206,26 @@
       <div class="actions"><button class="btn btn-primary" type="submit">Lưu cách đọc</button></div>
     </form>
   </div>
-</div>
+</details>
 
-<div class="card">
-  <h3>💵 Nhận USDT (mạng TRON — TRC20) cho khách chọn 中文</h3>
+<details class="card settings-section" id="usdt" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>💵 Nhận USDT (mạng TRON — TRC20) cho khách chọn 中文</span><span class="muted small settings-summary"><%= cfg.usdtEnabled ? 'Đang bật' : 'Đang tắt' %> · Tỷ giá <%= cfg.usdRate %>đ</span></summary>
   <div class="alert alert-warn">Đây là <b>nơi nhận TIỀN</b>: chép đúng địa chỉ ví USDT <b>TRC20</b> (bắt đầu bằng chữ T) từ ví/sàn của bạn. Bot chỉ ĐỌC ví (địa chỉ công khai), không bao giờ cần mật khẩu hay khóa riêng của ví. Lưu ý: ở Việt Nam, tiền mã hoá chưa được dùng làm phương tiện thanh toán — chủ shop tự cân nhắc.</div>
   <form method="post" action="/settings/usdt" class="form" autocomplete="off">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <label class="checkbox"><input type="checkbox" name="usdt_enabled" value="1" <%= cfg.usdtEnabled ? 'checked' : '' %>> Bật: khách chọn 中文 trả bằng USDT (vẫn có nút đổi sang chuyển khoản ngân hàng)</label>
+    <label class="checkbox"><input type="checkbox" name="usdt_enabled" value="1" <%= cfg.usdtEnabled ? 'checked' : '' %>> Bật nhận USDT: khách Việt có thể chọn ngân hàng hoặc USDT, khách chọn 中文 chỉ trả USDT</label>
     <label>Địa chỉ ví USDT (TRC20)<input name="usdt_address" maxlength="40" value="<%= cfg.usdtAddress %>" placeholder="T..."></label>
     <% if (cfg.usdtAddress) { %><p class="muted small">Kiểm tra ví trên TronScan: <a href="https://tronscan.org/#/address/<%= cfg.usdtAddress %>" target="_blank" rel="noopener noreferrer">https://tronscan.org/#/address/<%= cfg.usdtAddress %></a></p><% } %>
     <label>Khóa TronGrid (không bắt buộc — chỉ cần khi bán nhiều)<input name="trongrid_key" type="password" maxlength="80" placeholder="<%= cfg.trongridKeySet ? 'Đã đặt — để trống nếu không đổi' : 'Để trống cũng chạy được' %>"></label>
-    <p class="muted small">Giá USDT = giá đồng ÷ tỷ giá USD (ô tỷ giá ở Tùy chọn bot), mỗi đơn cộng thêm vài số lẻ riêng để bot nhận ra đơn khi tiền vào. Tiền vào không khớp đơn nào: bot báo bạn, xử lý ở trang Giao dịch.</p>
+    <p class="muted small">Giá USDT = giá đồng ÷ tỷ giá USD (ô tỷ giá ở Tùy chọn bot), làm tròn lên đến 2 chữ số thập phân. Các đơn trùng số tiền cần đối soát. Tiền vào không khớp đơn nào: bot báo bạn, xử lý ở trang Giao dịch.</p>
     <%- include('partials/confirm-field') %>
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu ví USDT</button></div>
   </form>
-</div>
+</details>
 
-<div class="form-row">
-  <div class="card">
-    <h3>📧 Gmail tự xác nhận thanh toán</h3>
+
+  <details class="card settings-section" id="gmail" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>📧 Gmail tự xác nhận thanh toán</span><span class="muted small settings-summary"><%= cfg.gmailUser || 'Chưa cấu hình Gmail' %></span></summary>
     <form method="post" action="/settings/gmail" class="form">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <label>Địa chỉ Gmail nhận email ngân hàng<input name="gmail_user" maxlength="120" value="<%= cfg.gmailUser || '' %>" placeholder="shop.rieng@gmail.com"></label>
@@ -230,10 +236,10 @@
       <%- include('partials/confirm-field') %>
       <div class="actions"><button class="btn btn-primary" type="submit">Lưu Gmail</button></div>
     </form>
-  </div>
+  </details>
 
-  <div class="card">
-    <h3>👤 ID Telegram admin</h3>
+  <details class="card settings-section" id="admin-telegram" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>👤 ID Telegram admin</span><span class="muted small settings-summary"><%= cfg.adminId || 'Chưa cấu hình ID' %></span></summary>
     <p class="muted small">Người nhận thông báo đơn mới và dùng được lệnh admin trong Telegram (lấy ID bằng lệnh <code>/myid</code> trong bot).</p>
     <form method="post" action="/settings/admin" class="form">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -242,11 +248,11 @@
       <div class="actions"><button class="btn btn-primary" type="submit" >Lưu ID admin</button></div>
     </form>
     <p class="muted small">🔒 Token bot và mật khẩu sao lưu không sửa trên web (vì an toàn). Sửa trên máy chạy bot: bấm đúp <b>Dieu khien bot → 7. Cai dat ban dau</b>. Thông tin bí mật được cất ngoài thư mục bot, chỉ tài khoản Windows của bạn đọc được.</p>
-  </div>
-</div>
+  </details>
 
-<div class="card">
-  <h3>📜 Nhật ký thao tác gần đây</h3>
+
+<details class="card settings-section" id="nhat-ky" <%= error || emailTest ? 'open' : '' %>>
+  <summary><span>📜 Nhật ký thao tác gần đây</span><span class="muted small settings-summary"><%= logs.length %> thao tác gần đây</span></summary>
   <% if (!logs.length) { %><p class="muted">Chưa có.</p><% } else { %>
   <div class="table-wrap">
     <table>
@@ -259,5 +265,6 @@
     </table>
   </div>
   <% } %>
+</details>
 </div>
 <%- include('partials/footer') %>

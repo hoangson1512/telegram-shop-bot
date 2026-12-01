@@ -1,0 +1,49 @@
+<%- include('partials/header', { title: title }) %>
+<div class="page-head">
+  <div><h1 class="page-title">🧪 Kiểm thử bot</h1><p class="page-sub">Gửi một tin thử tới người nhận đã chọn</p></div>
+</div>
+<% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
+<% if (result) { %>
+<div class="alert <%= result.ok ? 'alert-ok' : 'alert-bad' %>" role="status">
+  <b><%= result.ok ? 'Gửi thành công' : 'Chưa gửi thành công' %></b>
+  <p><%= result.message %></p>
+  <p>Người nhận <%= result.recipient %> · ID <%= result.id %> · <%= result.lang === 'zh' ? 'Tiếng Trung' : 'Tiếng Việt' %></p>
+  <% if (result.messageId) { %><p>Mã tin nhắn <%= result.messageId %></p><% } %>
+</div>
+<% } %>
+<div class="card">
+  <form method="post" action="/bot-test/send" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="form_token" value="<%= formToken %>">
+    <label>Chức năng
+      <select name="kind">
+        <% [['menu','Gửi thử menu'],['product','Gửi thử thông báo sản phẩm'],['support','Gửi thử tới người hỗ trợ']].forEach(function(item) { %>
+        <option value="<%= item[0] %>" <%= form.kind === item[0] ? 'selected' : '' %>><%= item[1] %></option>
+        <% }) %>
+      </select>
+    </label>
+    <div class="form-row">
+      <label>Người nhận
+        <select name="recipient">
+          <% recipients.forEach(function(person) { %>
+          <option value="<%= person.key %>" <%= form.recipient === person.key ? 'selected' : '' %> <%= person.id ? '' : 'disabled' %>><%= person.name %> · <%= person.id || 'Chưa có ID, cần bấm Start bot' %></option>
+          <% }) %>
+          <option value="custom" <%= form.recipient === 'custom' ? 'selected' : '' %>>Nhập Telegram ID khác</option>
+        </select>
+      </label>
+      <label>Telegram ID nhập tay<input name="telegram_id" inputmode="numeric" maxlength="16" value="<%= form.telegram_id || '' %>" placeholder="Dùng khi chọn nhập ID khác"></label>
+      <label>Ngôn ngữ
+        <select name="lang"><option value="vi">Tiếng Việt</option><option value="zh" <%= form.lang === 'zh' ? 'selected' : '' %>>Tiếng Trung</option></select>
+      </label>
+    </div>
+    <label>Sản phẩm cho tin thông báo
+      <select name="product_id">
+        <option value="">Sản phẩm mẫu · VN 30.000đ / TQ 1.50 USDT</option>
+        <% products.forEach(function(product) { %><option value="<%= product.id %>" <%= String(form.product_id) === String(product.id) ? 'selected' : '' %>><%= product.display_name || product.name %></option><% }) %>
+      </select>
+    </label>
+    <p class="muted small">Người nhận cần mở bot và bấm Start. Tin có nhãn KIỂM THỬ, số dư mẫu bằng 0 và số lượng vừa nhập mẫu bằng 1. Nút trong tin chỉ phản hồi kiểm thử. Gửi thử không tạo đơn hoặc giao dịch.</p>
+    <div class="actions"><button type="submit" class="btn btn-primary">Gửi tin kiểm thử</button></div>
+  </form>
+</div>
+<%- include('partials/footer') %>

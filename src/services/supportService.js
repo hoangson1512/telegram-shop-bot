@@ -7,6 +7,7 @@
 const db = require('../database');
 const config = require('../config');
 const i18n = require('../i18n');
+const settings = require('./settingsService');
 
 const MAX = 10;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -32,6 +33,37 @@ function normZalo(raw) {
 
 const list = ({ activeOnly = false } = {}) => db.prepare(
     `SELECT * FROM support_contacts ${activeOnly ? 'WHERE active = 1' : ''} ORDER BY sort_order, id`).all();
+
+function managementList() {
+    const rows = list();
+    if (config.SUPPORT_CONTACT || config.ZALO_URL) rows.push({
+        id: 'owner', name: settings.get('support_name', 'Chủ shop'),
+        telegram: config.SUPPORT_CONTACT, zalo: config.ZALO_URL,
+        note: settings.get('support_note', ''), note_zh: settings.get('support_note_zh', ''),
+        sort_order: Number(settings.get('support_sort', '999')),
+        active: settings.get('support_active', '1') === '1' ? 1 : 0,
+    });
+    return rows.sort((a, b) => a.sort_order - b.sort_order);
+}
+
+function saveOwner(input, actor) {
+    const telegram = normTelegram(input.telegram) || '';
+    const zalo = normZalo(input.zalo) || '';
+    // Form cũ chỉ có Telegram/Zalo vẫn được chấp nhận khi nâng cấp.
+    const v = input.name === undefined ? null : normalize(input);
+    db.transaction(() => {
+        settings.set('support_contact', telegram, actor);
+        settings.set('zalo_url', zalo, actor);
+        if (v) {
+            settings.set('support_name', v.name, actor);
+            settings.set('support_note', v.note || '', actor);
+            settings.set('support_note_zh', v.noteZh || '', actor);
+            settings.set('support_sort', v.sort, actor);
+            settings.set('support_active', v.active, actor);
+        }
+    })();
+    settings.applyToConfig();
+}
 
 function normalize(input) {
     const name = String(input.name || '').trim().slice(0, 40);
@@ -81,19 +113,25 @@ const tgUrl = (u) => (u ? `https://t.me/${u.replace(/^@/, '')}` : null);
 /** Liên hệ đang dùng: danh sách người hỗ trợ; chưa có ai thì liên hệ cũ trong Cài đặt. */
 function contacts(lang = 'vi') {
     const rows = list({ activeOnly: true });
-    if (rows.length) {
-        return rows.map((r) => ({
+    const people = rows.map((r) => ({
             name: r.name, note: (lang === 'zh' && r.note_zh ? r.note_zh : r.note) || '',
             telegram: tgUrl(r.telegram), zalo: r.zalo,
         }));
-    }
     const tg = String(config.SUPPORT_CONTACT || '').trim();
     const legacy = {
-        name: '', note: '',
+        name: settings.get('support_name', people.length ? (lang === 'zh' ? '店主' : 'Chủ shop') : ''),
+        note: settings.get(lang === 'zh' ? 'support_note_zh' : 'support_note', '') || settings.get('support_note', ''),
         telegram: /^@[A-Za-z0-9_]{5,}$/.test(tg) ? tgUrl(tg) : null,
         zalo: /^https:\/\/\S+$/.test(config.ZALO_URL || '') ? config.ZALO_URL : null,
     };
-    return legacy.telegram || legacy.zalo ? [legacy] : [];
+    if (people.some(c => c.telegram && c.telegram.toLowerCase() === legacy.telegram?.toLowerCase())) legacy.telegram = null;
+    if (people.some(c => c.zalo && c.zalo === legacy.zalo)) legacy.zalo = null;
+    if (settings.get('support_active', '1') === '1' && (legacy.telegram || legacy.zalo)) {
+        const sort = Number(settings.get('support_sort', '999'));
+        const index = rows.findIndex(r => r.sort_order > sort);
+        people.splice(index < 0 ? people.length : index, 0, legacy);
+    }
+    return people;
 }
 
 /** Nút liên hệ: mỗi người một hàng (Telegram, Zalo). */
@@ -114,4 +152,4 @@ function namesText(lang = 'vi') {
     return '\n\n' + named.map((c) => `👤 <b>${esc(c.name)}</b>${c.note ? ' — ' + esc(c.note) : ''}`).join('\n');
 }
 
-module.exports = { list, create, update, remove, contacts, buttonRows, namesText, normTelegram, normZalo, MAX };
+module.exports = { managementList, saveOwner, list, create, update, remove, contacts, buttonRows, namesText, normTelegram, normZalo, MAX };

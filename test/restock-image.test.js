@@ -161,7 +161,7 @@ test('hàng về: nhắn riêng MỌI khách (đúng ngôn ngữ, có ảnh, nú
   assert.ok(JSON.stringify(vi.extra.reply_markup).includes(`"product_${pid}"`), 'nút mở thẳng sản phẩm trong bot');
   const zh = sent.find((s) => s.id === '801');
   assert.ok(zh && /新货到/.test(zh.extra.caption) && /立即购买/.test(JSON.stringify(zh.extra.reply_markup)));
-  assert.ok(/\$2\.59/.test(zh.extra.caption), 'khách 中文 thấy giá USD');
+  assert.ok(/2\.60 USDT/.test(zh.extra.caption), 'khách 中文 thấy giá USDT làm tròn lên đúng số cần trả');
   assert.ok(!sent.some((s) => s.id === '111' && s.kind === 'photo' && /HÀNG MỚI VỀ/.test(s.extra.caption || '')), 'chủ shop không nhận');
   assert.strictEqual(r.failed, 1, 'khách chặn bot: bỏ qua, không làm dừng');
   assert.ok(r.sent >= 2);

@@ -14,6 +14,7 @@ module.exports.register = function register(app, deps) {
     require('./suppliers')(app, deps);
     require('./usdt')(app, deps);
     require('./botMenu')(app, deps);
+    require('./botTest')(app, deps);
     require('./staff')(app, deps);
     require('./settings')(app, deps);
     require('./paymentConfig')(app, deps);

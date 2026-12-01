@@ -97,4 +97,33 @@ function remove(id, actor) {
 const labelOf = (b, lang) => (lang === 'zh' && b.label_zh ? b.label_zh : b.label);
 const contentOf = (b, lang) => (lang === 'zh' && b.content_zh ? b.content_zh : b.content) || '';
 
-module.exports = { welcomeTemplate, welcomeText, saveWelcome, list, get, create, update, remove, labelOf, contentOf, MAX_BUTTONS };
+// Nhận diện tên nút giá sỉ cũ, bỏ qua biểu tượng, dấu câu và khác biệt chữ hoa.
+function isWholesaleButton(button) {
+    const normalized = (value) => String(value || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    return [button.label, button.label_zh].some(value => ['giásỉchođạilý', '代理批发价'].includes(normalized(value)));
+}
+
+function wholesale() {
+    return {
+        content: settings.get('wholesale_content', 'Liên hệ admin để được tư vấn và nhận giá sỉ tốt nhất cho đại lý.'),
+        telegram: settings.get('wholesale_telegram', ''),
+        zalo: settings.get('wholesale_zalo', ''),
+        wechat: settings.get('wholesale_wechat', ''),
+    };
+}
+
+function saveWholesale(input, actor) {
+    const support = require('./supportService');
+    const values = {
+        content: String(input.content || '').trim().slice(0, 2000),
+        telegram: support.normTelegram(input.telegram) || '',
+        zalo: support.normZalo(input.zalo) || '',
+        wechat: String(input.wechat || '').trim().slice(0, 100),
+    };
+    if (!values.content) throw new Error('Nhập nội dung giới thiệu giá sỉ cho đại lý.');
+    db.transaction(() => {
+        for (const [key, value] of Object.entries(values)) settings.set('wholesale_' + key, value, actor);
+    })();
+}
+
+module.exports = { isWholesaleButton, wholesale, saveWholesale, welcomeTemplate, welcomeText, saveWelcome, list, get, create, update, remove, labelOf, contentOf, MAX_BUTTONS };

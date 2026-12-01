@@ -239,3 +239,107 @@ test('/menu mở menu chính', async () => {
   await H.commands.menu(ctx);
   assert.ok(/Số dư của bạn/.test(all(ctx)) && kb(ctx).includes('buy_again'));
 });
+
+
+test('CMS lưu giá sỉ và bot hiện nội dung, Telegram, Zalo, WeChat vừa sửa', async () => {
+  await owner.get('/bot-menu');
+  const result = await owner.post('/bot-menu/wholesale', {
+    content: 'Đại lý mua số lượng lớn <ưu đãi>', telegram: '@daily_shop',
+    zalo: '0912345678', wechat: 'daily<&>123',
+  });
+  assert.strictEqual(result.status, 302);
+  const page = await owner.get('/bot-menu');
+  assert.ok(page.text.includes('Đại lý mua số lượng lớn &lt;ưu đãi&gt;'));
+  assert.ok(JSON.stringify(require('../src/commands/home').homeKeyboard('vi')).includes('home_wholesale'));
+  const ctx = await press('home_wholesale', 500);
+  assert.ok(all(ctx).includes('Đại lý mua số lượng lớn &lt;ưu đãi&gt;'));
+  assert.ok(all(ctx).includes('<code>daily&lt;&amp;&gt;123</code>'));
+  assert.ok(kb(ctx).includes('https://t.me/daily_shop'));
+  assert.ok(kb(ctx).includes('https://zalo.me/0912345678'));
+  await staff.get('/bot-menu');
+  assert.strictEqual((await staff.post('/bot-menu/wholesale', { content: 'ghi đè' })).status, 403);
+  await owner.get('/bot-menu');
+  assert.strictEqual((await owner.post('/bot-menu/wholesale', { content: 'Sai', telegram: 'javascript:abc' })).status, 400);
+  assert.strictEqual(require('../src/services/menuService').wholesale().telegram, '@daily_shop');
+});
+
+test('đơn chờ thanh toán hiện mã ở đầu QR và khi khách kiểm tra lại', async () => {
+  for (const lang of ['vi', 'zh']) {
+    const caption = i18n.t(lang, 'payment_caption', { id: 765, total: '70.000đ', name: 'Test', qty: 1, code: 'TESTCODE', minutes: 30 });
+    assert.ok(caption.split('\n')[0].includes('<code>#765</code>'));
+  }
+  const service = require('../src/services/orderService');
+  const original = service.getById;
+  service.getById = () => ({ id: 765, user_id: 500, status: 'pending', product_name: 'Test', quantity: 1, total_price: 70000, created_at: '2026-11-30' });
+  try {
+    const ctx = await press('check_paid_765', 500);
+    assert.ok(all(ctx).includes('#765'));
+    assert.ok(all(ctx).includes('Đang chờ thanh toán'));
+    const other = await press('check_paid_765', 501);
+    assert.strictEqual(other.log.replies.length, 0);
+  } finally { service.getById = original; }
+});
+
+
+test('giá sỉ chỉ hiện một nút ở hai ngôn ngữ, CMS liệt kê nút trùng và giữ nội dung cũ', async () => {
+  const menu = require('../src/services/menuService');
+  await owner.get('/bot-menu');
+  assert.strictEqual((await owner.post('/bot-menu/buttons',{label:'💰 Giá sỉ cho đại lý',label_zh:'代理批发价',kind:'info',content:'Nội dung đại lý cũ',sort_order:'0'})).status,302);
+  const old = db.prepare("SELECT * FROM menu_buttons WHERE content='Nội dung đại lý cũ'").get();
+  for (const lang of ['vi','zh']) {
+    const buttons = require('../src/commands/home').homeKeyboard(lang).reply_markup.inline_keyboard.flat();
+    assert.strictEqual(buttons.filter(b => b.callback_data === 'home_wholesale').length,1);
+    assert.ok(!buttons.some(b => b.callback_data === `mb_${old.id}`));
+  }
+  const page = await owner.get('/bot-menu');
+  assert.ok(page.text.includes('Danh sách nút menu bot'));
+  assert.ok(page.text.includes('Trùng nút giá sỉ · đã ẩn'));
+  assert.ok(page.text.includes(`href="#menu-button-${old.id}"`));
+  assert.ok(page.text.includes('data-menu-filter'));
+  assert.ok(page.text.includes('<details class="card menu-section" id="gia-si">'));
+  assert.strictEqual(menu.get(old.id).content,'Nội dung đại lý cũ');
+  await owner.post(`/bot-menu/buttons/${old.id}`,{label:'Hướng dẫn đại lý',label_zh:'代理指南',kind:'info',content:old.content,active:'1'});
+  assert.ok(require('../src/commands/home').homeKeyboard('vi').reply_markup.inline_keyboard.flat().some(b=>b.callback_data===`mb_${old.id}`));
+  const clicked = await press(`mb_${old.id}`,500);
+  assert.ok(all(clicked).includes(old.content));
+});
+
+test('danh sách menu lọc theo chữ và mở mục thu gọn kể cả lồng nhau', () => {
+  const vm = require('node:vm');
+  const listeners = {};
+  const rows = [{textContent:'Giá sỉ cho đại lý',hidden:false},{textContent:'Hỗ trợ',hidden:false}];
+  const parent = {tagName:'DETAILS',open:false,parentElement:null};
+  const child = {tagName:'DETAILS',open:false,parentElement:parent,scrollIntoView:()=>{}};
+  const context = {
+    document: {
+      addEventListener:(name,fn)=>{(listeners[name]??=[]).push(fn);},
+      getElementById:id=>id==='menu-button-1'?child:null,
+      querySelectorAll:selector=>selector==='[data-menu-list] tr'?rows:[],
+      querySelector:()=>null,
+    },
+    window:{addEventListener:()=>{}},location:{hash:'#menu-button-1'},
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/cms/public/app.js'),'utf8'),context);
+  const input={value:'giá sỉ',matches:selector=>selector==='[data-menu-filter]',closest:()=>null};
+  for (const fn of listeners.input) fn({target:input});
+  assert.strictEqual(rows[0].hidden,false);assert.strictEqual(rows[1].hidden,true);
+  input.value='';for (const fn of listeners.input) fn({target:input});
+  assert.ok(rows.every(r=>!r.hidden));
+  for (const fn of listeners.DOMContentLoaded) fn();
+  assert.strictEqual(child.open,true);assert.strictEqual(parent.open,true);
+});
+
+
+test('giao diện menu với route cũ thiếu menuItems vẫn hiện nút và cảnh báo đang chờ áp dụng', async () => {
+  const menu = require('../src/services/menuService');
+  const html = await require('ejs').renderFile(path.join(__dirname,'../src/cms/views/bot-menu.ejs'), {
+    title:'Menu bot', user:{role:'owner',username:'Test'}, csrf:'test',shopName:'Shop giả', menu:[],path:'/bot-menu',assetVersion:'test',theme:'light',
+    error:null,flash:null,welcome:'',welcomeZh:'',welcomeZhAuto:'',defaultWelcome:'',
+    buttons:menu.list(),max:20,form:{},supportForm:{},supports:[],supportMax:10,wholesale:menu.wholesale(),
+  });
+  const body = html.match(/<tbody data-menu-list>([\s\S]*?)<\/tbody>/)[1];
+  assert.ok((body.match(/<tr>/g)||[]).length>=9);
+  assert.ok(body.includes('Giá sỉ cho đại lý'));
+  assert.ok(body.includes('Hỗ trợ'));
+  assert.ok(html.includes('CMS đang dùng tiến trình cũ'));
+});

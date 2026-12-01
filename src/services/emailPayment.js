@@ -167,6 +167,7 @@ function walletPayKeyboard(userId) {
         WHERE user_id = ? AND status IN ('pending', 'expired') AND total_price <= ?
         ORDER BY id DESC LIMIT 1
     `).get(userId, bal);
+    if (i18n.langOf(userId) === 'zh') return null;
     const text = i18n.t(i18n.langOf(userId), 'btn_pay_order', { id: o && o.id, total: o && fmt(o.total_price) });
     return o ? { inline_keyboard: [[{ text, callback_data: `paywallet_${o.id}` }]] } : null;
 }
@@ -207,6 +208,8 @@ function excerpt(body) {
  *   | no_amount | underpaid | delivered | delivered_send_failed | paid_no_stock | topup | outgoing_suspect
  */
 async function handleEmail(bot, input) {
+    const prior = db.prepare('SELECT result FROM processed_emails WHERE message_id = ?').get(input.messageId);
+    if (prior) return prior.result;
     const result = await handleEmailCore(bot, input);
     if (result !== 'no_code') {
         try {
@@ -225,6 +228,8 @@ async function handleEmail(bot, input) {
             console.error('Không ghi được giao dịch:', e.message);
         }
     }
+    db.prepare('UPDATE processed_emails SET result = ? WHERE message_id = ?').run(result, input.messageId);
+    db.prepare('UPDATE payment_transactions SET result = ? WHERE message_id = ?').run(result, input.messageId);
     return result;
 }
 
@@ -312,13 +317,21 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
 
     // Đủ tiền -> giao hàng (dùng chung hàm với nút ✅ của admin)
     const { deliverOrder } = require('../handlers/paymentConfirm');
+    // Ghi nhận tiền, phần dư và email cùng lúc. Đơn đã trả vẫn có thể giao lại từ CMS.
+    db.transaction(() => {
+        orderService.markPaid(order.id);
+        markProcessed(messageId, 'paid_no_stock');
+        if (amount > order.total_price) wallet.credit(order.user_id, amount - order.total_price, 'overpay',
+            { ref, orderId: order.id, note: code });
+        require('./transactionService').record({ messageId, code, amount, result: 'paid_no_stock', orderId: order.id });
+    })();
     const result = await deliverOrder(bot, order.id);
 
     // Chuyển thừa: phần dư vào ví (kể cả khi hết hàng — tiền đơn được giữ, phần dư vẫn của khách)
     let extra = '';
     if (amount > order.total_price) {
         const over = amount - order.total_price;
-        if (wallet.credit(order.user_id, over, 'overpay', { ref, orderId: order.id, note: `Đơn #${order.id} (${code})` })) {
+        {
             extra = `\n💡 Khách chuyển dư ${fmt(over)} — đã cộng vào ví khách.`;
             await notifyCustomer(bot, order.user_id, i18n.t(i18n.langOf(order.user_id), 'overpay', {
                 id: order.id, over: fmt(over), bal: fmt(wallet.getBalance(order.user_id)),

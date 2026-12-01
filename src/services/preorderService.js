@@ -35,12 +35,12 @@ function position(order) {
  * Khách đặt trước: trừ ví + tạo đơn "đã trả tiền". Trả { ok, order, position } hoặc { ok:false, code, vars }.
  * code: off | in_stock | qty | too_many | insufficient
  */
-function place(userId, product, quantity) {
+function place(userId, product, quantity, lang = 'vi') {
     if (!product || !enabled() || !product.is_active || product.contact_only) return { ok: false, code: 'off' };
     if (stockOf(product) > 0) return { ok: false, code: 'in_stock' };
     if (!(Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= MAX_QTY)) return { ok: false, code: 'qty' };
     if (openCount(userId) >= MAX_OPEN_PER_USER) return { ok: false, code: 'too_many', vars: { n: MAX_OPEN_PER_USER } };
-    const total = product.price * quantity;
+    const total = require('./productService').quote(product, quantity, lang).total;
     if (wallet.getBalance(userId) < total) {
         return { ok: false, code: 'insufficient', vars: insufficientVars(userId, total) };
     }

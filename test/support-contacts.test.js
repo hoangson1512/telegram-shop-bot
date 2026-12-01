@@ -52,15 +52,15 @@ test('trang Menu bot: thêm nhiều người hỗ trợ (Telegram + Zalo, ghi ch
   r = await owner.post('/bot-menu/support', { name: 'Không liên hệ' });
   assert.strictEqual(r.status, 400, 'phải có Telegram hoặc Zalo');
   const page = (await owner.get('/bot-menu')).text;
-  assert.ok(/Người hỗ trợ \(2\//.test(page) && /Admin Lan/.test(page));
+  assert.ok(/Người hỗ trợ/.test(page) && /Admin Lan/.test(page));
 });
 
 test('bot: nút từng người (thứ tự nhỏ trước), tin hỗ trợ có tên + ghi chú, không in số điện thoại', () => {
   const rows = support.buttonRows('vi');
-  assert.strictEqual(rows.length, 2);
+  assert.strictEqual(rows.length, 3);
   assert.ok(/Bảo hành Minh/.test(rows[0][0].text) && rows[0][0].url === 'https://t.me/bh_minh');
   assert.deepStrictEqual(rows[1].map((b) => b.url), ['https://t.me/admin_lan', 'https://zalo.me/0912345678']);
-  assert.ok(!urls(rows).includes('cu_admin'), 'đã có người hỗ trợ thì không dùng liên hệ cũ');
+  assert.ok(rows[2][0].url === 'https://t.me/cu_admin', 'giữ liên hệ chủ shop');
   const text = messages.supportFor('vi');
   assert.ok(/👤 <b>Admin Lan<\/b> — Hỗ trợ 8h–22h/.test(text) && !/0912345678/.test(text), text);
   assert.strictEqual(messages.supportLinks().telegram, 'https://t.me/bh_minh', 'liên hệ đầu tiên');
@@ -68,7 +68,7 @@ test('bot: nút từng người (thứ tự nhỏ trước), tin hỗ trợ có 
 
 test('bảo hành + sản phẩm "liên hệ": có nút của mọi người hỗ trợ', () => {
   const kb = require('../src/services/warrantyService').supportKeyboard('vi');
-  assert.strictEqual(kb.reply_markup.inline_keyboard.length, 2);
+  assert.strictEqual(kb.reply_markup.inline_keyboard.length, 3);
 });
 
 test('ẩn / xóa người hỗ trợ; nhân viên không sửa được', async () => {
@@ -79,4 +79,52 @@ test('ẩn / xóa người hỗ trợ; nhân viên không sửa được', async
   const r = await owner.post(`/bot-menu/support/${lan.id}/delete`, {});
   assert.ok(/support_deleted/.test(r.location));
   assert.strictEqual((await staff.post('/bot-menu/support', { name: 'X', telegram: '@xxxxxx' })).status, 403);
+});
+
+
+test('gộp liên hệ shop vào Người hỗ trợ, lưu thông tin shop giữ liên hệ và bot bỏ nút trùng', async () => {
+  const settings = require('../src/services/settingsService');
+  await owner.get('/bot-menu');
+  assert.strictEqual((await owner.post('/bot-menu/support-owner', { telegram: '@admin_lan', zalo: '0912345678' })).status, 302);
+  assert.strictEqual(settings.get('support_contact'), '@admin_lan');
+  assert.strictEqual(settings.get('zalo_url'), 'https://zalo.me/0912345678');
+  const page = await owner.get('/settings');
+  assert.ok(page.text.includes('/bot-menu#ho-tro'));
+  assert.ok(!page.text.includes('name="support_contact"'));
+  assert.ok(!page.text.includes('name="zalo_url"'));
+  assert.strictEqual((await owner.post('/settings', { shop_name: 'Shop thử', order_expire_minutes: '30' })).status, 302);
+  assert.strictEqual(settings.get('support_contact'), '@admin_lan');
+  assert.strictEqual(settings.get('zalo_url'), 'https://zalo.me/0912345678');
+  const id = support.create({ name: 'Admin thử', telegram: '@admin_lan', zalo: '0912345678' });
+  const links = support.buttonRows('vi').flat().map(b => b.url);
+  assert.strictEqual(links.filter(u => u === 'https://t.me/admin_lan').length, 1);
+  assert.strictEqual(links.filter(u => u === 'https://zalo.me/0912345678').length, 1);
+  await owner.get('/bot-menu');
+  assert.strictEqual((await owner.post('/bot-menu/support-owner', { telegram: '@valid_admin', zalo: 'sai' })).status, 400);
+  assert.strictEqual(settings.get('support_contact'), '@admin_lan');
+  await staff.get('/');
+  assert.strictEqual((await staff.post('/bot-menu/support-owner', { telegram: '@khac_admin' })).status, 403);
+});
+
+
+test('liên hệ chủ shop chung danh sách, đổi tên và thứ tự hiển thị, ẩn được, kiểm tra quyền', async () => {
+  db.prepare('UPDATE support_contacts SET sort_order=5').run();
+  await owner.get('/bot-menu');
+  const form = {name:'Admin Sơn <test>',telegram:'@owner_rename',zalo:'0912345678',note:'Hỗ trợ đơn hàng',sort_order:'0',active:'1'};
+  assert.strictEqual((await owner.post('/bot-menu/support-owner',form)).status,302);
+  const page = (await owner.get('/bot-menu')).text;
+  assert.ok(page.includes('value="Admin Sơn &lt;test&gt;"'));
+  assert.ok(!page.includes('Lưu liên hệ chủ shop'));
+  assert.ok(page.includes('action="/bot-menu/support-owner"'));
+  assert.strictEqual(support.managementList()[0].name,form.name);
+  assert.strictEqual(support.buttonRows('vi')[0][0].text,'✈️ '+form.name);
+  assert.strictEqual(support.buttonRows('vi')[0][0].url,'https://t.me/owner_rename');
+  assert.ok(messages.supportFor('vi').includes('Admin Sơn &lt;test&gt;'));
+  assert.strictEqual((await owner.post('/bot-menu/support-owner',{...form,active:'0'})).status,302);
+  assert.ok(!urls(support.buttonRows()).includes('owner_rename'));
+  assert.strictEqual(support.managementList()[0].active,0,'ẩn vẫn giữ liên hệ để bật lại');
+  assert.strictEqual((await owner.post('/bot-menu/support-owner',{...form,telegram:'sai'})).status,400);
+  assert.ok(!urls(support.buttonRows()).includes('owner_rename'),'lỗi không bật lại liên hệ');
+  await staff.get('/');
+  assert.strictEqual((await staff.post('/bot-menu/support-owner',form)).status,403);
 });

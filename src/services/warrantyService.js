@@ -107,6 +107,15 @@ async function createClaim(bot, { orderId, userId, reason, note = '' }) {
     return get(id);
 }
 
+function claimOpen(id, actor) {
+    return db.transaction(() => {
+        const won = db.prepare("UPDATE warranty_claims SET staff_id=? WHERE id=? AND status='open' AND staff_id IS NULL")
+            .run(actor.id,id).changes;
+        if (won) audit.log(actor, 'nhan-xu-ly-bao-hanh', { claim_id:id });
+        return !!won;
+    })();
+}
+
 function list({ status = 'open', page = 1, pageSize = 25 } = {}) {
     const size = Math.min(Math.max(parseInt(pageSize, 10) || 25, 1), 200);
     const pg = Math.max(parseInt(page, 10) || 1, 1);
@@ -134,6 +143,8 @@ const countOpen = () => db.prepare("SELECT COUNT(*) AS c FROM warranty_claims WH
 async function replace(bot, claimId, count, actor) {
     const claim = get(claimId);
     if (!claim) throw new Error('Không tìm thấy yêu cầu.');
+    if (claim.staff_id && claim.staff_id !== actor?.id && actor?.role !== 'owner')
+        throw new Error('Yêu cầu đã có người khác phụ trách.');
     if (claim.status !== 'open') throw new Error('Yêu cầu này đã được xử lý.');
     const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(claim.order_id);
     const product = db.prepare('SELECT * FROM products WHERE id = ?').get(claim.product_id);
@@ -179,6 +190,8 @@ async function refund(bot, claimId, count, actor) {
     const wallet = require('./walletService');
     const claim = get(claimId);
     if (!claim) throw new Error('Không tìm thấy yêu cầu.');
+    if (claim.staff_id && claim.staff_id !== actor?.id && actor?.role !== 'owner')
+        throw new Error('Yêu cầu đã có người khác phụ trách.');
     if (claim.status !== 'open') throw new Error('Yêu cầu này đã được xử lý.');
     const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(claim.order_id);
     const product = db.prepare('SELECT * FROM products WHERE id = ?').get(claim.product_id) || { warranty_max: 1 };
@@ -208,6 +221,8 @@ async function refund(bot, claimId, count, actor) {
 async function reject(bot, claimId, response, actor) {
     const claim = get(claimId);
     if (!claim) throw new Error('Không tìm thấy yêu cầu.');
+    if (claim.staff_id && claim.staff_id !== actor?.id && actor?.role !== 'owner')
+        throw new Error('Yêu cầu đã có người khác phụ trách.');
     if (claim.status !== 'open') throw new Error('Yêu cầu này đã được xử lý.');
     const why = String(response || '').trim().slice(0, 500);
     if (!why) throw new Error('Hãy ghi lý do từ chối để khách hiểu.');
@@ -221,4 +236,4 @@ async function reject(bot, claimId, response, actor) {
     } catch (e) { /* khách có thể đã chặn bot */ }
 }
 
-module.exports = { REASONS, eligibility, eligibleOrders, createClaim, list, get, countOpen, replace, reject, refund, supportKeyboard };
+module.exports = { claimOpen, REASONS, eligibility, eligibleOrders, createClaim, list, get, countOpen, replace, reject, refund, supportKeyboard };

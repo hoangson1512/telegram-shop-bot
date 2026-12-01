@@ -11,7 +11,7 @@ const i18n = require('../i18n');
 const usdt = require('../services/usdtPayment');
 
 /** Khách 中文 + shop bật USDT → mặc định trả bằng USDT (TRC20). */
-const prefersUsdt = (lang) => lang === 'zh' && usdt.enabled();
+const prefersUsdt = (lang) => lang === 'zh';
 
 module.exports = (bot) => {
     // Handle quantity selection: qty_{productId}_{quantity}
@@ -36,7 +36,7 @@ module.exports = (bot) => {
         if (banks.length > 1 && !prefersUsdt(lang)) {
             // Multiple banks → show bank selection
             ctx.answerCbQuery();
-            const totalPrice = product.price * quantity;
+            const totalPrice = productService.quote(product, quantity, lang).total;
             const bankButtons = banks.map((b, i) =>
                 [Markup.button.callback(`🏦 ${b.NAME}`, `bank_${productId}_${quantity}_${i}`)]
             );
@@ -80,11 +80,12 @@ module.exports = (bot) => {
     async function createOrderAndPay(ctx, bot, product, quantity, bankIndex) {
         userService.findOrCreate(ctx.from);
         const lang = i18n.langOf(ctx);
+        if (lang === 'zh' && !usdt.enabled()) return ctx.reply(i18n.t(lang, 'usdt_unavailable'));
 
         // ── Chống bấm nhầm / bấm lại: đã có đơn chờ GIỐNG HỆT thì gửi lại đúng QR đó, không tạo đơn mới ──
         const existing = orderService.findReusablePending(ctx.from.id, product.id, quantity);
         if (existing) {
-            if (existing.pay_method === 'usdt' || (!existing.pay_method && prefersUsdt(lang))) {
+            if (lang === 'zh' || existing.pay_method === 'usdt') {
                 await sendUsdtPayment(ctx, existing, product, i18n.t(lang, 'order_reused'));
                 return;
             }
@@ -105,7 +106,7 @@ module.exports = (bot) => {
             }
         }
 
-        const totalPrice = product.price * quantity;
+        const totalPrice = productService.quote(product, quantity, lang).total;
         const payment = paymentService.generatePayment(totalPrice, bankIndex);
 
         const order = orderService.create(
@@ -113,7 +114,8 @@ module.exports = (bot) => {
             product.id,
             quantity,
             totalPrice,
-            payment.paymentCode
+            payment.paymentCode,
+            { lang }
         );
 
         // 1. Gửi cách thanh toán cho khách: khách 中文 trả USDT (nếu shop bật), còn lại chuyển khoản ngân hàng
@@ -121,7 +123,7 @@ module.exports = (bot) => {
         else await sendPaymentQR(ctx, order, product, payment, '');
 
         // 2. Notify Admin
-        await notifyAdminNewOrder(ctx, bot, order, product, quantity, totalPrice, payment);
+        await notifyAdminNewOrder(ctx, bot, orderService.getById(order.id), product, quantity, totalPrice, payment);
     }
 
     // Gửi ảnh QR + thông tin thanh toán cho khách
@@ -130,6 +132,7 @@ module.exports = (bot) => {
         const quantity = order.quantity;
         const lang = i18n.langOf(ctx);
         const caption = note + i18n.t(lang, 'payment_caption', {
+            id: order.id,
             total: formatPrice(totalPrice),
             name: messages.esc(i18n.productName(product, lang)),
             qty: quantity,
@@ -145,7 +148,7 @@ module.exports = (bot) => {
             rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_wallet', { bal: formatPrice(balance) }), `paywallet_${order.id}`)]);
             walletNote = i18n.t(lang, 'wallet_note', { bal: formatPrice(balance) });
         }
-        if (prefersUsdt(lang)) rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_usdt'), `payusdt_${order.id}`)]);
+        if (usdt.enabled()) rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_usdt'), `payusdt_${order.id}`)]);
         rows.push([Markup.button.callback(i18n.t(lang, 'btn_cancel_payment'), `cancel_order_${order.id}`)]);
 
         const qrImage = await paymentService.generateQRImage(totalPrice, payment.paymentCode, payment.bank);
@@ -159,23 +162,65 @@ module.exports = (bot) => {
     // Thanh toán USDT (TRC20): QR địa chỉ ví + số USDT riêng của đơn (bot tự nhận ra khi tiền vào)
     async function sendUsdtPayment(ctx, order, product, note) {
         const lang = i18n.langOf(ctx);
+        if (!usdt.enabled()) return ctx.reply(i18n.t(lang, 'usdt_unavailable'));
         const amount = usdt.useUsdt(order.id);
+        if (!amount) return ctx.reply(i18n.t(lang, 'usdt_unavailable'));
         const caption = note + i18n.t(lang, 'usdt_caption', {
             name: messages.esc(i18n.productName(product, lang)),
             qty: order.quantity,
+            id: order.id, total: formatPrice(order.total_price),
             amount: usdt.format(amount),
             address: usdt.address(),
             minutes: config.ORDER_EXPIRE_MINUTES,
+            instructions: messages.esc(usdt.orderInstructions(amount, config.ORDER_EXPIRE_MINUTES, lang)),
         });
-        const rows = [];
+        const rows = [[Markup.button.callback(i18n.t(lang, 'btn_order_hash'), `orderhash_${order.id}`)]];
         const balance = wallet.getBalance(order.user_id);
-        if (balance >= order.total_price) {
+        if (lang !== 'zh' && balance >= order.total_price) {
             rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_wallet', { bal: formatPrice(balance) }), `paywallet_${order.id}`)]);
         }
-        rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_bank'), `paybank_${order.id}`)]);
+        if (lang !== 'zh') rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_bank'), `paybank_${order.id}`)]);
         rows.push([Markup.button.callback(i18n.t(lang, 'btn_cancel_payment'), `cancel_order_${order.id}`)]);
-        await ctx.replyWithPhoto({ source: await usdt.qrImage() }, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(rows) });
+        if (caption.replace(/<[^>]+>/g, '').length <= 1024) {
+            await ctx.replyWithPhoto({ source: await usdt.qrImage() }, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(rows) });
+        } else {
+            await ctx.replyWithPhoto({ source: await usdt.qrImage() });
+            await ctx.replyWithHTML(caption, Markup.inlineKeyboard(rows));
+        }
     }
+
+    bot.action(/^orderhash_(\d+)$/, async (ctx) => {
+        const lang = i18n.langOf(ctx);
+        const order = orderService.getById(Number(ctx.match[1]));
+        if (!order || order.user_id !== ctx.from.id || order.pay_method !== 'usdt') return ctx.answerCbQuery(i18n.t(lang, 'order_hash_not_found'));
+        await ctx.answerCbQuery();
+        if (!['pending', 'expired'].includes(order.status)) return ctx.reply(i18n.t(lang, 'order_hash_handled'));
+        ctx.session ??= {};
+        ctx.session.depositId = null;
+        ctx.session.awaitTopup = false;
+        ctx.session.warrantyNote = null;
+        ctx.session.orderHashId = order.id;
+        return ctx.reply(i18n.t(lang, 'order_hash_ask'));
+    });
+    bot.on('text', async (ctx, next) => {
+        if (!ctx.session?.orderHashId) return next();
+        const lang = i18n.langOf(ctx);
+        const text = String(ctx.message?.text || '').trim();
+        if (text.startsWith('/')) {
+            delete ctx.session.orderHashId;
+            if (/^\/cancel(?:@\w+)?$/.test(text)) return ctx.reply(i18n.t(lang, 'action_cancelled'));
+            return next();
+        }
+        const orderId = ctx.session.orderHashId;
+        let result = usdt.submitOrderHash(ctx.from.id, orderId, text);
+        if (result === 'invalid') return ctx.reply(i18n.t(lang, 'order_hash_invalid'));
+        delete ctx.session.orderHashId;
+        if (result === 'waiting') {
+            try { await usdt.poll(bot); } catch (error) { /* giữ hash để vòng đọc ví sau đối chiếu */ }
+            result = usdt.submitOrderHash(ctx.from.id, orderId, text);
+        }
+        return ctx.reply(i18n.t(lang, 'order_hash_' + result));
+    });
 
     // Đổi cách trả của một đơn đang chờ: USDT ↔ chuyển khoản ngân hàng (chỉ chủ đơn)
     async function switchPay(ctx, method) {
@@ -189,6 +234,7 @@ module.exports = (bot) => {
             if (!usdt.enabled()) return ctx.reply(i18n.t(lang, 'order_missing'));
             return sendUsdtPayment(ctx, order, product, '');
         }
+        if (lang === 'zh') return ctx.reply(i18n.t(lang, 'usdt_only'));
         usdt.useBank(order.id);
         const payment = paymentService.generatePayment(order.total_price, 0, order.payment_code);
         return sendPaymentQR(ctx, order, product, payment, '');
@@ -200,6 +246,7 @@ module.exports = (bot) => {
     bot.action(/^paywallet_(\d+)$/, async (ctx) => {
         const orderId = parseInt(ctx.match[1]);
         const lang = i18n.langOf(ctx);
+        if (lang === 'zh') return ctx.answerCbQuery(i18n.t(lang, 'usdt_only'), { show_alert: true });
         const r = await wallet.payOrder(bot, orderId, ctx.from.id);
         if (r.ok) {
             await ctx.answerCbQuery(i18n.t(lang, 'paid_by_wallet'));
@@ -223,8 +270,9 @@ module.exports = (bot) => {
             `📦 Sản phẩm: <b>${messages.esc(product.name)}</b>\n` +
             `📊 Số lượng: ${quantity}\n` +
             `💰 Tổng tiền: <b>${formatPrice(totalPrice)}</b>\n` +
+            (order.pay_method === 'usdt' ? `💵 USDT (TRC20): ${usdt.format(order.usdt_amount)} USDT\n\n` :
             `🏦 Bank: <b>${payment.bankName}</b>\n` +
-            `🔑 Mã CK: <code>${payment.paymentCode}</code>\n\n` +
+            `🔑 Mã CK: <code>${payment.paymentCode}</code>\n\n`) +
             `━━━━━━━━━━━━━━━━━\n` +
             `✅ Xác nhận & giao hàng:\n` +
             `<code>/confirm ${order.id}</code>`;

@@ -43,8 +43,8 @@ module.exports = function registerSettings(app, { bot } = {}) {
             return renderSettings(req, res, 400, err.message, req.body);
         }
         settings.set('shop_name', v.shopName, req.user);
-        settings.set('support_contact', v.support, req.user);
-        settings.set('zalo_url', v.zalo, req.user);
+        if (req.body.support_contact !== undefined) settings.set('support_contact', v.support, req.user);
+        if (req.body.zalo_url !== undefined) settings.set('zalo_url', v.zalo, req.user);
         settings.set('order_expire_minutes', String(v.minutes), req.user);
         settings.applyToConfig();
         res.redirect(302, '/settings?msg=saved');

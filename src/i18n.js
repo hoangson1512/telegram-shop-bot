@@ -89,6 +89,8 @@ Chọn số tiền muốn nạp (tối thiểu ${v.min}), hoặc gõ <code>/nap 
     btn_back_categories: '⬅️ Danh mục',
     no_products: '❌ Hiện tại không có sản phẩm nào.',
     refreshing: '🔄 Đang làm mới...',
+    btn_hide_sold_out: 'Ẩn hàng hết',
+    btn_show_sold_out: 'Hiện hàng hết',
     btn_refresh: '🔄 Làm mới',
     label_contact: ' — 📬 Liên hệ',
     label_stock: (v) => ` (Còn: ${v.n})`,
@@ -130,9 +132,9 @@ Chọn số tiền muốn nạp (tối thiểu ${v.min}), hoặc gõ <code>/nap 
         `• <b>Đã chuyển khoản</b> cho đơn nào thì <b>đừng hủy</b>, hàng sẽ tự giao sau vài chục giây.`,
     btn_cancel_all: '🗑 Hủy hết đơn chờ',
     payment_caption: (v) =>
-        `⏳ <b>Đang chờ thanh toán ${v.total}...</b>\n\n` +
+        `🧾 Mã đơn hàng: <code>#${v.id}</code>\n⏳ <b>Đang chờ thanh toán ${v.total}...</b>\n\n` +
         `Quét mã QR phía trên để chuyển khoản.\n\n` +
-        `💰 <b>THANH TOÁN ĐƠN HÀNG</b>\n\n` +
+        `💰 <b>THANH TOÁN ĐƠN HÀNG #${v.id}</b>\n\n` +
         `📦 Sản phẩm: ${v.name}\n` +
         `📊 Số lượng: ${v.qty}\n` +
         `💵 Tổng tiền: <b>${v.total}</b>\n\n` +
@@ -146,16 +148,25 @@ Chọn số tiền muốn nạp (tối thiểu ${v.min}), hoặc gõ <code>/nap 
     btn_pay_wallet: (v) => `💰 Trả bằng số dư (${v.bal})`,
     wallet_note: (v) => `\n\n💰 Ví của bạn có <b>${v.bal}</b> — bấm "Trả bằng số dư" để nhận hàng ngay.`,
     btn_cancel_payment: '❌ Hủy thanh toán',
+    btn_order_hash: 'Gửi TX hash',
+    order_hash_ask: 'Dán TX hash gồm 64 ký tự của giao dịch USDT cho đơn này. Gõ /cancel để dừng nhập.',
+    order_hash_invalid: 'TX hash không hợp lệ. Hãy dán đủ 64 ký tự (0–9, a–f).',
+    order_hash_not_found: 'Không tìm thấy đơn USDT của bạn.',
+    order_hash_handled: 'Đơn này đã được xử lý. Liên hệ hỗ trợ nếu cần kiểm tra thêm.',
+    order_hash_other: 'Hash này đã được ghi nhận cho đơn hoặc lệnh nạp khác. Đơn hiện tại chưa được xác nhận.',
+    order_hash_paid: 'Đơn đã được ghi nhận thanh toán. Bot giữ nguyên trạng thái giao hàng, không giao lại do gửi hash.',
+    order_hash_review: 'Đã lưu hash để đối soát. Khoản tiền chưa khớp duy nhất một đơn; chưa tự giao hàng.',
+    order_hash_waiting: 'Đã lưu hash. Bot đang chờ giao dịch xác nhận vào đúng ví, đúng số tiền và khớp duy nhất một đơn.',
+    usdt_only: 'Khách chọn tiếng Trung vui lòng thanh toán bằng USDT (TRC20).',
+    usdt_unavailable: 'Thanh toán USDT hiện chưa sẵn sàng. Vui lòng liên hệ hỗ trợ.',
     btn_pay_bank: '🏦 Chuyển khoản ngân hàng (VNĐ)',
     btn_pay_usdt: '💵 Trả bằng USDT (TRC20)',
     usdt_caption: (v) =>
-        `💵 <b>THANH TOÁN USDT (mạng TRC20)</b>\n\n` +
-        `📦 Sản phẩm: ${v.name} × ${v.qty}\n` +
-        `💰 Số tiền: <b><code>${v.amount}</code> USDT</b>\n\n` +
-        `🏦 Địa chỉ ví nhận (TRC20):\n<code>${v.address}</code>\n\n` +
-        `⚠️ CHỈ chuyển qua mạng <b>TRON (TRC20)</b> — chuyển nhầm mạng sẽ mất tiền\n` +
-        `⚠️ Chuyển <b>ĐÚNG</b> số tiền (kể cả số lẻ) để bot tự nhận ra đơn\n` +
-        `⏰ Đơn chờ thanh toán trong <b>${v.minutes} phút</b>, tiền vào khoảng 1 phút là bot tự giao hàng`,
+        `✅ <b>Đã tạo đơn hàng #${v.id}</b>\n` +
+        `Sản phẩm: ${v.name}\nSố lượng: ${v.qty}\nTổng thanh toán: <b>${v.total}</b>\n\n` +
+        `Phương thức: USDT · Mạng TRON (TRC20)\nĐịa chỉ ví (chạm để sao chép):\n<code>${v.address}</code>\n` +
+        `Số tiền cần chuyển: <b><code>${v.amount}</code> USDT</b>\n\n` +
+        `${v.instructions || ''}`,
     paid_by_wallet: '✅ Đã trả bằng số dư, hàng đang được gửi.',
     wallet_err_not_found: 'Không tìm thấy đơn hàng của bạn.',
     wallet_err_handled: 'Đơn này đã được xử lý.',
@@ -423,9 +434,9 @@ const zh = {
         `• <b>已经转账</b>的订单<b>请勿取消</b>，几十秒内会自动发货。`,
     btn_cancel_all: '🗑 取消全部待付款订单',
     payment_caption: (v) =>
-        `⏳ <b>等待付款 ${v.total}...</b>\n\n` +
+        `🧾 订单编号: <code>#${v.id}</code>\n⏳ <b>等待付款 ${v.total}...</b>\n\n` +
         `请扫描上方二维码转账。\n\n` +
-        `💰 <b>订单付款</b>\n\n` +
+        `💰 <b>订单付款 #${v.id}</b>\n\n` +
         `📦 商品: ${v.name}\n` +
         `📊 数量: ${v.qty}\n` +
         `💵 总价: <b>${v.total}</b>\n\n` +
@@ -441,14 +452,25 @@ const zh = {
     btn_cancel_payment: '❌ 取消付款',
     btn_pay_bank: '🏦 改用越南银行转账（VND）',
     btn_pay_usdt: '💵 使用 USDT（TRC20）付款',
+    btn_hide_sold_out: '隐藏售罄商品',
+    btn_show_sold_out: '显示售罄商品',
+    btn_order_hash: '提交 TX hash',
+    order_hash_ask: '请粘贴此订单 USDT 交易的 64 位哈希。输入 /cancel 取消。',
+    order_hash_invalid: '哈希格式不正确，请粘贴 64 位十六进制字符。',
+    order_hash_not_found: '找不到您的 USDT 订单。',
+    order_hash_handled: '此订单已处理，如需查询请联系客服。',
+    order_hash_other: '该哈希已用于其他订单或充值，本订单尚未确认付款。',
+    order_hash_paid: '订单已确认付款，重复提交哈希不会再次发货。',
+    order_hash_review: '已保存哈希等待核对，交易未唯一匹配订单，暂不自动发货。',
+    order_hash_waiting: '已保存哈希，等待正确地址、准确金额且唯一匹配订单的已确认交易。',
+    usdt_only: '请选择 USDT（TRC20）支付。',
+    usdt_unavailable: 'USDT 支付暂不可用，请联系客服。',
     usdt_caption: (v) =>
-        `💵 <b>USDT 付款（TRC20 网络）</b>\n\n` +
-        `📦 商品: ${v.name} × ${v.qty}\n` +
-        `💰 金额: <b><code>${v.amount}</code> USDT</b>\n\n` +
-        `🏦 收款地址（TRC20）:\n<code>${v.address}</code>\n\n` +
-        `⚠️ 只支持 <b>TRON（TRC20）</b> 网络，转错网络资金将无法找回\n` +
-        `⚠️ 请转<b>精确</b>金额（包括小数），否则无法自动确认\n` +
-        `⏰ 订单付款有效期 <b>${v.minutes} 分钟</b>，到账约 1 分钟后自动发货`,
+        `✅ <b>订单已创建 #${v.id}</b>\n` +
+        `商品：${v.name}\n数量：${v.qty}\n订单总额：<b>${v.total}</b>\n\n` +
+        `付款方式：USDT · TRON（TRC20）\n收款地址（点击复制）：\n<code>${v.address}</code>\n` +
+        `应付金额：<b><code>${v.amount}</code> USDT</b>\n\n` +
+        `${v.instructions || ''}`,
     paid_by_wallet: '✅ 已用余额支付，正在发货。',
     wallet_err_not_found: '找不到您的订单。',
     wallet_err_handled: '该订单已处理。',
@@ -686,7 +708,7 @@ function langOf(ctxOrId) {
 }
 
 /** Tên / hướng dẫn sản phẩm theo ngôn ngữ (chưa nhập tiếng Trung thì dùng tiếng Việt). */
-const productName = (p, lang) => (p ? (lang === 'zh' && p.name_zh ? p.name_zh : p.name) : '');
+const productName = (p, lang) => (p ? (lang === 'zh' ? (p.display_name_zh || p.name_zh || p.display_name || p.name) : (p.display_name || p.name)) : '');
 const productPromotion = (p, lang) => (p ? (lang === 'zh' && p.promotion_zh ? p.promotion_zh : p.promotion) : '');
 const productGuide = (p, lang) => (p ? (lang === 'zh' && p.guide_zh ? p.guide_zh : p.guide) || '' : '');
 /** Mô tả ngắn khách thấy khi bấm vào sản phẩm (đã escape cho Telegram HTML). */

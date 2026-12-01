@@ -9,8 +9,8 @@ const pName = (p, lang) => require('../i18n').productName(p, lang);
  */
 function productListKeyboard(products, lang = 'vi') {
     const buttons = products.map((p) => {
-        const stock = p.display_stock || p.stock_count;
-        let label = `${p.emoji} ${pName(p, lang)} - ${lang === 'zh' ? require('../i18n').moneyZh(formatPrice(p.price)) : formatPrice(p.price)}`;
+        const stock = p.display_stock ?? p.stock_count ?? 0;
+        let label = `${p.emoji} ${pName(p, lang)} - ${require('../services/productService').priceText(p, lang)}`;
 
         if (p.contact_only && stock === 0) {
             label += t(lang, 'label_contact');

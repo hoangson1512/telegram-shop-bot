@@ -95,12 +95,14 @@ function createTopup(userId, amount) {
 
 /** Email báo tiền vào cho một mã nạp: cộng đúng số tiền thực nhận (mỗi email một lần). */
 function creditTopup(topup, amount, ref) {
-    const credited = credit(topup.user_id, amount, 'topup', { ref, note: topup.code });
-    if (credited) {
-        db.prepare("UPDATE topups SET status = 'paid', amount_received = amount_received + ?, paid_at = CURRENT_TIMESTAMP WHERE id = ?")
+    return db.transaction(() => {
+        const credited = credit(topup.user_id, amount, 'topup', { ref, note: topup.code });
+        if (credited) {
+            db.prepare("UPDATE topups SET status = 'paid', amount_received = amount_received + ?, paid_at = CURRENT_TIMESTAMP WHERE id = ?")
             .run(amount, topup.id);
-    }
-    return credited;
+        }
+        return credited;
+    })();
 }
 
 /**
@@ -206,7 +208,7 @@ async function reclaimUnderpay(bot, orderId) {
 async function refundOrder(bot, orderId, actor) {
     let order;
     db.transaction(() => {
-        order = db.prepare("SELECT * FROM orders WHERE id = ? AND status = 'paid'").get(orderId);
+        order = db.prepare("SELECT * FROM orders WHERE id = ? AND status = 'paid' AND COALESCE(supplier_status, '') <> 'buying'").get(orderId);
         if (!order) return;
         db.prepare("UPDATE orders SET status = 'refunded' WHERE id = ? AND status = 'paid'").run(orderId);
         credit(order.user_id, order.total_price, 'refund', { ref: 'refund:order:' + orderId, orderId, note: `Hoàn đơn #${orderId}`, actor });

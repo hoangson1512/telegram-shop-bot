@@ -87,11 +87,13 @@ test('khách 中文: danh mục, danh sách, chọn số lượng, QR đều ti�
   await h.commands.product(c);
   assert.ok(/AI账号/.test(all(c)) && !VI.test(all(c)), all(c));
   c = await press('cat_1', 900);
-  assert.ok(/ChatGPT Plus 1个月/.test(all(c)) && /\$2\.96/.test(all(c)) && !/VND/.test(all(c)) && /买10送2/.test(all(c)) && !VI.test(all(c)), all(c));
+  assert.ok(/ChatGPT Plus 1个月/.test(all(c)) && /2\.97 USDT/.test(all(c)) && !/VND/.test(all(c)) && /买10送2/.test(all(c)) && !VI.test(all(c)), all(c));
   c = await press(`product_${pid}`, 900);
-  assert.ok(/\$2\.96/.test(all(c)) && !/VND/.test(all(c)) && !VI.test(all(c)), all(c));
+  assert.ok(/2\.97 USDT/.test(all(c)) && !/VND/.test(all(c)) && !VI.test(all(c)), all(c));
+  require('../src/services/settingsService').set('usdt_enabled','1');
+  require('../src/services/settingsService').set('usdt_address','TNXoiAJ3dct8Fjg4M9fkLFh9S2v9TXc32G');
   c = await press(`qty_${pid}_1`, 900);
-  assert.ok(/转账备注/.test(all(c)) && /\$2\.96（80,000 VND）/.test(c.log[0].t) && !/đ\b/.test(c.log[0].t) && !VI.test(c.log[0].t), c.log[0].t);
+  assert.ok(/TRC20/.test(all(c)) && /2\.97/.test(c.log[0].t) && !/đ\b/.test(c.log[0].t) && !VI.test(c.log[0].t), c.log[0].t);
 });
 
 test('khách 中文 nhận hàng: hướng dẫn tiếng Trung; tài khoản giao KHÔNG bị dịch', async () => {
@@ -166,7 +168,7 @@ test('đổi tỷ giá trên CMS: giá USD của khách 中文 đổi theo; khá
   settings.set('usd_rate', '25000');
   assert.strictEqual(i18n2.usd(80000), '$3.20');
   const c = await press('cat_0', 900);
-  assert.ok(/\$3\.20/.test(all(c)), all(c));
+  assert.ok(/3\.20 USDT/.test(all(c)), all(c));
   const v = await press('cat_0', 901);
   assert.ok(/80\.000đ/.test(all(v)) && !/\$/.test(all(v)));
   settings.set('usd_rate', '27000');

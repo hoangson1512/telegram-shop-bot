@@ -39,13 +39,24 @@ function homeKeyboard(lang) {
         [Markup.button.callback(i18n.t(lang, 'btn_home_wallet'), 'home_wallet'), Markup.button.callback(i18n.t(lang, 'btn_home_topup'), 'home_topup')],
         [Markup.button.callback(i18n.t(lang, 'btn_home_orders'), 'myorders_0'), Markup.button.callback(i18n.t(lang, 'btn_home_warranty'), 'home_warranty')],
     ];
+    rows.push([Markup.button.callback(lang === 'zh' ? '🤝 代理批发价' : '🤝 Giá sỉ cho đại lý', 'home_wholesale')]);
     for (const b of menuService.list({ activeOnly: true })) {
+        if (menuService.isWholesaleButton(b)) continue;
         const label = menuService.labelOf(b, lang);
         rows.push([b.kind === 'link' ? Markup.button.url(label, b.url) : Markup.button.callback(label, `mb_${b.id}`)]);
     }
     rows.push([Markup.button.callback(i18n.t(lang, 'btn_home_support'), 'home_support'), Markup.button.callback(i18n.t(lang, 'btn_home_lang'), 'lang_menu')]);
     rows.push([Markup.button.callback(i18n.t(lang, 'btn_home_refresh'), 'home')]);
     return Markup.inlineKeyboard(rows);
+}
+
+function previewKeyboard(keyboard, lang) {
+    return Markup.inlineKeyboard(keyboard.reply_markup.inline_keyboard.map(row => row.map(button => {
+        const action = button.callback_data;
+        const details = { home_support: '_support', home_wholesale: '_wholesale' };
+        const detail = details[action] || (/^mb_\d+$/.test(action || '') ? '_info' + action.slice(3) : '');
+        return Markup.button.callback(button.text, 'testpreview_' + lang + detail);
+    })));
 }
 
 /** Lời chào + số dư + menu nút bấm. */
@@ -126,22 +137,33 @@ async function handleTopupAmount(ctx, text) {
     return true;
 }
 
-function sendSupport(ctx) {
-    const lang = i18n.langOf(ctx);
+function sendSupport(ctx, lang = i18n.langOf(ctx), preview = false) {
     const { supportButtons } = require('./support');
     const kb = supportButtons(lang);
     const rows = kb.reply_markup ? kb.reply_markup.inline_keyboard.slice() : [];
     rows.push(backRow(lang));
-    return ctx.replyWithHTML(messages.supportFor(lang), { disable_web_page_preview: true, ...Markup.inlineKeyboard(rows) });
+    const keyboard = Markup.inlineKeyboard(rows);
+    return ctx.replyWithHTML((preview ? '🧪 KIỂM THỬ\n\n' : '') + messages.supportFor(lang), { disable_web_page_preview: true, ...(preview ? previewKeyboard(keyboard, lang) : keyboard) });
+}
+
+function sendWholesale(ctx, lang = i18n.langOf(ctx), preview = false) {
+    const info = menuService.wholesale();
+    const rows = [];
+    if (info.telegram) rows.push([Markup.button.url('Telegram', 'https://t.me/' + info.telegram.replace(/^@/, ''))]);
+    if (info.zalo) rows.push([Markup.button.url('Zalo', info.zalo)]);
+    if (!info.telegram && !info.zalo && !info.wechat) rows.push(...require('../services/supportService').buttonRows(lang));
+    rows.push(backRow(lang));
+    const text = esc(info.content) + (info.wechat ? '\n\nWeChat ID · <code>' + esc(info.wechat) + '</code>' : '');
+    const keyboard = Markup.inlineKeyboard(rows);
+    return ctx.replyWithHTML((preview ? '🧪 KIỂM THỬ\n\n' : '') + text, { disable_web_page_preview: true, ...(preview ? previewKeyboard(keyboard, lang) : keyboard) });
 }
 
 /** Nút thông tin của chủ shop: hiện nội dung. */
-function sendInfo(ctx, id) {
-    const lang = i18n.langOf(ctx);
+function sendInfo(ctx, id, lang = i18n.langOf(ctx), preview = false) {
     const b = menuService.get(id);
     if (!b || !b.active || b.kind !== 'info') return ctx.reply(i18n.t(lang, 'error'));
-    return ctx.replyWithHTML(`<b>${esc(menuService.labelOf(b, lang))}</b>\n\n${esc(menuService.contentOf(b, lang))}`,
-        { disable_web_page_preview: true, ...Markup.inlineKeyboard([backRow(lang)]) });
+    return ctx.replyWithHTML(`${preview ? '🧪 KIỂM THỬ\n\n' : ''}<b>${esc(menuService.labelOf(b, lang))}</b>\n\n${esc(menuService.contentOf(b, lang))}`,
+        { disable_web_page_preview: true, ...(preview ? previewKeyboard(Markup.inlineKeyboard([backRow(lang)]), lang) : Markup.inlineKeyboard([backRow(lang)])) });
 }
 
 /** Các nút ở thanh dưới cùng (cả 2 ngôn ngữ) → việc cần làm. */
@@ -173,11 +195,19 @@ module.exports = (bot) => {
         const text = String((ctx.message && ctx.message.text) || '').trim();
         const what = quickAction(text);
         if (what) {
-            if (ctx.session) { ctx.session.warrantyNote = null; ctx.session.awaitTopup = false; }
+            if (ctx.session) { ctx.session.warrantyNote = null; ctx.session.awaitTopup = false; ctx.session.orderHashId = null; }
             return runQuick(ctx, what);
         }
         if (await handleTopupAmount(ctx, text)) return;
         return next();
+    });
+
+    bot.action(/^testpreview_(vi|zh)(?:_(support|wholesale|info\d+))?$/, async (ctx) => {
+        const lang = ctx.match[1];
+        await ctx.answerCbQuery(lang === 'zh' ? '这是测试按钮，不会创建订单。' : 'Đây là nút kiểm thử, không tạo đơn hàng.', { show_alert: !ctx.match[2] });
+        if (ctx.match[2] === 'support') return sendSupport(ctx, lang, true);
+        if (ctx.match[2] === 'wholesale') return sendWholesale(ctx, lang, true);
+        if (ctx.match[2]?.startsWith('info')) return sendInfo(ctx, Number(ctx.match[2].slice(4)), lang, true);
     });
 
     bot.action('home_topup_custom', async (ctx) => { await answer(ctx); return askTopupAmount(ctx); });
@@ -191,6 +221,7 @@ module.exports = (bot) => {
     bot.action('home', async (ctx) => { await answer(ctx); return sendHome(ctx); });
     bot.action('home_wallet', async (ctx) => { await answer(ctx); return sendWallet(ctx); });
     bot.action('home_topup', async (ctx) => { await answer(ctx); return sendTopup(ctx); });
+    bot.action('home_wholesale', async (ctx) => { await answer(ctx); return sendWholesale(ctx); });
     bot.action('home_support', async (ctx) => { await answer(ctx); return sendSupport(ctx); });
     bot.action('home_warranty', async (ctx) => { await answer(ctx); return require('../handlers/warranty').showWarranty(ctx); });
     bot.action(/^mb_(\d+)$/, async (ctx) => { await answer(ctx); return sendInfo(ctx, parseInt(ctx.match[1], 10)); });
@@ -202,3 +233,5 @@ module.exports.homeKeyboard = homeKeyboard;
 module.exports.replyKeyboard = replyKeyboard;
 module.exports.quickAction = quickAction;
 module.exports.parseAmount = parseAmount;
+
+module.exports.previewKeyboard = previewKeyboard;

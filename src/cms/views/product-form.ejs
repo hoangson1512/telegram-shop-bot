@@ -29,6 +29,15 @@
       </label>
     </div>
     <p class="muted small">Mỗi lô hàng một giá? Điền "giá nhập của lô" ở trang 📦 Kho lúc thêm hàng: bot tính lãi đúng theo từng lô. Ô này là giá vốn chung cho hàng không ghi giá lô.</p>
+    <label>🇨🇳 Giá cho khách tiếng Trung (USDT / sản phẩm)
+      <input name="price_usdt_zh" inputmode="decimal" value="<%= v.price_usdt_zh === undefined ? (product && product.price_usdt_zh != null ? (product.price_usdt_zh / 100).toFixed(2) : '') : v.price_usdt_zh %>" placeholder="Ví dụ 1.50">
+      <span class="muted small">Để trống để quy đổi giá VNĐ theo tỷ giá hiện tại, làm tròn lên 2 số lẻ. Khách chọn tiếng Trung thanh toán bằng USDT. Đơn đã tạo giữ giá đã chốt.</span>
+    </label>
+    <div class="form-row">
+      <label>Tên hiển thị ngắn trên bot<input name="display_name" maxlength="80" value="<%= v.display_name || '' %>" placeholder="ChatGPT Plus · 30 ngày · BH đầy đủ"></label>
+      <label>🇨🇳 Tên hiển thị ngắn tiếng Trung<input name="display_name_zh" maxlength="80" value="<%= v.display_name_zh || '' %>"></label>
+    </div>
+    <p class="muted small">Để trống để dùng tên hiện tại. Tên ngắn dùng khi khách xem sản phẩm trên bot. Mã sản phẩm và liên kết nguồn hàng được giữ nguyên.</p>
     <label>🇨🇳 Tên tiếng Trung <span class="muted small">(không bắt buộc — để trống thì khách tiếng Trung thấy tên tiếng Việt)</span>
       <input name="name_zh" maxlength="120" value="<%= v.name_zh || '' %>" placeholder="Ví dụ: ChatGPT Plus 一个月">
     </label>

@@ -2,7 +2,7 @@
 <%
   var tabs = [['all', 'Tất cả'], ['pending', 'Chờ thanh toán'], ['paid', 'Đã trả tiền'], ['delivered', 'Đã giao'], ['expired', 'Hết hạn'], ['cancelled', 'Đã hủy']];
   var qs = function (over) {
-    var p = { status: status, q: q };
+    var p = { status: status, q: q, channel: channel };
     for (var k in over) p[k] = over[k];
     return '?' + Object.keys(p).filter(function (k) { return p[k]; }).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
   };
@@ -15,6 +15,15 @@
   <% if (isOwner) { %><a class="btn" href="/orders/export.csv<%= qs({}) %>">⬇️ Xuất Excel (CSV)</a><% } %>
 </div>
 
+<% if (isOwner) { %>
+<details class="card"><summary>Cài đặt hiển thị đơn cũ</summary>
+  <form method="post" action="/orders/history-days" class="toolbar">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Ẩn đơn đã hủy hoặc hết hạn sau <input type="number" name="days" min="1" max="3650" required value="<%= historyDays %>"> ngày</label>
+    <button class="btn" type="submit">Lưu</button>
+  </form>
+</details>
+<% } %>
 <div class="toolbar">
   <% tabs.forEach(function (t) { %>
     <a class="btn btn-sm <%= status === t[0] ? 'btn-primary' : 'btn-ghost' %>" href="<%= qs({ status: t[0], page: '' }) %>"><%= t[1] %></a>
@@ -22,6 +31,9 @@
 </div>
 <form class="toolbar" method="get" action="/orders">
   <input type="hidden" name="status" value="<%= status %>">
+  <select name="channel" aria-label="Kênh thanh toán"><option value="">Tất cả kênh thanh toán</option>
+    <% Object.entries(channelLabels).forEach(([key,label]) => { %><option value="<%= key %>" <%= key === channel ? 'selected' : '' %>><%= label %></option><% }) %>
+  </select>
   <input name="q" value="<%= q %>" placeholder="Mã đơn, ID khách, mã CK, @username">
   <button class="btn" type="submit">Tìm</button>
   <% if (q) { %><a class="btn btn-ghost" href="<%= qs({ q: '' }) %>">Bỏ lọc</a><% } %>
@@ -45,9 +57,10 @@
         </td>
         <td><%= o.product_name %></td>
         <td><%= o.quantity %></td>
-        <td class="nowrap"><%= vnd(o.total_price) %></td>
+        <td class="nowrap"><%= vnd(o.total_price) %><div class="cell-sub"><%= channelLabels[o.channel] %></div></td>
         <td><span class="chip <%= st.chip %>"><%= st.text %></span></td>
-        <td><%= o.handled_by_name || '—' %></td>
+        <td><%= o.handled_by_name || (o.status === 'paid' ? 'Chưa có người phụ trách' : '—') %>
+          <% if (o.status === 'paid' && !o.handled_by) { %><form class="inline" method="post" action="/orders/<%= o.id %>/claim"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn" type="submit">Nhận xử lý</button></form><% } %></td>
         <td><a class="btn btn-sm" href="/orders/<%= o.id %>">Xem</a></td>
       </tr>
     <% }) %>

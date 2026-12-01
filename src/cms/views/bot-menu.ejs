@@ -4,12 +4,45 @@
     <h1 class="page-title">🧩 Menu bot</h1>
     <p class="page-sub">Lời chào khi khách mở bot, người hỗ trợ và các nút trên menu</p>
   </div>
+  <a class="btn" href="/bot-test">🧪 Kiểm thử bot</a>
 </div>
 
 <% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
 
+<%
+  var legacyMenuRoute = typeof menuItems === 'undefined';
+  var shownMenuItems = legacyMenuRoute ? [
+    { label: '🛒 Mua hàng', kind: 'Có sẵn', status: 'Đang hiện', target: '/products' },
+    { label: '💰 Ví', kind: 'Có sẵn', status: 'Đang hiện', target: '/customers' },
+    { label: '💵 Nạp tiền', kind: 'Có sẵn', status: 'Đang hiện', target: '/settings' },
+    { label: '🎁 Đơn hàng của tôi', kind: 'Có sẵn', status: 'Đang hiện', target: '/orders' },
+    { label: '🛡 Bảo hành', kind: 'Có sẵn', status: 'Đang hiện', target: '/warranty' },
+    { label: '🤝 Giá sỉ cho đại lý', kind: 'Có sẵn', status: 'Đang hiện', target: '#gia-si' },
+    { label: '💬 Hỗ trợ', kind: 'Có sẵn', status: 'Đang hiện', target: '#ho-tro' },
+    { label: '🌐 Ngôn ngữ', kind: 'Có sẵn', status: 'Đang hiện', target: '/settings' },
+    { label: '🔄 Làm mới menu', kind: 'Có sẵn', status: 'Đang hiện', target: '#loi-chao' }
+  ].concat(buttons.map(function(button) {
+    return { label: button.label, kind: button.kind === 'link' ? 'Mở liên kết' : 'Hiện nội dung',
+      status: button.active ? 'Đang bật' : 'Đã tắt', target: '#menu-button-' + button.id };
+  })) : menuItems;
+%>
+<% if (legacyMenuRoute) { %><div class="alert alert-warn">CMS đang dùng tiến trình cũ. Danh sách bên dưới dùng cấu hình hiện có; các chức năng mới sẽ đầy đủ sau lần khởi động lại được Sơn cho phép.</div><% } %>
+
 <div class="card">
-  <h3>👋 Lời chào</h3>
+  <h3>Danh sách nút menu bot</h3>
+  <label>Tìm nút<input type="search" data-menu-filter placeholder="Nhập tên nút..."></label>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Tên nút</th><th>Loại nút</th><th>Trạng thái</th><th></th></tr></thead>
+    <tbody data-menu-list>
+    <% shownMenuItems.forEach(function(item) { %>
+      <tr><td><%= item.label %></td><td><%= item.kind %></td><td><%= item.status %></td><td><a class="btn btn-sm" href="<%= item.target %>">Xem / chỉnh</a></td></tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+</div>
+
+<details class="card menu-section" id="loi-chao">
+  <summary>👋 Lời chào</summary>
   <p class="muted small">Khách mở bot sẽ thấy lời chào này, bên dưới là <b>số dư ví</b> của khách và các nút: 🛒 Mua hàng · 💰 Ví · 💵 Nạp tiền · 🎁 Đơn hàng · 🛡 Bảo hành · <i>(nút tùy chỉnh của bạn)</i> · 💬 Hỗ trợ · 🌐 Ngôn ngữ · 🔄 Làm mới. Thanh dưới cùng luôn có menu nhanh.</p>
   <p class="muted small">Chỗ trống: <code>{name}</code> = tên khách, <code>{shop}</code> = tên shop. Để trống ô này = dùng lời chào mặc định:</p>
   <pre class="muted small"><%= defaultWelcome %></pre>
@@ -23,17 +56,28 @@
     </label>
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu lời chào</button></div>
   </form>
-</div>
+</details>
 
-<div class="card" id="ho-tro">
-  <h3>💬 Người hỗ trợ (<%= supports.length %>/<%= supportMax %>)</h3>
+<details class="card menu-section" id="gia-si">
+  <summary>Giá sỉ cho đại lý</summary>
+  <form method="post" action="/bot-menu/wholesale" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Nội dung giới thiệu<textarea name="content" rows="5" maxlength="2000" required><%= wholesale.content || '' %></textarea></label>
+    <div class="form-row">
+      <label>Telegram<input name="telegram" value="<%= wholesale.telegram || '' %>" placeholder="@admin_shop hoặc link t.me"></label>
+      <label>Zalo<input name="zalo" value="<%= wholesale.zalo || '' %>" placeholder="Số điện thoại hoặc link zalo.me"></label>
+      <label>ID WeChat<input name="wechat" maxlength="100" value="<%= wholesale.wechat || '' %>"></label>
+    </div>
+    <p class="muted small">Khách bấm Giá sỉ cho đại lý sẽ thấy nội dung này, nút Telegram / Zalo và ID WeChat để sao chép. Để trống liên hệ thì dùng các nút hỗ trợ hiện có.</p>
+    <button class="btn btn-primary" type="submit">Lưu giá sỉ</button>
+  </form>
+</details>
+
+<details class="card menu-section" id="ho-tro">
+  <summary>💬 Người hỗ trợ</summary>
   <p class="muted small">Khách bấm "💬 Hỗ trợ", "Bảo hành" hoặc sản phẩm cần liên hệ sẽ thấy <b>tên + ghi chú</b> của từng người và <b>nút bấm</b> mở thẳng Telegram / Zalo của người đó (số điện thoại, link không in ra chữ). Telegram: <code>@tên_người_dùng</code> hoặc link t.me. Zalo: số điện thoại hoặc link zalo.me.</p>
-  <% if (!supports.length) { %>
-    <p class="muted small">Chưa thêm ai → bot đang dùng liên hệ trong Cài đặt: Telegram <code><%= legacySupport.telegram || '(trống)' %></code>, Zalo <code><%= legacySupport.zalo || '(trống)' %></code>.</p>
-  <% } %>
-
   <% supports.forEach(function (c) { %>
-  <form method="post" action="/bot-menu/support/<%= c.id %>" class="form card">
+  <form method="post" action="<%= c.id === 'owner' ? '/bot-menu/support-owner' : '/bot-menu/support/' + c.id %>" class="form card">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="form-row">
       <label>Tên<input name="name" required maxlength="40" value="<%= c.name %>"></label>
@@ -48,13 +92,15 @@
     <label class="checkbox"><input type="checkbox" name="active" value="1" <%= c.active ? 'checked' : '' %>> Đang hiện cho khách</label>
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu</button></div>
   </form>
+  <% if (c.id !== 'owner') { %>
   <form method="post" action="/bot-menu/support/<%= c.id %>/delete" class="actions" data-confirm="Xóa người hỗ trợ &quot;<%= c.name %>&quot;?">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <button class="btn btn-danger btn-sm" type="submit">🗑️ Xóa "<%= c.name %>"</button>
   </form>
+  <% } %>
   <% }) %>
 
-  <% if (supports.length < supportMax) { %>
+  <% if (supports.filter(c => c.id !== 'owner').length < supportMax) { %>
   <h3>＋ Thêm người hỗ trợ</h3>
   <form method="post" action="/bot-menu/support" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -70,13 +116,16 @@
     <div class="actions"><button class="btn btn-primary" type="submit">＋ Thêm người hỗ trợ</button></div>
   </form>
   <% } %>
-</div>
+</details>
 
-<div class="card">
-  <h3>🧩 Nút tùy chỉnh (<%= buttons.length %>/<%= max %>)</h3>
+<details class="card menu-section" id="nut-tuy-chinh">
+  <summary>🧩 Nút tùy chỉnh (<%= buttons.length %>/<%= max %>)</summary>
   <p class="muted small"><b>Nút thông tin</b>: khách bấm sẽ hiện nội dung bạn viết — ví dụ "❓ Cách đăng nhập nick", "🔍 Không thấy Meta One", "📖 Lưu ý trước khi mua" (bảo hành, giờ duyệt đơn, ngân hàng đang bảo trì…). <b>Nút link</b>: mở video hướng dẫn, nhóm, chat hỗ trợ. Số "thứ tự" nhỏ đứng trước. Tên và nội dung tiếng Trung để trống thì bot tự dịch.</p>
 
   <% buttons.forEach(function (b) { %>
+  <details class="card menu-section" id="menu-button-<%= b.id %>">
+  <% var menuItem = shownMenuItems.find(item => item.target === '#menu-button-' + b.id); %>
+  <summary><%= b.label %> · <%= menuItem ? menuItem.status : (b.active ? 'Đang bật' : 'Đã tắt') %></summary>
   <form method="post" action="/bot-menu/buttons/<%= b.id %>" class="form card">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="form-row">
@@ -100,6 +149,7 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <button class="btn btn-danger btn-sm" type="submit">🗑️ Xóa nút "<%= b.label %>"</button>
   </form>
+  </details>
   <% }) %>
 
   <% if (buttons.length < max) { %>
@@ -121,5 +171,5 @@
     <div class="actions"><button class="btn btn-primary" type="submit">＋ Thêm nút</button></div>
   </form>
   <% } %>
-</div>
+</details>
 <%- include('partials/footer') %>

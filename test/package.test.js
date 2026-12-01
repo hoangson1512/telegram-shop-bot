@@ -24,7 +24,9 @@ test('gói sạch: có mã nguồn, nút bấm, LICENSE; không có data/backups
 
 test('quét bí mật: thấy token bot / dòng mật khẩu thì báo', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'shopbot-sec-'));
-  const a = path.join(d, 'a.js'); fs.writeFileSync(a, "const t = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawQ';");
+  const fakeToken = '123456789:' + 'A'.repeat(35);
+  const a = path.join(d, 'a.js');
+  fs.writeFileSync(a, `const t = '${fakeToken}';`);
   const b = path.join(d, 'b.txt'); fs.writeFileSync(b, 'GMAIL_APP_PASSWORD=abcdefghijklmnop');
   const c = path.join(d, 'c.js'); fs.writeFileSync(c, "process.env.BOT_TOKEN = 'x'; // test");
   assert.deepStrictEqual(findSecrets([a, b, c]).map((f) => path.basename(f)), ['a.js', 'b.txt']);

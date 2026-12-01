@@ -1,15 +1,35 @@
 const db = require('../database');
 const productService = require('./productService');
 
+const settings = require('./settingsService');
+const visibleHistorySql = "(o.status NOT IN ('cancelled','expired') OR COALESCE(o.closed_status_at,o.created_at) >= datetime('now', ?))";
+function historyDays() {
+  const days = Number(settings.get('order_history_days', '30'));
+  return Number.isInteger(days) && days >= 1 && days <= 3650 ? days : 30;
+}
+const historyWindow = () => `-${historyDays()} days`;
+
+// Ưu tiên chứng từ nhận tiền; đơn chưa có chứng từ dùng phương thức trên phiếu.
+const channelSql = `CASE WHEN o.usdt_txid IS NOT NULL THEN 'usdt'
+  WHEN o.preorder=1 OR EXISTS(SELECT 1 FROM wallet_transactions w WHERE w.order_id=o.id AND w.type='purchase') THEN 'wallet'
+  WHEN EXISTS(SELECT 1 FROM payment_transactions t WHERE t.order_id=o.id AND t.code <> 'USDT'
+    AND t.result IN ('delivered','delivered_send_failed','paid_no_stock')) THEN 'bank'
+  ELSE COALESCE(o.pay_method,'bank') END`;
+const channelLabels = { bank: 'Ngân hàng VN', usdt: 'USDT (TRC20)', wallet: 'Số dư ví' };
+
 const orderService = {
+  channelLabels,
+  visibleHistorySql, historyWindow, historyDays,
   /**
    * Create a new order
    */
-  create(userId, productId, quantity, totalPrice, paymentCode) {
+  create(userId, productId, quantity, totalPrice, paymentCode, pricing = null) {
+    const quote = pricing ? productService.quote(productService.getById(productId), quantity, pricing.lang) : null;
+    if (quote) totalPrice = quote.total;
     const result = db.prepare(`
-      INSERT INTO orders (user_id, product_id, quantity, total_price, payment_code, status)
-      VALUES (?, ?, ?, ?, ?, 'pending')
-    `).run(userId, productId, quantity, totalPrice, paymentCode);
+      INSERT INTO orders (user_id, product_id, quantity, total_price, payment_code, status, usdt_amount)
+      VALUES (?, ?, ?, ?, ?, 'pending', ?)
+    `).run(userId, productId, quantity, totalPrice, paymentCode, quote ? quote.micro : null);
 
     return this.getById(result.lastInsertRowid);
   },
@@ -64,10 +84,10 @@ const orderService = {
       SELECT o.*, p.name as product_name, p.name_zh as product_name_zh
       FROM orders o
       JOIN products p ON o.product_id = p.id
-      WHERE o.user_id = ?
+      WHERE o.user_id = ? AND ${visibleHistorySql}
       ORDER BY o.created_at DESC
       LIMIT ?
-    `).all(userId, limit);
+    `).all(userId, historyWindow(), limit);
   },
 
   /**
@@ -143,9 +163,10 @@ const orderService = {
    * Tìm đơn cho CMS. staffId: nhân viên chỉ thấy đơn cần xử lý (chờ/hết hạn/đã trả tiền) và đơn mình đã xử lý.
    * q: mã đơn, ID khách (số), mã chuyển khoản, @username hoặc tên.
    */
-  search({ status = 'all', q = '', page = 1, pageSize = 25, staffId = null } = {}) {
-    const where = [];
-    const params = [];
+  search({ status = 'all', q = '', page = 1, pageSize = 25, staffId = null, includeHidden = false, channel = null } = {}) {
+    const where = includeHidden ? [] : [visibleHistorySql];
+    const params = includeHidden ? [] : [historyWindow()];
+    if (Object.hasOwn(channelLabels, channel)) { where.push(`(${channelSql}) = ?`); params.push(channel); }
     if (status && status !== 'all') { where.push('o.status = ?'); params.push(status); }
     if (staffId) { where.push("(o.status IN ('pending', 'expired', 'paid') OR o.handled_by = ?)"); params.push(staffId); }
     const s = String(q || '').trim().replace(/^[#@]/, '');
@@ -170,7 +191,7 @@ const orderService = {
       ${whereSql}`;
     const total = db.prepare(`SELECT COUNT(*) AS c ${from}`).get(...params).c;
     const rows = db.prepare(`
-      SELECT o.*, COALESCE(p.name, 'SP #' || o.product_id) AS product_name,
+      SELECT o.*, ${channelSql} AS channel, COALESCE(p.name, 'SP #' || o.product_id) AS product_name,
         u.full_name AS customer_name, u.username AS customer_username,
         COALESCE(st.name, st.username) AS handled_by_name
       ${from}
@@ -182,7 +203,7 @@ const orderService = {
   /** Một đơn kèm tên sản phẩm, khách, người xử lý. */
   getForCms(id) {
     return db.prepare(`
-      SELECT o.*, COALESCE(p.name, 'SP #' || o.product_id) AS product_name,
+      SELECT o.*, ${channelSql} AS channel, COALESCE(p.name, 'SP #' || o.product_id) AS product_name,
         u.full_name AS customer_name, u.username AS customer_username,
         COALESCE(st.name, st.username) AS handled_by_name
       FROM orders o
@@ -191,6 +212,15 @@ const orderService = {
       LEFT JOIN staff st ON st.id = o.handled_by
       WHERE o.id = ?
     `).get(id);
+  },
+
+  claimPaid(orderId, actor) {
+    return db.transaction(() => {
+      const won = db.prepare("UPDATE orders SET handled_by=? WHERE id=? AND status='paid' AND handled_by IS NULL")
+        .run(actor.id, orderId).changes;
+      if (won) require('./auditService').log(actor, 'nhan-xu-ly-don', { order_id: orderId });
+      return !!won;
+    })();
   },
 
   setHandledBy(orderId, staffId) {

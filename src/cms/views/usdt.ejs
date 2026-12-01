@@ -36,6 +36,28 @@
   <% } %>
 </div>
 
+<% if (typeof orderNotes !== 'undefined') { %>
+<form method="post" action="/usdt/order-settings" class="card form">
+  <h3>Hướng dẫn thanh toán đơn USDT</h3>
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <p class="muted small">Dùng <code>{amount}</code> để tự điền đúng số USDT đơn cần nhận, <code>{minutes}</code> cho thời hạn. Để trống để dùng hướng dẫn mặc định. Số USDT cần nhận được chốt theo đơn; QR chứa địa chỉ ví.</p>
+  <label>Tiếng Việt<textarea name="note" rows="7" maxlength="1200"><%= orderNotes.vi %></textarea></label>
+  <label>Tiếng Trung<textarea name="note_zh" rows="5" maxlength="1200"><%= orderNotes.zh %></textarea></label>
+  <button class="btn btn-primary" type="submit">Lưu hướng dẫn thanh toán đơn</button>
+</form>
+<% } %>
+
+<form method="post" action="/usdt/topup-settings" class="card">
+  <h3>Nạp ví qua /nap</h3><input type="hidden" name="_csrf" value="<%= csrf %>">
+  <label>Thời hạn lệnh nạp mới (phút) <input name="minutes" type="number" min="1" max="1440" required value="<%= topup.minutes %>"></label>
+  <label>Hướng dẫn bổ sung dưới QR <textarea name="note" maxlength="350"><%= topup.note %></textarea></label>
+  <button class="btn" type="submit">Lưu hướng dẫn nạp ví</button>
+</form>
+<% if (deposits.length) { %><div class="card"><h3>Lệnh nạp USDT gần đây</h3>
+<table><thead><tr><th>Mã nạp</th><th>Khách Telegram</th><th>Cần nhận</th><th>TX hash khách gửi</th><th>Trạng thái</th></tr></thead><tbody>
+<% deposits.forEach(d => { %><tr><td>NAP-USDT-<%= d.id %></td><td><%= d.user_id %></td><td><%= fmt(d.micro) %> USDT</td>
+<td><%= d.txid || 'Chưa gửi' %></td><td><%= d.credited ? 'Đã cộng ví' : 'Chưa cộng tự động' %></td></tr><% }) %>
+</tbody></table></div><% } %>
 <div class="grid">
   <div class="stat"><div class="stat-label">Nhận hôm nay</div><div class="stat-value"><%= fmt(summary.todayUsdt) %> USDT</div><div class="cell-sub"><%= summary.todayCount %> giao dịch</div></div>
   <div class="stat"><div class="stat-label">Nhận <%= days %> ngày</div><div class="stat-value"><%= fmt(summary.periodUsdt) %> USDT</div><div class="cell-sub"><%= summary.periodCount %> giao dịch</div></div>
@@ -70,8 +92,8 @@
           <% } else if (r.credited_user) { %>
             <span class="chip chip-ok">Đã cộng vào ví khách <code><%= r.credited_user %></code></span>
           <% } else { %>
-            <span class="chip chip-warn">Không khớp đơn</span>
-            <% if (r.txn_id) { %>
+            <% if (r.result === 'usdt_unmatched') { %><span class="chip chip-warn">Không khớp đơn</span><% } %>
+            <% if (r.result === 'deposit_wait') { %><span class="chip">Lệnh nạp chờ TX hash</span><% } else if (r.txn_id) { %>
             <form method="post" action="/usdt/credit/<%= r.txn_id %>" class="toolbar" data-confirm="Cộng khoản này vào ví khách? Chỉ làm khi chắc chắn đúng người chuyển.">
               <input type="hidden" name="_csrf" value="<%= csrf %>">
               <input name="telegram_id" inputmode="numeric" maxlength="15" required placeholder="ID Telegram khách" class="input-sm">

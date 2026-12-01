@@ -83,6 +83,7 @@ function buildMenu(role) {
         ] },
         { title: 'Hệ thống', items: [
             { href: '/bot-menu', icon: '🧩', label: 'Menu bot', ownerOnly: true },
+            { href: '/bot-test', icon: '🧪', label: 'Kiểm thử bot', ownerOnly: true },
             { href: '/staff', icon: '👔', label: 'Nhân viên', ownerOnly: true },
             { href: '/settings', icon: '⚙️', label: 'Cài đặt', ownerOnly: true },
         ] },

@@ -127,3 +127,22 @@ test('bán món của nguồn kèm danh mục: món nằm đúng danh mục trê
   const bad = await owner.post(`/suppliers/${sId}/link`, { item_id: 'N2', category_id: '9999' });
   assert.ok(/err=/.test(bad.location));
 });
+
+
+test('sửa tên ngắn và đồng bộ nguồn giữ đúng mã nguồn, mã sản phẩm và nút mua', async () => {
+  const products = require('../src/services/productService');
+  const i18n = require('../src/i18n');
+  const p = db.prepare("SELECT * FROM products WHERE supplier_item_id='N2'").get();
+  await owner.get(`/products/${p.id}/edit`);
+  assert.strictEqual((await owner.post(`/products/${p.id}`,{name:p.name,price:String(p.price),type:p.type||'Account',is_active:'1',display_name:'Gemini gọn',display_name_zh:'Gemini 简称'})).status,302);
+  await owner.post(`/suppliers/${p.supplier_id}/sync`,{});
+  const fresh = products.getById(p.id);
+  assert.strictEqual(fresh.supplier_id,p.supplier_id);
+  assert.strictEqual(fresh.supplier_item_id,p.supplier_item_id);
+  assert.strictEqual(fresh.name,p.name);
+  assert.strictEqual(i18n.productName(fresh,'vi'),'Gemini gọn');
+  assert.strictEqual(i18n.productName(fresh,'zh'),'Gemini 简称');
+  const keyboard = JSON.stringify(require('../src/utils/keyboard').productListKeyboard([fresh]));
+  assert.ok(keyboard.includes('Gemini gọn'));
+  assert.ok(keyboard.includes(`product_${p.id}`));
+});

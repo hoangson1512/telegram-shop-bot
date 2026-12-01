@@ -3,11 +3,24 @@ node_modules/
 
 # Environment variables (contains secrets!)
 .env
+.env.*
+!.env.example
+*.env
 
 # Database files
-data/*.db
-data/*.db-shm
-data/*.db-wal
+data/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db.gz.enc
+*.snapshot
 
 # OS files
 .DS_Store
@@ -29,3 +42,9 @@ backups/
 
 # Gói gửi người khác (tạo bằng nút 8)
 dist/
+
+# Private keys and certificate bundles
+*.pem
+*.key
+*.p12
+*.pfx

@@ -12,7 +12,7 @@ const project = path.join(tmp, '.env');
 const secrets = require('../src/secretsFile');
 const { createSetupServer } = require('../scripts/setup');
 
-const TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawQ';
+const TOKEN = '123456789:' + 'A'.repeat(35);
 
 function req(port, method, p, { body, host } = {}) {
   return new Promise((resolve, reject) => {

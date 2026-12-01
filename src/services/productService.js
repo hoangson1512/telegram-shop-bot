@@ -1,6 +1,19 @@
 const db = require('../database');
 
 const productService = {
+    // Giá USDT lưu bằng cent. Ví và ngân hàng thu VNĐ tương đương khi khách chọn tiếng Trung.
+    quote(product, quantity = 1, lang = 'vi') {
+        const usdt = require('./usdtPayment');
+        const custom = lang === 'zh' && Number.isSafeInteger(product.price_usdt_zh) && product.price_usdt_zh > 0;
+        const micro = custom ? product.price_usdt_zh * quantity * 10000 : usdt.quoteMicro(product.price * quantity);
+        const total = custom ? Math.ceil(micro * require('../i18n').usdRate() / usdt.UNIT) : product.price * quantity;
+        return { total, micro };
+    },
+
+    priceText(product, lang = 'vi', quantity = 1) {
+        if (lang === 'zh') return require('./usdtPayment').format(this.quote(product, quantity, lang).micro) + ' USDT';
+        return require('../utils/keyboard').formatPrice(product.price * quantity);
+    },
     /**
      * Get all active products with stock count
      */
@@ -115,9 +128,11 @@ const productService = {
     },
 
     /** Danh sách bot hiển thị cho khách: nếu bật "ẩn hết hàng" thì bỏ SP hết hàng (SP chỉ liên hệ luôn hiện). */
-    getForBot() {
-        const hide = require('./settingsService').get('hide_out_of_stock', '0') === '1';
-        return this.getAll().filter((p) => !hide || p.contact_only || (p.display_stock || p.stock_count) > 0);
+    getForBot({ hideOutOfStock } = {}) {
+        const hide = hideOutOfStock ?? (require('./settingsService').get('hide_out_of_stock', '0') === '1');
+        const available = (p) => (p.display_stock ?? p.stock_count ?? 0) > 0;
+        return this.getAll().filter((p) => !hide || p.contact_only || available(p))
+            .sort((a, b) => Number(available(b)) - Number(available(a)));
     },
 
     // ─────────────────────────── Dành cho CMS ───────────────────────────
@@ -142,6 +157,14 @@ const productService = {
         const name = String(input.name || '').trim();
         if (!name || name.length > 120) throw new Error('Tên sản phẩm không được để trống (tối đa 120 ký tự).');
 
+        const displayNames = {};
+        for (const key of ['display_name', 'display_name_zh']) {
+            if (input[key] === undefined) continue;
+            const value = String(input[key]).trim();
+            if (value.length > 80) throw new Error('Tên hiển thị ngắn tối đa 80 ký tự.');
+            displayNames[key] = value || null;
+        }
+
         const rawPrice = String(input.price ?? '').trim();
         if (!/^(\d+|\d{1,3}([.,]\d{3})+)$/.test(rawPrice)) {
             throw new Error('Giá phải là số nguyên không âm (ví dụ 60000 hoặc 60.000).');
@@ -157,6 +180,18 @@ const productService = {
             else if (!/^(\d+|\d{1,3}([.,]\d{3})+)$/.test(rawCost) || parseInt(rawCost.replace(/[.,]/g, ''), 10) > 1e9) {
                 throw new Error('Giá vốn phải là số nguyên không âm (ví dụ 18000 hoặc 18.000), hoặc để trống.');
             } else costPrice = parseInt(rawCost.replace(/[.,]/g, ''), 10);
+        }
+
+        let priceUsdtZh;
+        if (input.price_usdt_zh !== undefined) {
+            const raw = String(input.price_usdt_zh).trim().replace(',', '.');
+            if (!raw) priceUsdtZh = null;
+            else {
+                if (!/^\d{1,6}(?:\.\d{1,2})?$/.test(raw)) throw new Error('Giá USDT tiếng Trung phải lớn hơn 0, tối đa 2 số lẻ (ví dụ 1.50).');
+                const [whole, fraction = ''] = raw.split('.');
+                priceUsdtZh = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+                if (priceUsdtZh <= 0 || priceUsdtZh > 10000000) throw new Error('Giá USDT tiếng Trung phải từ 0.01 đến 100000 USDT.');
+            }
         }
 
         const type = input.type || 'Account';
@@ -184,7 +219,7 @@ const productService = {
         if (!/^\d{1,2}$/.test(wMaxRaw) || parseInt(wMaxRaw, 10) < 1 || parseInt(wMaxRaw, 10) > 10) throw new Error('Số lần đổi bảo hành phải từ 1 đến 10.');
         const warrantyDays = parseInt(wDaysRaw, 10);
         const warrantyMax = parseInt(wMaxRaw, 10);
-        return { name, price, type, categoryId, description, guide, isActive, warrantyDays, warrantyMax, nameZh, guideZh, costPrice, descriptionZh };
+        return { name, displayNames, price, priceUsdtZh, type, categoryId, description, guide, isActive, warrantyDays, warrantyMax, nameZh, guideZh, costPrice, descriptionZh };
     },
 
     createFromCms(input, actor) {
@@ -194,9 +229,11 @@ const productService = {
       VALUES (?, ?, ?, ?, ?, ?, ?, '📦', ?, ?, ?, ?, ?)
     `).run(v.categoryId, v.name, v.price, v.description, v.type, v.guide, v.isActive, v.warrantyDays, v.warrantyMax, v.nameZh, v.guideZh,
         v.costPrice === undefined ? null : v.costPrice).lastInsertRowid;
+        for (const [key, value] of Object.entries(v.displayNames)) db.prepare(`UPDATE products SET ${key} = ? WHERE id = ?`).run(value, id);
+        if (v.priceUsdtZh !== undefined) db.prepare('UPDATE products SET price_usdt_zh = ? WHERE id = ?').run(v.priceUsdtZh, id);
         if (v.descriptionZh) db.prepare('UPDATE products SET description_zh = ? WHERE id = ?').run(v.descriptionZh, id);
         require('./translateService').soon();
-        require('./auditService').log(actor, 'them-san-pham', { id, name: v.name, price: v.price });
+        require('./auditService').log(actor, 'them-san-pham', { id, name: v.name, price: v.price, ...v.displayNames });
         return id;
     },
 
@@ -210,6 +247,8 @@ const productService = {
         warranty_days = ?, warranty_max = ?, name_zh = ?, guide_zh = ?
       WHERE id = ?
     `).run(v.name, v.price, v.description, v.type, v.guide, v.isActive, v.categoryId, v.warrantyDays, v.warrantyMax, v.nameZh, v.guideZh, id);
+        for (const [key, value] of Object.entries(v.displayNames)) db.prepare(`UPDATE products SET ${key} = ? WHERE id = ?`).run(value, id);
+        if (v.priceUsdtZh !== undefined) db.prepare('UPDATE products SET price_usdt_zh = ? WHERE id = ?').run(v.priceUsdtZh, id);
         if (v.costPrice !== undefined) db.prepare('UPDATE products SET cost_price = ? WHERE id = ?').run(v.costPrice, id);
         // Chủ shop sửa ô tiếng Trung (khác bản bot tự dịch) → giữ bản của chủ shop, bot không dịch đè
         if (existing && (v.nameZh || null) !== (existing.name_zh || null)) db.prepare('UPDATE products SET name_zh_src = NULL WHERE id = ?').run(id);
@@ -225,7 +264,7 @@ const productService = {
         }
         require('./translateService').soon();
         require('./auditService').log(actor, 'sua-san-pham', {
-            id, name: v.name, price: v.price, is_active: v.isActive, ...(v.costPrice !== undefined ? { gia_von: v.costPrice } : {}),
+            id, name: v.name, price: v.price, ...v.displayNames, ...(v.priceUsdtZh !== undefined ? { gia_usdt_trung: v.priceUsdtZh } : {}), is_active: v.isActive, ...(v.costPrice !== undefined ? { gia_von: v.costPrice } : {}),
         });
         return this.getById(id);
     },

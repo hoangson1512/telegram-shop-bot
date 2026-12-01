@@ -2,6 +2,7 @@
  * Khách hàng cho CMS: một dòng mỗi khách (mua lại không tạo dòng mới), kèm "đã mua gì".
  */
 const db = require('../database');
+const orders = require('./orderService');
 
 function buildWhere(q) {
     const s = String(q || '').trim().replace(/^@/, '');
@@ -58,8 +59,8 @@ function history(telegramId, limit = 200) {
     return db.prepare(`
         SELECT o.*, COALESCE(p.name, 'SP #' || o.product_id) AS product_name
         FROM orders o LEFT JOIN products p ON p.id = o.product_id
-        WHERE o.user_id = ? ORDER BY o.id DESC LIMIT ?
-    `).all(telegramId, limit);
+        WHERE o.user_id = ? AND ${orders.visibleHistorySql} ORDER BY o.id DESC LIMIT ?
+    `).all(telegramId, orders.historyWindow(), limit);
 }
 
 /** Tổng hợp của MỘT khách, tra đúng theo ID (không tìm kiếm tự do để khỏi lẫn khách khác). */

@@ -3,12 +3,6 @@
  */
 const db = require('../database');
 
-// Ghi chú nội dung chuyển khoản + đã cộng vào ví khách nào (xử lý tay khoản không mã)
-try { db.exec('ALTER TABLE payment_transactions ADD COLUMN note TEXT'); } catch (e) { /* đã có */ }
-try { db.exec('ALTER TABLE payment_transactions ADD COLUMN credited_user INTEGER'); } catch (e) { /* đã có */ }
-try { db.exec('ALTER TABLE payment_transactions ADD COLUMN resolved_at DATETIME'); } catch (e) { /* đã có */ }
-try { db.exec('ALTER TABLE payment_transactions ADD COLUMN resolved_by INTEGER'); } catch (e) { /* đã có */ }
-
 /** Khoản tiền vào chưa khớp đơn mà chủ shop có thể cộng tay vào ví khách. */
 const CREDITABLE = ['no_code_money', 'not_found', 'usdt_unmatched'];
 
@@ -23,10 +17,12 @@ function record({ messageId, code, amount, result, orderId = null, note = null }
  * Chủ shop cộng một khoản tiền vào không khớp đơn (khách quên/ghi sai nội dung) vào ví khách.
  * Mỗi khoản chỉ cộng một lần. Ném lỗi tiếng Việt nếu không hợp lệ.
  */
-function creditToWallet(id, rawUserId, actor) {
+function creditToWallet(id, rawUserId, actor, channel) {
     const wallet = require('./walletService');
     const t = db.prepare('SELECT * FROM payment_transactions WHERE id = ?').get(id);
     if (!t) throw new Error('Không tìm thấy giao dịch.');
+    if (channel && (t.code === 'USDT' ? 'usdt' : 'bank') !== channel)
+        throw new Error('Giao dịch thuộc kênh thanh toán khác.');
     if (!CREDITABLE.includes(t.result) || !(t.amount > 0)) throw new Error('Giao dịch này không cộng vào ví được.');
     if (t.credited_user) throw new Error('Khoản này đã được cộng vào ví trước đó.');
     const userId = /^\d{1,15}$/.test(String(rawUserId || '').trim()) ? Number(String(rawUserId).trim()) : null;

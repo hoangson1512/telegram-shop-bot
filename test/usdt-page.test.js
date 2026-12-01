@@ -28,7 +28,7 @@ usdt.setFetch(async () => {
   if (down) throw new Error('mất mạng');
   return { ok: true, status: 200, text: async () => JSON.stringify({ success: true, data: chain.slice().reverse() }) };
 });
-const pay = (micro) => chain.push({ transaction_id: 'TX' + String(chain.length).padStart(60, 'a'), token_info: { address: USDT }, block_timestamp: Date.now(),
+const pay = (micro) => chain.push({ transaction_id: 'TX' + String(chain.length).padStart(60, 'a'), token_info: { address: USDT }, block_timestamp: db.prepare("SELECT CAST(unixepoch('subsec')*1000 AS INTEGER) AS ms").get().ms,
   from: 'TPtKNQuP9goF725MLLvtF3smX9SaAs2SuR', to: ADDR, type: 'Transfer', value: String(micro) });
 
 const sent = [];
@@ -44,7 +44,7 @@ test.before(async () => {
   // 1 đơn đã trả USDT, 1 đơn đang chờ, 1 khoản tiền lạ
   order = orderService.create(900, pid, 1, 80000, 'PAYUP001');
   pay(usdt.useUsdt(order.id));
-  const waiting = orderService.create(900, pid, 1, 80000, 'PAYUP002');
+  const waiting = orderService.create(900, pid, 1, 90000, 'PAYUP002');
   usdt.useUsdt(waiting.id);
   pay(7000000);
   // 1 giao dịch ngân hàng để chắc trang Giao dịch không lẫn
@@ -71,16 +71,16 @@ test('trang Ví USDT: tình trạng đọc ví, tổng hôm nay, từng giao d�
   assert.ok(t.includes(ADDR) && /Đang đọc ví/.test(t), 'tình trạng');
   assert.ok(/9\.9701|9\.97/.test(t), 'tổng USDT hôm nay = 2.9701 + 7');
   assert.ok(t.includes(`/orders/${order.id}`) && /Đã giao/.test(t), 'giao dịch khớp đơn');
-  assert.ok(/7\.0000 USDT/.test(t) && /Không khớp đơn/.test(t), 'tiền lạ');
+  assert.ok(/7\.00 USDT/.test(t) && /Không khớp đơn/.test(t), 'tiền lạ');
   assert.ok(/tronscan\.org\/#\/transaction\/TX/.test(t), 'link TronScan');
   assert.ok(/Đơn đang chờ USDT/.test(t) && /PAYUP002|#\d+/.test(t), 'đơn đang chờ');
 });
 
 test('lọc: chỉ khớp đơn / chỉ không khớp', async () => {
   const m = await owner.get('/usdt?filter=matched');
-  assert.ok(!/7\.0000 USDT/.test(m.text) && m.text.includes(`/orders/${order.id}`));
+  assert.ok(!/7\.00 USDT/.test(m.text) && m.text.includes(`/orders/${order.id}`));
   const u = await owner.get('/usdt?filter=unmatched');
-  assert.ok(/7\.0000 USDT/.test(u.text) && !u.text.includes(`href="/orders/${order.id}"`));
+  assert.ok(/7\.00 USDT/.test(u.text) && !u.text.includes(`href="/orders/${order.id}"`));
 });
 
 test('tiền không khớp: cộng vào ví khách ngay trên trang Ví USDT (1 lần)', async () => {
@@ -111,4 +111,20 @@ test('nút "Đọc ví ngay"; mất mạng thì trang báo lỗi đọc ví', as
   assert.strictEqual(r.status, 302);
   assert.ok(/mất mạng/.test((await owner.get('/usdt')).text));
   down = false;
+});
+
+
+test('CMS sửa hướng dẫn đơn USDT với biến số tiền, kiểm tra dữ liệu trước khi lưu', async () => {
+  await owner.get('/usdt');
+  let result=await owner.post('/usdt/order-settings',{note:'Cần nhận đúng {amount} USDT. Phí riêng. Hết hạn sau {minutes} phút.',note_zh:'请支付 {amount} USDT，{minutes} 分钟。'});
+  assert.strictEqual(result.status,302);
+  assert.strictEqual(usdt.orderInstructions(3930000,30,'vi'),'Cần nhận đúng 3.93 USDT. Phí riêng. Hết hạn sau 30 phút.');
+  assert.ok(usdt.orderInstructions(1150000,60,'zh').includes('1.15 USDT'));
+  assert.ok((await owner.get('/usdt')).text.includes('name="note_zh"'));
+  const previous=usdt.orderNotes().vi;
+  result=await owner.post('/usdt/order-settings',{note:'Chuyển 3.93 USDT',note_zh:''});
+  assert.strictEqual(result.status,400);
+  assert.strictEqual(usdt.orderNotes().vi,previous);
+  await staff.get('/');
+  assert.strictEqual((await staff.post('/usdt/order-settings',{note:'{amount}'})).status,403);
 });

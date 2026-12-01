@@ -17,7 +17,7 @@ module.exports = function registerTransactions(app, { bot } = {}) {
     app.post('/transactions/:id/credit', requireRole('owner'), wrap(async (req, res) => {
         let r;
         try {
-            r = transactionService.creditToWallet(parseInt(req.params.id, 10), req.body.telegram_id, req.user);
+            r = transactionService.creditToWallet(parseInt(req.params.id, 10), req.body.telegram_id, req.user, 'bank');
         } catch (err) {
             return res.redirect(302, '/transactions?err=' + encodeURIComponent(err.message));
         }

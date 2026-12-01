@@ -151,8 +151,23 @@ db.exec(`
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 `);
+// Khởi tạo cả khi bộ đọc USDT chạy trước CMS, kể cả với bảng cũ.
+db.transaction(() => {
+  const existing = new Set(db.pragma('table_info(payment_transactions)').map(column => column.name));
+  for (const [name, type] of Object.entries({ note: 'TEXT', credited_user: 'INTEGER', resolved_at: 'DATETIME', resolved_by: 'INTEGER' })) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE payment_transactions ADD COLUMN ${name} ${type}`);
+  }
+})();
 try { db.exec("ALTER TABLE products ADD COLUMN type TEXT DEFAULT 'Account'"); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE orders ADD COLUMN handled_by INTEGER'); } catch (e) { /* already exists */ }
+
+// Ghi thời điểm hủy/hết hạn cho bộ lọc lịch sử. Đơn cũ dùng ngày tạo khi thiếu mốc này.
+if (!db.pragma('table_info(orders)').some(column => column.name === 'closed_status_at')) {
+  db.exec('ALTER TABLE orders ADD COLUMN closed_status_at DATETIME');
+}
+db.exec(`CREATE TRIGGER IF NOT EXISTS orders_closed_status_time AFTER UPDATE OF status ON orders
+  WHEN NEW.status IN ('cancelled','expired') AND NEW.status IS NOT OLD.status
+  BEGIN UPDATE orders SET closed_status_at=CURRENT_TIMESTAMP WHERE id=NEW.id; END`);
 
 // ── Bảo hành: khách gửi yêu cầu, người trong shop duyệt đổi hoặc từ chối ──
 db.exec(`
@@ -223,6 +238,9 @@ for (const sql of [
 
 // Giá vốn & lợi nhuận: giá vốn mỗi sản phẩm; "chụp" giá vốn vào đơn / phiếu bảo hành lúc lấy hàng khỏi kho
 try { db.exec('ALTER TABLE products ADD COLUMN cost_price INTEGER'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE products ADD COLUMN price_usdt_zh INTEGER'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE products ADD COLUMN display_name TEXT'); } catch (e) { /* already exists */ }
+try { db.exec('ALTER TABLE products ADD COLUMN display_name_zh TEXT'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE orders ADD COLUMN unit_cost INTEGER'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE warranty_claims ADD COLUMN unit_cost INTEGER'); } catch (e) { /* already exists */ }
 // Lô hàng tự nhập: mỗi lần thêm hàng là 1 lô, có giá nhập riêng; mỗi tài khoản nhớ giá nhập của nó
@@ -347,6 +365,7 @@ for (const sql of [
     'ALTER TABLE orders ADD COLUMN pay_method TEXT',
     'ALTER TABLE orders ADD COLUMN usdt_amount INTEGER',
     'ALTER TABLE orders ADD COLUMN usdt_txid TEXT',
+    'ALTER TABLE orders ADD COLUMN usdt_submitted_txid TEXT',
     'ALTER TABLE orders ADD COLUMN preorder INTEGER DEFAULT 0', // đơn đặt trước khi hết hàng (trả bằng ví)
 ]) {
     try { db.exec(sql); } catch (e) { /* already exists */ }
@@ -362,6 +381,38 @@ db.exec(`
   );
 `);
 try { db.exec('ALTER TABLE usdt_seen ADD COLUMN block_ts INTEGER'); } catch (e) { /* already exists */ }
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS usdt_topups (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, vnd INTEGER NOT NULL, micro INTEGER NOT NULL,
+    address TEXT NOT NULL, opened INTEGER NOT NULL, expires INTEGER NOT NULL, txid TEXT, credited INTEGER DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_usdt_topup_match ON usdt_topups(address,micro,opened);
+`);
+
+ // Lưu khoảng thời gian đơn thực sự chờ USDT để đối chiếu cả khi bot đọc ví muộn.
+db.transaction(() => {
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='usdt_waits'").get()) return;
+  db.exec(`
+    CREATE TABLE usdt_waits (order_id INTEGER NOT NULL, amount INTEGER NOT NULL, opened INTEGER NOT NULL, closed INTEGER);
+    CREATE INDEX usdt_wait_amount ON usdt_waits(amount, opened);
+    CREATE INDEX usdt_wait_open ON usdt_waits(order_id) WHERE closed IS NULL;
+    INSERT INTO usdt_waits
+      SELECT id, usdt_amount, unixepoch(created_at)*1000,
+        CASE WHEN pay_method='usdt' AND status='pending' AND usdt_txid IS NULL THEN NULL
+             ELSE CAST(unixepoch('subsec')*1000 AS INTEGER) END
+      FROM orders WHERE usdt_amount IS NOT NULL;
+    CREATE TRIGGER usdt_wait_change AFTER UPDATE OF status, pay_method, usdt_amount, usdt_txid ON orders
+    WHEN OLD.status IS NOT NEW.status OR OLD.pay_method IS NOT NEW.pay_method
+      OR OLD.usdt_amount IS NOT NEW.usdt_amount OR OLD.usdt_txid IS NOT NEW.usdt_txid
+    BEGIN
+      UPDATE usdt_waits SET closed=CAST(unixepoch('subsec')*1000 AS INTEGER)
+        WHERE order_id=NEW.id AND closed IS NULL;
+      INSERT INTO usdt_waits SELECT NEW.id, NEW.usdt_amount, CAST(unixepoch('subsec')*1000 AS INTEGER), NULL
+        WHERE NEW.status='pending' AND NEW.pay_method='usdt' AND NEW.usdt_amount IS NOT NULL AND NEW.usdt_txid IS NULL;
+    END;
+  `);
+})();
 
 // Báo sắp hết hàng: mức đã báo (0 = bình thường, 1 = đã báo sắp hết, 2 = đã báo hết)
 try { db.exec('ALTER TABLE products ADD COLUMN stock_alert_level INTEGER DEFAULT 0'); } catch (e) { /* already exists */ }

@@ -107,3 +107,56 @@ document.addEventListener('click', function (e) {
     if (status) status.textContent = 'Không gửi được mã. Hãy thử lại.';
   }).then(function () { setTimeout(function () { btn.disabled = false; }, 3000); });
 });
+
+
+// Tìm nút menu và mở đúng phần chỉnh khi truy cập đường dẫn trong trang.
+document.addEventListener('input', function (event) {
+  if (!event.target.matches('[data-menu-filter]')) return;
+  var query = event.target.value.trim().toLocaleLowerCase('vi');
+  document.querySelectorAll('[data-menu-list] tr').forEach(function (row) {
+    row.hidden = !row.textContent.toLocaleLowerCase('vi').includes(query);
+  });
+});
+function openMenuSection(hash) {
+  var target = document.getElementById((typeof hash === 'string' ? hash : location.hash).slice(1));
+  if (!target) return;
+  var section = target;
+  while (section) {
+    if (section.tagName === 'DETAILS') section.open = true;
+    section = section.parentElement;
+  }
+  target.scrollIntoView({ block: 'start' });
+}
+window.addEventListener('hashchange', openMenuSection);
+document.addEventListener('DOMContentLoaded', function () {
+  openMenuSection();
+  if (document.querySelector('.alert-bad')) document.querySelectorAll('.menu-section').forEach(function (section) { section.open = true; });
+});
+
+document.addEventListener('click', function (event) {
+  var link = event.target.closest && event.target.closest('a[href^="#"]');
+  if (link) openMenuSection(link.getAttribute('href'));
+});
+
+
+// Tìm cài đặt theo tên / mô tả, giữ trạng thái thu gọn ban đầu khi xóa từ khóa.
+document.addEventListener('input', function (event) {
+  if (!event.target.matches('[data-settings-filter]')) return;
+  var normalize = function (text) { return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd'); };
+  var query = normalize(event.target.value.trim());
+  var found = 0;
+  document.querySelectorAll('[data-settings-list] .settings-section').forEach(function (section) {
+    if (query) {
+      if (section.dataset.searchOpen === undefined) section.dataset.searchOpen = section.open ? '1' : '0';
+      var matches = normalize(section.textContent).includes(query);
+      section.hidden = !matches;
+      if (matches) { section.open = true; found++; }
+    } else {
+      section.hidden = false;
+      if (section.dataset.searchOpen !== undefined) section.open = section.dataset.searchOpen === '1';
+      delete section.dataset.searchOpen;
+    }
+  });
+  var empty = document.querySelector('[data-settings-empty]');
+  if (empty) empty.hidden = !query || found > 0;
+});

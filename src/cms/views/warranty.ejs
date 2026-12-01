@@ -37,6 +37,9 @@
     <% if (c.note) { %><p><b>Khách mô tả:</b> <%= c.note %></p><% } %>
 
     <% if (c.status === 'open') { %>
+      <p>Phụ trách: <b><%= c.staff_name || 'Chưa có người nhận' %></b></p>
+      <% if (!c.staff_id) { %><form class="inline" method="post" action="/warranty/<%= c.id %>/claim"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn" type="submit">Nhận xử lý</button></form><% } %>
+      <% if (!c.staff_id || c.staff_id === user.id || isOwner) { %>
       <p class="muted small">Còn được đổi tối đa <b><%= c.remaining %></b> tài khoản · kho còn <b><%= c.stock_available %></b>.</p>
       <div class="form-row">
         <form method="post" action="/warranty/<%= c.id %>/replace" class="toolbar" data-confirm="Đổi tài khoản mới và gửi cho khách? Bot sẽ lấy hàng trong kho.">
@@ -57,6 +60,7 @@
           <button class="btn btn-danger" type="submit">Từ chối</button>
         </form>
       </div>
+      <% } %>
     <% } else { %>
       <p class="muted small">
         <%= c.status === 'replaced' ? 'Đã đổi ' + c.replaced_count + ' tài khoản' : c.status === 'refunded' ? 'Đã hoàn ' + vnd(c.refund_amount || 0) + ' vào ví (' + c.replaced_count + ' tài khoản)' : 'Lý do từ chối: ' + (c.response || '') %>

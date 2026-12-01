@@ -31,10 +31,10 @@ const ctxFor = (id, extra = {}) => {
 const kb = (c) => JSON.stringify(c.log.map((x) => x.e));
 const txt = (c) => c.log.map((x) => x.t).join('\n');
 const cmd = async (uid) => { const c = ctxFor(uid, { message: { text: '/product' } }); await h.commands.product(c); return c; };
-const press = async (data, uid) => {
+const press = async (data, uid, session) => {
   const a = h.actions.find((x) => (typeof x.pt === 'string' ? x.pt === data : x.pt.test(data)));
   assert.ok(a, 'không có handler ' + data);
-  const c = ctxFor(uid, { match: typeof a.pt === 'string' ? [data] : data.match(a.pt), callbackQuery: { data } });
+  const c = ctxFor(uid, { match: typeof a.pt === 'string' ? [data] : data.match(a.pt), callbackQuery: { data }, ...(session ? { session } : {}) });
   await a.fn(c);
   return c;
 };
@@ -97,4 +97,48 @@ test('bảo trì chặn cả nút danh mục', () => {
   const m = require('../src/services/maintenance');
   assert.ok(m.isPurchaseEntry({ callbackQuery: { data: 'cat_1' } }));
   assert.ok(m.isPurchaseEntry({ callbackQuery: { data: 'cat_back' } }));
+});
+
+
+test('còn hàng đứng trước; nút ẩn/hiện giữ danh mục và lựa chọn riêng mỗi khách', async () => {
+  db.prepare("INSERT INTO categories(id,name,sort_order) VALUES(80,'Kiểm tra bộ lọc',80)").run();
+  const sold = addProduct('Hết trước',80,0);
+  const available = addProduct('Còn sau',80,2);
+  const products = require('../src/services/productService');
+  const shown = products.getForBot().filter(p => p.category_id===80);
+  assert.deepStrictEqual(shown.map(p => p.id),[available,sold]);
+  const session = {};
+  let c = await press('stockfilter_hide_cat80',700,session);
+  assert.ok(kb(c).includes(`product_${available}`));
+  assert.ok(!kb(c).includes(`product_${sold}`));
+  assert.ok(kb(c).includes('stockfilter_show_cat80'));
+  c = await press('cat_80',700,session);
+  assert.ok(!kb(c).includes(`product_${sold}`));
+  c = await press('cat_80',701,{});
+  assert.ok(kb(c).includes(`product_${sold}`),'khách khác vẫn thấy theo mặc định');
+  assert.ok(kb(c).includes('隐藏售罄商品'));
+  c = await press('stockfilter_show_cat80',700,session);
+  assert.ok(kb(c).includes(`product_${sold}`));
+  assert.strictEqual(settings.get('hide_out_of_stock','0'),'0');
+  db.prepare("INSERT INTO categories(id,name,sort_order) VALUES(81,'Chỉ hàng hết',81)").run();
+  const empty = addProduct('Chỉ hết',81,0);
+  c = await press('stockfilter_hide_cat81',700,session);
+  assert.ok(!kb(c).includes(`product_${empty}`));
+  assert.ok(kb(c).includes('stockfilter_show_cat81'),'danh mục rỗng vẫn có nút hiện lại');
+  c = await press('stockfilter_show_cat81',700,session);
+  assert.ok(kb(c).includes(`product_${empty}`));
+  // display_stock = 0 phải được ưu tiên hơn tồn kho cục bộ khi sản phẩm dùng nguồn.
+  const original = products.getAll;
+  products.getAll = () => [{id:100,display_stock:0,stock_count:5},{id:101,display_stock:2,stock_count:0}];
+  try { assert.deepStrictEqual(products.getForBot({hideOutOfStock:true}).map(p=>p.id),[101]); }
+  finally { products.getAll = original; }
+  products.getAll = () => [{id:200,name:'Hết hết',price:10000,is_active:1,display_stock:0,stock_count:0}];
+  try {
+    c = await press('stockfilter_hide_all',700,session);
+    assert.ok(!kb(c).includes('product_200'));
+    assert.ok(kb(c).includes('stockfilter_show_all'));
+    c = await press('stockfilter_show_all',700,session);
+    assert.ok(kb(c).includes('product_200'));
+  } finally { products.getAll = original; }
+
 });

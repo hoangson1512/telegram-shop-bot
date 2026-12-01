@@ -206,3 +206,48 @@ test('đang tạm dừng bán thì link "Mua ngay" từ kênh cũng bị chặn'
   assert.strictEqual(isPurchaseEntry({ message: { text: '/start buy_1' } }), true);
   assert.strictEqual(isPurchaseEntry({ message: { text: '/start' } }), false);
 });
+
+
+test('Cài đặt thu gọn 11 mục, có tóm tắt và giữ các biểu mẫu hiện tại', async () => {
+  const page = await owner.get('/settings');
+  assert.strictEqual(page.status,200);
+  assert.ok(page.text.includes('data-settings-filter'));
+  assert.strictEqual((page.text.match(/class="card settings-section"/g)||[]).length,11);
+  for (const id of ['ban-hang','sao-luu','thong-tin-shop','tuy-chon-bot','kenh-thong-bao','ngan-hang','doc-email','usdt','gmail','admin-telegram','nhat-ky']) {
+    assert.ok(page.text.includes(`id="${id}"`));
+  }
+  assert.ok(page.text.includes('settings-summary'));
+  for (const route of ['/settings','/settings/bot-options','/settings/channel','/settings/payment','/settings/email-test','/settings/email-format','/settings/usdt','/settings/gmail','/settings/admin']) {
+    assert.ok(page.text.includes(`action="${route}"`),route);
+  }
+  const error = await owner.post('/settings',{shop_name:'',order_expire_minutes:'0'});
+  assert.strictEqual(error.status,400);
+  assert.ok(/id="thong-tin-shop" open/.test(error.text),'biểu mẫu lỗi mở sẵn để sửa');
+});
+
+test('tìm cài đặt không cần dấu, tự mở mục khớp và phục hồi khi xóa tìm kiếm', () => {
+  const vm = require('node:vm');
+  const listeners = {};
+  const sections = [
+    {textContent:'Đơn hàng và Ngân hàng',dataset:{},open:false,hidden:false},
+    {textContent:'Nhận USDT · Tỷ giá',dataset:{},open:true,hidden:false},
+  ];
+  const empty = {hidden:true};
+  const context = {document:{
+    addEventListener:(type,fn)=>{(listeners[type]??=[]).push(fn);},
+    querySelectorAll:selector=>selector==='[data-settings-list] .settings-section'?sections:[],
+    querySelector:selector=>selector==='[data-settings-empty]'?empty:null,
+    getElementById:()=>null,
+  },window:{addEventListener:()=>{}},location:{hash:''}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/cms/public/app.js'),'utf8'),context);
+  const input={value:'don hang',matches:selector=>selector==='[data-settings-filter]',closest:()=>null};
+  for (const fn of listeners.input) fn({target:input});
+  assert.strictEqual(sections[0].hidden,false);assert.strictEqual(sections[0].open,true);
+  assert.strictEqual(sections[1].hidden,true);
+  input.value='khong co muc nay';for(const fn of listeners.input)fn({target:input});
+  assert.strictEqual(empty.hidden,false);
+  input.value='';for(const fn of listeners.input)fn({target:input});
+  assert.ok(sections.every(section=>!section.hidden));
+  assert.strictEqual(sections[0].open,false);assert.strictEqual(sections[1].open,true);
+  assert.strictEqual(empty.hidden,true);
+});

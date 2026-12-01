@@ -10,6 +10,8 @@ const STATUSES = ['all', 'pending', 'paid', 'delivered', 'expired', 'cancelled',
 const ACTIVE = ['pending', 'expired', 'paid'];
 
 const MESSAGES = {
+    claimed: { type:'ok', text:'Bạn đã nhận xử lý đơn này.' },
+    unavailable: { type:'warn', text:'Đơn đã có người phụ trách hoặc không còn chờ giao.' },
     delivered: { type: 'ok', text: 'Đã giao hàng cho khách.' },
     unsent: { type: 'warn', text: 'Đã trừ kho nhưng CHƯA gửi được cho khách (khách có thể đã chặn bot). Bấm "Gửi lại hàng" sau khi liên hệ khách.' },
     handled: { type: 'warn', text: 'Đơn này đã được xử lý trước đó (có thể bởi người khác).' },
@@ -40,6 +42,10 @@ function load(req, res, { forAction = false } = {}) {
         res.status(404).render('error', { title: 'Không tìm thấy', message: 'Không tìm thấy đơn hàng.' });
         return null;
     }
+    if (forAction && order.status === 'paid' && order.handled_by && order.handled_by !== req.user.id && req.user.role !== 'owner') {
+        res.redirect(302, '/orders?msg=unavailable');
+        return null;
+    }
     if (!canSee(req.user, order) && forAction) {
         res.redirect(302, '/orders?msg=handled');
         return null;
@@ -57,8 +63,16 @@ function registerOrders(app, { bot } = {}) {
     const getBot = (req) => bot || req.app.locals.bot;
     const filters = (req) => ({
         status: STATUSES.includes(req.query.status) ? req.query.status : 'all',
+        channel: Object.hasOwn(orderService.channelLabels, req.query.channel) ? req.query.channel : '',
         q: String(req.query.q || '').slice(0, 100),
     });
+
+    app.post('/orders/history-days', requireRole('owner'), wrap(async (req, res) => {
+        const days = Number(req.body.days);
+        if (!Number.isInteger(days) || days < 1 || days > 3650) return res.status(400).send('Nhập số ngày từ 1 đến 3650.');
+        require('../../services/settingsService').set('order_history_days', String(days));
+        res.redirect('/orders');
+    }));
 
     app.get('/orders', wrap(async (req, res) => {
         const f = filters(req);
@@ -67,13 +81,13 @@ function registerOrders(app, { bot } = {}) {
             page: req.query.page,
             staffId: req.user.role === 'owner' ? null : req.user.id,
         });
-        res.render('orders', { title: 'Đơn hàng', ...result, ...f, isOwner: req.user.role === 'owner', flash: MESSAGES[req.query.msg] || null });
+        res.render('orders', { title: 'Đơn hàng', channelLabels: orderService.channelLabels, historyDays: orderService.historyDays(), ...result, ...f, isOwner: req.user.role === 'owner', flash: MESSAGES[req.query.msg] || null });
     }));
 
     app.get('/orders/export.csv', requireRole('owner'), wrap(async (req, res) => {
         const f = filters(req);
         const max = registerOrders.limits.EXPORT_MAX;
-        const { rows, total } = orderService.search({ ...f, pageSize: max });
+        const { rows, total } = orderService.search({ ...f, pageSize: max, includeHidden: true });
         if (total > max) {
             return res.status(400).render('error', {
                 title: 'Quá nhiều đơn để xuất',
@@ -82,6 +96,8 @@ function registerOrders(app, { bot } = {}) {
         }
         const data = rows.map((o) => ({
             ...o,
+            channel_text: orderService.channelLabels[o.channel],
+            payment_code: o.channel === 'bank' ? o.payment_code : '',
             created: dt(o.created_at),
             status_text: statusOf(o.status).text,
             username: o.customer_username || '', // không thêm @ ở đầu để Excel khỏi hiểu là công thức
@@ -96,6 +112,8 @@ function registerOrders(app, { bot } = {}) {
             { key: 'quantity', label: 'Số lượng' },
             { key: 'total_price', label: 'Tiền (đ)' },
             { key: 'status_text', label: 'Trạng thái' },
+            { key: 'channel_text', label: 'Kênh thanh toán' },
+            { key: 'usdt_txid', label: 'TX hash USDT' },
             { key: 'payment_code', label: 'Mã chuyển khoản' },
             { key: 'handled_by_name', label: 'Người xử lý' },
         ]);
@@ -117,6 +135,12 @@ function registerOrders(app, { bot } = {}) {
     }));
 
     // Xác nhận & giao hàng — dùng đúng chức năng giao hàng của bot
+    app.post('/orders/:id/claim', wrap(async (req,res) => {
+        const order = load(req,res,{ forAction:true });
+        if (!order) return;
+        back(res,order.id,orderService.claimPaid(order.id,req.user) ? 'claimed' : 'unavailable');
+    }));
+
     app.post('/orders/:id/confirm', wrap(async (req, res) => {
         const order = load(req, res, { forAction: true });
         if (!order) return;

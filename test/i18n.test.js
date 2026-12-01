@@ -128,8 +128,10 @@ test('khách tiếng Trung: danh sách, chọn số lượng, QR thanh toán đ�
   assert.ok(/请选择/.test(all(ctx)) && /ChatGPT Plus 一个月/.test(kb(ctx)), all(ctx) + kb(ctx));
   ctx = await press('product_1', 900);
   assert.ok(/ChatGPT Plus 一个月/.test(all(ctx)) && /数量/.test(all(ctx)));
+  require('../src/services/settingsService').set('usdt_enabled','1');
+  require('../src/services/settingsService').set('usdt_address','TNXoiAJ3dct8Fjg4M9fkLFh9S2v9TXc32G');
   ctx = await press('qty_1_1', 900);
-  assert.ok(/转账备注/.test(all(ctx)) && /ChatGPT Plus 一个月/.test(all(ctx)), all(ctx));
+  assert.ok(/TRC20/.test(all(ctx)) && /ChatGPT Plus 一个月/.test(all(ctx)), all(ctx));
   assert.ok(/取消/.test(kb(ctx)));
 });
 

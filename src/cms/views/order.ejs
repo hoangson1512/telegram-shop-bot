@@ -16,9 +16,12 @@
       <tr><td class="muted">ID Telegram</td><td><code><%= order.user_id %></code></td></tr>
       <tr><td class="muted">Sản phẩm</td><td><%= order.product_name %> × <%= order.quantity %></td></tr>
       <tr><td class="muted">Tiền</td><td><b><%= vnd(order.total_price) %></b></td></tr>
-      <tr><td class="muted">Mã chuyển khoản</td><td><code><%= order.payment_code %></code></td></tr>
-      <% if (order.pay_method === 'usdt') { %>
-        <tr><td class="muted">Trả bằng</td><td>💵 USDT (TRC20): <b><%= (order.usdt_amount / 1000000).toFixed(4) %> USDT</b></td></tr>
+      <% if (order.channel === 'wallet') { %><tr><td>Thanh toán</td><td>Số dư ví</td></tr><% } %>
+      <% if (order.channel === 'bank') { %><tr><td class="muted">Mã chuyển khoản</td><td><code><%= order.payment_code %></code></td></tr>
+      <% } %>
+      <% if (order.channel === 'usdt') { %>
+        <% if (order.usdt_submitted_txid) { %><tr><td class="muted">TX hash khách cung cấp</td><td><code><%= order.usdt_submitted_txid %></code></td></tr><% } %>
+        <tr><td class="muted">Trả bằng</td><td>💵 USDT (TRC20): <b><%= (order.usdt_amount / 1000000).toFixed(order.usdt_amount % 10000 ? 4 : 2) %> USDT</b></td></tr>
         <% if (order.usdt_txid) { %><tr><td class="muted">Giao dịch USDT</td><td><a href="https://tronscan.org/#/transaction/<%= order.usdt_txid %>" target="_blank" rel="noopener noreferrer"><code><%= order.usdt_txid.slice(0, 16) %>…</code></a></td></tr><% } %>
       <% } %>
       <tr><td class="muted">Tạo lúc</td><td><%= dt(order.created_at) %></td></tr>
@@ -34,7 +37,8 @@
   <div class="card">
     <h3>Thao tác</h3>
     <div class="actions">
-      <% if (['pending', 'expired', 'paid'].indexOf(order.status) !== -1) { %>
+      <% if (order.status === 'paid' && !order.handled_by) { %><form class="inline" method="post" action="/orders/<%= order.id %>/claim"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn" type="submit">Nhận xử lý</button></form><% } %>
+      <% if (['pending', 'expired', 'paid'].includes(order.status) && (order.status !== 'paid' || !order.handled_by || order.handled_by === user.id || isOwner)) { %>
         <form class="inline" method="post" action="/orders/<%= order.id %>/confirm" data-confirm="Xác nhận đã nhận tiền và giao hàng cho khách?">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
           <button class="btn btn-primary" type="submit">✅ Xác nhận & giao hàng</button>

@@ -13,13 +13,28 @@ module.exports = function registerUsdt(app, { bot } = {}) {
     const ownerOnly = requireRole('owner');
     const getBot = (req) => bot || req.app.locals.bot;
 
+    app.post('/usdt/topup-settings', ownerOnly, wrap(async (req,res) => {
+        const minutes = Number(req.body.minutes), note = String(req.body.note || '').trim();
+        if (!Number.isInteger(minutes) || minutes<1 || minutes>1440 || note.length>350)
+            return res.status(400).send('Thời hạn từ 1 đến 1440 phút, hướng dẫn tối đa 350 ký tự.');
+        const settings = require('../../services/settingsService');
+        settings.set('usdt_topup_minutes',String(minutes));
+        settings.set('usdt_topup_note',note);
+        res.redirect('/usdt');
+    }));
+    app.post('/usdt/order-settings', ownerOnly, wrap(async (req, res) => {
+        try { usdt.saveOrderNotes({ vi: req.body.note, zh: req.body.note_zh }, req.user); }
+        catch (error) { return res.status(400).send(error.message); }
+        res.redirect(302, '/usdt');
+    }));
     app.get('/usdt', ownerOnly, wrap(async (req, res) => {
         const filter = ['all', 'matched', 'unmatched'].includes(req.query.filter) ? req.query.filter : 'all';
         const data = usdt.ledger({ filter, days: req.query.days });
         const flash = req.query.ok === 'credit' ? { type: 'ok', text: 'Đã cộng vào ví khách và báo cho khách.' }
             : req.query.ok === 'poll' ? { type: 'ok', text: `Đã đọc ví: ${parseInt(req.query.d, 10) || 0} đơn vừa được giao, ${parseInt(req.query.u, 10) || 0} khoản không khớp.` }
             : req.query.err ? { type: 'bad', text: String(req.query.err).slice(0, 200) } : null;
-        res.render('usdt', { title: 'Ví USDT', ...data, fmt: usdt.format, flash });
+        res.render('usdt', { title: 'Ví USDT', ...data, fmt: usdt.format, topup: usdt.topupSettings(), orderNotes: usdt.orderNotes(),
+            deposits: require('../../database').prepare('SELECT * FROM usdt_topups ORDER BY id DESC LIMIT 50').all(), flash });
     }));
 
     app.post('/usdt/poll', ownerOnly, wrap(async (req, res) => {
@@ -36,7 +51,7 @@ module.exports = function registerUsdt(app, { bot } = {}) {
     app.post('/usdt/credit/:id', ownerOnly, wrap(async (req, res) => {
         let r;
         try {
-            r = transactionService.creditToWallet(parseInt(req.params.id, 10), req.body.telegram_id, req.user);
+            r = transactionService.creditToWallet(parseInt(req.params.id, 10), req.body.telegram_id, req.user, 'usdt');
         } catch (err) {
             return res.redirect(302, '/usdt?filter=unmatched&err=' + encodeURIComponent(err.message));
         }

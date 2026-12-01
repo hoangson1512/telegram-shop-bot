@@ -145,3 +145,26 @@ test('xuất CSV: chủ shop tải được (có ID khách), nhân viên bị ch
   assert.ok(!r.text.includes('acc1-'), 'CSV không chứa tài khoản hàng');
   assert.strictEqual((await staff.get('/orders/export.csv')).status, 403);
 });
+
+test('hai nhân viên nhận cùng việc: chỉ một người thắng và người còn lại không xử lý thay', async () => {
+  const o = newOrder();
+  orderService.markPaid(o.id);
+  const claimId = db.prepare("INSERT INTO warranty_claims(order_id,user_id,product_id,reason) VALUES(?,?,1,'other')").run(o.id,CUS).lastInsertRowid;
+  for (const [url, row, page, action] of [
+    [`/orders/${o.id}`, () => orderService.getById(o.id).handled_by, `/orders/${o.id}`, 'confirm'],
+    [`/warranty/${claimId}`, () => db.prepare('SELECT staff_id FROM warranty_claims WHERE id=?').get(claimId).staff_id, '/warranty', 'reject'],
+  ]) {
+    await Promise.all([staff.get(page),staff2.get(page)]);
+    const replies = await Promise.all([staff,staff2].map(c => c.post(url+'/claim',{})));
+    assert.equal(replies.filter(r=>r.location?.endsWith('msg=claimed')).length,1);
+    const winner = row();
+    const loser = winner === nv.id ? staff2 : staff;
+    const view = await loser.get(page);
+    assert.ok(view.text.includes(winner === nv.id ? 'nhanvien' : 'nhanvien2'));
+    assert.ok(!view.text.includes('action="'+url+'/claim"'));
+    await loser.post(url+'/'+action,{response:'Test'});
+    assert.equal(row(),winner);
+    assert.equal(orderService.getById(o.id).status,'paid');
+    assert.equal(db.prepare('SELECT status FROM warranty_claims WHERE id=?').get(claimId).status,'open');
+  }
+});

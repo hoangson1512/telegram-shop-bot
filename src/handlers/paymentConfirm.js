@@ -27,7 +27,7 @@ module.exports = (bot) => {
 
         // For now, show pending message (admin needs to confirm)
         ctx.answerCbQuery();
-        ctx.replyWithHTML(i18n.t(lang, 'payment_pending'));
+        return ctx.replyWithHTML(messages.checkPayStatus(order, lang));
     });
 
     // Data main callback

@@ -201,3 +201,12 @@ textarea { min-height: 130px; resize: vertical; font-family: ui-monospace, Conso
 /* Ô xác nhận thao tác quan trọng (mã Telegram hoặc mật khẩu) */
 .confirm-field { display: grid; gap: 6px; }
 .confirm-field .btn { justify-self: start; }
+
+.menu-section > summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+.menu-section[open] > summary { margin-bottom: 16px; }
+[data-menu-list] tr[hidden] { display: none; }
+
+.settings-section > summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+.settings-summary { display: block; margin: 6px 0 0 18px; font-weight: 400; }
+.settings-section[open] > summary { margin-bottom: 18px; }
+.settings-section[hidden] { display: none; }

@@ -15,10 +15,11 @@ const i18n = require('../i18n');
 /** Màn sản phẩm hết hàng có cho đặt trước: chọn số lượng. */
 async function showPreorder(ctx, product) {
     const lang = i18n.langOf(ctx);
+    if (lang === 'zh') return ctx.reply(i18n.t(lang, 'usdt_only'));
     const rows = [[1, 2, 3, 5].map((n) => Markup.button.callback(String(n), `preq_${product.id}_${n}`))];
     rows.push([Markup.button.callback(i18n.t(lang, 'btn_back'), 'refresh_products')]);
     await require('./productSelect').replyWithProduct(ctx, product, i18n.t(lang, 'preorder_intro', {
-        name: messages.esc(i18n.productName(product, lang)), price: formatPrice(product.price),
+        name: messages.esc(i18n.productName(product, lang)), price: productService.priceText(product, lang),
         bal: formatPrice(wallet.getBalance(ctx.from.id)), min: formatPrice(wallet.minTopup()),
         desc: i18n.productDescription(product, lang),
     }), Markup.inlineKeyboard(rows));
@@ -35,6 +36,7 @@ function errorText(lang, r) {
 module.exports = (bot) => {
     bot.action(/^preq_(\d+)_(\d+)$/, async (ctx) => {
         const lang = i18n.langOf(ctx);
+        if (lang === 'zh') return ctx.reply(i18n.t(lang, 'usdt_only'));
         try { await ctx.answerCbQuery(); } catch (e) { /* bỏ qua */ }
         const product = productService.getById(parseInt(ctx.match[1], 10));
         const qty = parseInt(ctx.match[2], 10);
@@ -43,7 +45,7 @@ module.exports = (bot) => {
             // Có hàng lại rồi → mua bình thường
             return require('./productSelect').showProduct(ctx, product.id);
         }
-        const total = product.price * qty;
+        const total = productService.quote(product, qty, lang).total;
         const have = wallet.getBalance(ctx.from.id);
         const name = messages.esc(i18n.productName(product, lang));
         if (have >= total) {
@@ -63,9 +65,10 @@ module.exports = (bot) => {
 
     bot.action(/^preok_(\d+)_(\d+)$/, async (ctx) => {
         const lang = i18n.langOf(ctx);
+        if (lang === 'zh') return ctx.reply(i18n.t(lang, 'usdt_only'));
         require('../services/userService').findOrCreate(ctx.from);
         const product = productService.getById(parseInt(ctx.match[1], 10));
-        const r = preorder.place(ctx.from.id, product, parseInt(ctx.match[2], 10));
+        const r = preorder.place(ctx.from.id, product, parseInt(ctx.match[2], 10), lang);
         if (!r.ok) {
             if (r.code === 'in_stock') {
                 try { await ctx.answerCbQuery(); } catch (e) { /* bỏ qua */ }

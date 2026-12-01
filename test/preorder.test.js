@@ -218,8 +218,23 @@ test('trang Cài đặt: bật/tắt đặt trước + đổi mức nạp tối 
   } finally { await cms.close(); }
 });
 
-test('khách 中文 thấy đặt trước bằng tiếng Trung', async () => {
+test('khách 中文 không đi vào đặt trước bằng số dư', async () => {
   db.prepare("INSERT INTO users (telegram_id, full_name, language) VALUES (900, 'Li', 'zh')").run();
   const ctx = await press('product_' + pid, 900);
-  assert.ok(/预订/.test(all(ctx)) && !/ĐẶT TRƯỚC/.test(all(ctx)), all(ctx));
+  assert.ok(/USDT/.test(all(ctx)) && !/preok_/.test(all(ctx)), all(ctx));
+});
+
+
+test('đặt trước tiếng Trung trừ ví đúng giá riêng, đổi giá sau đó hoàn đúng tiền đã trả', () => {
+  settings.set('preorder_enabled','1'); settings.set('usd_rate','27000');
+  const pid = db.prepare("INSERT INTO products(name,price,price_usdt_zh,is_active) VALUES('Đặt trước giá riêng',30000,150,1)").run().lastInsertRowid;
+  wallet.credit(888123,200000,'adjust',{ref:'custom-price-seed',note:'fake'});
+  const r = preorder.place(888123,productService.getById(pid),2,'zh');
+  assert.strictEqual(r.ok,true);
+  assert.strictEqual(r.order.total_price,81000);
+  assert.strictEqual(wallet.getBalance(888123),119000);
+  db.prepare('UPDATE products SET price_usdt_zh=300 WHERE id=?').run(pid);
+  settings.set('usd_rate','30000');
+  assert.strictEqual(preorder.cancel(888123,r.order.id).ok,true);
+  assert.strictEqual(wallet.getBalance(888123),200000);
 });

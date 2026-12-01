@@ -38,7 +38,7 @@ async function showProduct(ctx, productId) {
     if (product.contact_only) {
         // Nút liên hệ mua: mọi người hỗ trợ (Telegram / Zalo); chưa có ai thì liên hệ cũ trong Cài đặt
         const buttons = require('../services/supportService').buttonRows(lang);
-        if (!buttons.length) {
+        if (!buttons.length && require('../services/settingsService').get('support_active', '1') === '1') {
             const adminUsername = String(config.SUPPORT_CONTACT || '').replace('@', '');
             if (/^[A-Za-z0-9_]{5,}$/.test(adminUsername)) buttons.push([Markup.button.url(i18n.t(lang, 'btn_contact_buy'), `https://t.me/${adminUsername}`)]);
         }

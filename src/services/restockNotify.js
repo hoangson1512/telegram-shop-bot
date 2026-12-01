@@ -28,7 +28,7 @@ function textFor(product, added, lang) {
     const stock = product.supplier_id ? (product.supplier_stock || 0) : (product.stock_count || product.display_stock || 0);
     return i18n.t(lang, 'restock_dm', {
         name: esc(i18n.productName(product, lang)), desc: i18n.productDescription(product, lang),
-        added, unit: UNIT[product.type] || 'sản phẩm', price: formatPrice(product.price), stock,
+        added, unit: UNIT[product.type] || 'sản phẩm', price: require('./productService').priceText(product, lang), stock,
     });
 }
 

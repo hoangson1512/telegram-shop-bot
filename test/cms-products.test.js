@@ -130,3 +130,42 @@ test('danh mục: chủ shop thêm/sửa; không xóa danh mục còn sản ph�
   assert.strictEqual(v.status, 200);
   assert.strictEqual((await staff.post('/categories', { name: 'x' })).status, 403);
 });
+
+
+test('CMS cấu hình giá USDT tiếng Trung, kiểm tra dữ liệu và để trống quay về quy đổi', async () => {
+  await owner.get('/products/new');
+  const result = await owner.post('/products', form({ name: 'Giá riêng thử', price_usdt_zh: '1,50' }));
+  assert.strictEqual(result.status, 302);
+  const p = db.prepare("SELECT * FROM products WHERE name='Giá riêng thử'").get();
+  assert.strictEqual(p.price_usdt_zh, 150);
+  const page = await owner.get(`/products/${p.id}/edit`);
+  assert.ok(page.text.includes('name="price_usdt_zh"'));
+  assert.ok(page.text.includes('value="1.50"'));
+  for (const value of ['0', '-1', '1.149', 'abc', 'Infinity', '100001']) {
+    assert.strictEqual((await owner.post(`/products/${p.id}`, form({ price_usdt_zh: value }))).status, 400);
+    assert.strictEqual(productService.getById(p.id).price_usdt_zh, 150);
+  }
+  await owner.post(`/products/${p.id}`, form());
+  assert.strictEqual(productService.getById(p.id).price_usdt_zh, 150, 'form cũ thiếu trường giữ giá đã cấu hình');
+  await owner.post(`/products/${p.id}`, form({ price_usdt_zh: '' }));
+  assert.strictEqual(productService.getById(p.id).price_usdt_zh, null);
+});
+
+
+test('CMS sửa tên ngắn, bot dùng đúng ngôn ngữ và xóa tên ngắn quay lại tên gốc', async () => {
+  await owner.get('/products/new');
+  await owner.post('/products',form({name:'Tên gốc dài dùng đối chiếu',display_name:'GPT · 30 ngày',display_name_zh:'GPT · 30天'}));
+  const p = db.prepare("SELECT * FROM products WHERE name='Tên gốc dài dùng đối chiếu'").get();
+  const i18n = require('../src/i18n');
+  assert.strictEqual(i18n.productName(p,'vi'),'GPT · 30 ngày');
+  assert.strictEqual(i18n.productName(p,'zh'),'GPT · 30天');
+  const page = await owner.get(`/products/${p.id}/edit`);
+  assert.ok(page.text.includes('value="GPT · 30 ngày"'));
+  assert.ok(page.text.includes('value="GPT · 30天"'));
+  await owner.post(`/products/${p.id}`,form({name:p.name}));
+  assert.strictEqual(productService.getById(p.id).display_name,'GPT · 30 ngày','form cũ không xóa tên ngắn');
+  const bad = await owner.post(`/products/${p.id}`,form({name:p.name,display_name:'x'.repeat(81)}));
+  assert.strictEqual(bad.status,400);
+  await owner.post(`/products/${p.id}`,form({name:p.name,display_name:'',display_name_zh:''}));
+  assert.strictEqual(i18n.productName(productService.getById(p.id),'vi'),p.name);
+});

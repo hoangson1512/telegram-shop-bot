@@ -113,7 +113,7 @@ module.exports = function registerProducts(app) {
             : req.query.msg === 'image_saved' ? { type: 'ok', text: 'Đã lưu ảnh. Khách thấy ảnh khi bấm vào sản phẩm và trong tin "hàng về".' }
             : req.query.msg === 'image_removed' ? { type: 'ok', text: 'Đã xóa ảnh sản phẩm.' } : null;
         renderForm(res, 200, {
-            product, values: { ...product, is_active: String(product.is_active) }, isOwner: req.user.role === 'owner',
+            product, values: { ...product, price_usdt_zh: product.price_usdt_zh == null ? '' : (product.price_usdt_zh / 100).toFixed(2), is_active: String(product.is_active) }, isOwner: req.user.role === 'owner',
             flash, sourceError: req.query.err ? String(req.query.err).slice(0, 200) : null,
             image: require('../../services/productImage').info(product.id) || null,
             imageError: req.query.imgerr ? String(req.query.imgerr).slice(0, 200) : null,
