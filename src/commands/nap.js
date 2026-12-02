@@ -42,16 +42,18 @@ module.exports = (bot) => {
         if (!d) return ctx.reply(zh ? '无法创建充值单。' : 'Không thể tạo lệnh nạp USDT.');
         const deadline = new Date(d.expires).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
         const amount = usdt.format(d.micro)+' USDT';
+        const copyAmount = `<code>${usdt.format(d.micro)}</code> USDT`;
+        const copyAddress = `<code>${d.address}</code>`;
         const caption = zh
-            ? `💵 充值 ${amount}（钱包入账 ${formatPrice(d.vnd)}）\n充值编号：NAP-USDT-${d.id}\n截止时间（越南）：${deadline}\n\nTRON (TRC20) 收款地址：\n${d.address}\n实际到账：${amount}\n扫码获取地址，手续费另付。转账后请提交 TX hash。`
-            : `💵 Nạp ${amount} · Cộng ví ${formatPrice(d.vnd)}\nMã nạp: NAP-USDT-${d.id}\nHạn thanh toán (giờ Việt Nam): ${deadline}\n\n📥 Ví nhận TRON (TRC20):\n${d.address}\nSố tiền shop cần nhận: ${amount}\nQuét QR lấy địa chỉ, nhập đúng số tiền và trả phí riêng. Chuyển xong, bấm Gửi TX hash.`;
+            ? `💵 充值 ${copyAmount}（钱包入账 ${formatPrice(d.vnd)}）\n充值编号：NAP-USDT-${d.id}\n截止时间（越南）：${deadline}\n\nTRON (TRC20) 收款地址（点击复制）：\n${copyAddress}\n实际到账：${copyAmount}\n扫码获取地址，手续费另付。转账后请提交 TX hash。`
+            : `💵 Nạp ${copyAmount} · Cộng ví ${formatPrice(d.vnd)}\nMã nạp: NAP-USDT-${d.id}\nHạn thanh toán (giờ Việt Nam): ${deadline}\n\n📥 Ví nhận TRON (TRC20) (bấm sao chép):\n${copyAddress}\nSố tiền shop cần nhận: ${copyAmount}\nQuét QR lấy địa chỉ, nhập đúng số tiền và trả phí riêng. Chuyển xong, bấm Gửi TX hash.`;
         const note = usdt.topupInstructions(d, zh ? 'zh' : 'vi');
         const keyboard = Markup.inlineKeyboard([[Markup.button.callback(zh?'提交 TX hash':'Gửi TX hash','naphash_'+d.id)]]);
-        const fullCaption = [caption, note].filter(Boolean).join('\n\n');
+        const fullCaption = [caption, require('../utils/messages').esc(note)].filter(Boolean).join('\n\n');
         if (fullCaption.length <= 1024) {
-            return ctx.replyWithPhoto({source:await usdt.qrImage()}, {caption:fullCaption, ...keyboard});
+            return ctx.replyWithPhoto({source:await usdt.qrImage()}, {caption:fullCaption, parse_mode:'HTML', ...keyboard});
         }
-        await ctx.replyWithPhoto({source:await usdt.qrImage()}, {caption});
+        await ctx.replyWithPhoto({source:await usdt.qrImage()}, {caption, parse_mode:'HTML'});
         return ctx.reply(note, keyboard);
     });
     bot.action(/^naphash_(\d+)$/, async ctx => {

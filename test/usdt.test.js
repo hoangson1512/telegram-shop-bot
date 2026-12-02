@@ -95,8 +95,31 @@ test('bật USDT: khách 中文 nhận mã QR ví TRC20 + số USDT chính xác 
   const amount = usdt.format(o.usdt_amount);
   const t = text(c);
   assert.ok(t.includes(ADDR) && t.includes(amount) && /TRC20/.test(t) && /精确|准确/.test(t), t);
+  assert.ok(t.includes(`订单总额：<b>${amount} USDT</b>`), 'tổng tiền dùng số USDT đã khóa của đơn');
   assert.ok(!/paybank_|paywallet_/.test(t), 'khách Trung chỉ được trả USDT');
   assert.ok(c.log[0].e && c.log[0].e.reply_markup, 'ảnh QR có nút');
+});
+
+test('nạp ví Việt–Trung: sao chép địa chỉ/số tiền, escape hướng dẫn và đổi câu giao hàng cũ', async () => {
+  const actions = [];
+  require('../src/commands/nap')(new Proxy({}, { get: (_, p) => p === 'action' ? (pt, fn) => actions.push({pt,fn}) : () => {} }));
+  settings.set('usdt_topup_note', 'Bot chỉ tự giao khi khớp duy nhất một đơn; nhiều đơn trùng tiền cần đối soát. {amount} <test>');
+  settings.set('usdt_topup_note_zh', '⚠️ 付款须知 仅唯一匹配订单会自动发货，同金额多订单需核对。 {amount} <test>');
+  for (const [uid, expected] of [[901, 'cộng số dư ví'], [900, '计入钱包余额']]) {
+    const log = [];
+    const ctx = {from:{id:uid},match:['napusdt_50000','50000'],answerCbQuery:async()=>{},reply:async(t,e)=>log.push({t,e}),replyWithPhoto:async(_,e)=>log.push({t:e.caption,e})};
+    await actions.find(a=>a.pt instanceof RegExp && a.pt.test('napusdt_50000')).fn(ctx);
+    const caption = log[0].t;
+    assert.ok(caption.includes(`<code>${ADDR}</code>`));
+    assert.ok(caption.includes('<code>1.86</code> USDT'));
+    assert.strictEqual(log[0].e.parse_mode,'HTML');
+    assert.ok(caption.includes(expected));
+    assert.ok(caption.includes('&lt;test&gt;'));
+    assert.ok(!caption.includes('自动发货') && !caption.includes('Bot chỉ tự giao'));
+  }
+  assert.ok(settings.get('usdt_topup_note').includes('Bot chỉ tự giao'), 'không sửa dữ liệu cấu hình khi đọc');
+  settings.set('usdt_topup_note','');
+  settings.set('usdt_topup_note_zh','');
 });
 
 test('khách tiếng Việt: vẫn chuyển khoản ngân hàng như cũ', async () => {

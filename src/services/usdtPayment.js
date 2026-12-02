@@ -117,15 +117,25 @@ async function qrImage() {
     return require('qrcode').toBuffer(address(), { type: 'png', width: 480, margin: 2, errorCorrectionLevel: 'M' });
 }
 
+// Sửa đúng các câu hướng dẫn đơn hàng cũ từng được dùng cho nạp ví;
+// chỉ chuẩn hóa khi hiển thị, không ghi lại cấu hình đang lưu.
+function topupNote(text) {
+    return text.replace('Bot chỉ tự giao khi khớp duy nhất một đơn; nhiều đơn trùng tiền cần đối soát.',
+        'Bot chỉ cộng số dư ví sau khi xác minh giao dịch và đúng lệnh nạp; không cộng lại giao dịch đã xử lý.')
+        .replace('Lệnh thanh toán được giữ {minutes} phút.', 'Lệnh nạp có hiệu lực {minutes} phút.')
+        .replace('⚠️ 付款须知', '⚠️ 充值须知')
+        .replace('仅唯一匹配订单会自动发货，同金额多订单需核对。', '核实交易与充值单一致后才会计入钱包余额，已处理的交易不会重复入账。')
+        .replace('付款有效期 {minutes} 分钟。', '充值有效期 {minutes} 分钟。');
+}
 const topupSettings = () => ({
     minutes: Number(settings.get('usdt_topup_minutes', '30')) || 30,
-    note: settings.get('usdt_topup_note', ''),
-    noteZh: settings.get('usdt_topup_note_zh', ''),
+    note: topupNote(settings.get('usdt_topup_note', '⚠️ Lưu ý nạp ví\nChuyển đúng {amount} USDT qua TRC20, phí gửi trả riêng. Sau khi chuyển, bấm Gửi TX hash. Bot xác minh giao dịch trước khi cộng số dư ví, không cộng trùng. Lệnh nạp có hiệu lực {minutes} phút.')),
+    noteZh: topupNote(settings.get('usdt_topup_note_zh', '')),
 });
 
 function topupInstructions(deposit, lang = 'vi') {
     const configured = topupSettings();
-    const note = lang === 'zh' ? configured.noteZh || '⚠️ 充值须知\n请确保实际到账 {amount} USDT，手续费另付。仅支持 TRON（TRC20）网络，选错网络可能导致资产丢失。\n转账后点击提交 TX hash。充值有效期 {minutes} 分钟。' : configured.note;
+    const note = lang === 'zh' ? configured.noteZh || '⚠️ 充值须知\n请确保实际到账 {amount} USDT，手续费另付。仅支持 TRON（TRC20）网络，选错网络可能导致资产丢失。\n转账后点击提交 TX hash。核实交易与充值单一致后才会计入钱包余额，已处理的交易不会重复入账。充值有效期 {minutes} 分钟。' : configured.note;
     return note.replace(/\{amount\}/g, format(deposit.micro))
         .replace(/\{minutes\}/g, String(Math.ceil((deposit.expires - deposit.opened) / 60000)));
 }

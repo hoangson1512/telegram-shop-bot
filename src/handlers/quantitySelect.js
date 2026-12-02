@@ -168,7 +168,7 @@ module.exports = (bot) => {
         const caption = note + i18n.t(lang, 'usdt_caption', {
             name: messages.esc(i18n.productName(product, lang)),
             qty: order.quantity,
-            id: order.id, total: formatPrice(order.total_price),
+            id: order.id, total: usdt.format(amount) + ' USDT',
             amount: usdt.format(amount),
             address: usdt.address(),
             minutes: config.ORDER_EXPIRE_MINUTES,
