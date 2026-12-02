@@ -120,10 +120,13 @@ async function qrImage() {
 const topupSettings = () => ({
     minutes: Number(settings.get('usdt_topup_minutes', '30')) || 30,
     note: settings.get('usdt_topup_note', ''),
+    noteZh: settings.get('usdt_topup_note_zh', ''),
 });
 
-function topupInstructions(deposit) {
-    return topupSettings().note.replace(/\{amount\}/g, format(deposit.micro))
+function topupInstructions(deposit, lang = 'vi') {
+    const configured = topupSettings();
+    const note = lang === 'zh' ? configured.noteZh || '⚠️ 充值须知\n请确保实际到账 {amount} USDT，手续费另付。仅支持 TRON（TRC20）网络，选错网络可能导致资产丢失。\n转账后点击提交 TX hash。充值有效期 {minutes} 分钟。' : configured.note;
+    return note.replace(/\{amount\}/g, format(deposit.micro))
         .replace(/\{minutes\}/g, String(Math.ceil((deposit.expires - deposit.opened) / 60000)));
 }
 

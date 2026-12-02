@@ -25,16 +25,19 @@ module.exports = function registerUsdt(app, { bot } = {}) {
 
     app.post('/usdt/topup-settings', ownerOnly, wrap(async (req,res) => {
         const minutes = Number(req.body.minutes), note = String(req.body.note || '').trim();
+        const noteZh = req.body.note_zh === undefined ? usdt.topupSettings().noteZh : String(req.body.note_zh || '').trim();
         let error = null;
         if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) error = 'Thời hạn phải từ 1 đến 1440 phút.';
         else if (note.length > 1200) error = 'Hướng dẫn nạp ví tối đa 1200 ký tự.';
+        else if (noteZh.length > 1200) error = 'Hướng dẫn nạp ví tiếng Trung tối đa 1200 ký tự.';
         if (error) return render(req, res, {
-            topup: { minutes: req.body.minutes, note: String(req.body.note || '') }, flash: { type: 'bad', text: error },
+            topup: { minutes: req.body.minutes, note: String(req.body.note || ''), noteZh: req.body.note_zh === undefined ? noteZh : String(req.body.note_zh || '') }, flash: { type: 'bad', text: error },
         }, 400);
         const settings = require('../../services/settingsService');
         require('../../database').transaction(() => {
             settings.set('usdt_topup_minutes',String(minutes));
             settings.set('usdt_topup_note',note);
+            settings.set('usdt_topup_note_zh',noteZh);
         })();
         res.redirect('/usdt');
     }));

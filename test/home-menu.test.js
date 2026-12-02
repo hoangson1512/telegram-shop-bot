@@ -374,3 +374,36 @@ test('CMS lưu hướng dẫn nạp dài rồi bot tự điền số USDT và t�
   assert.ok(ctx.log.photos[0].o.caption.includes('Cần nhận 3.93 USDT.'));
   assert.strictEqual(ctx.log.replies.length,0,'hướng dẫn ngắn nằm trong chú thích ảnh');
 });
+
+
+test('nạp USDT dùng đúng hướng dẫn Việt / Trung, bản Trung dài có số tiền đúng và nút hash', async () => {
+  const usdt=require('../src/services/usdtPayment');
+  settings.set('usdt_enabled','1');settings.set('usdt_address','TNXoiAJ3dct8Fjg4M9fkLFh9S2v9TXc32G');settings.set('usd_rate','27000');
+  const zhPrefix='请准确到账 {amount} USDT，有效期 {minutes} 分钟。';
+  const zh=zhPrefix+'文'.repeat(1200-zhPrefix.length);
+  await owner.get('/usdt');
+  assert.strictEqual((await owner.post('/usdt/topup-settings',{minutes:'30',note:'VIET_ONLY cần nhận {amount} USDT.',note_zh:zh})).status,302);
+  i18n.setLang(77779,'zh');i18n.setLang(77780,'vi');
+  let ctx=await press('napusdt_106110',77779);
+  assert.strictEqual(ctx.log.photos.length,1);
+  assert.ok(all(ctx).includes('请准确到账 3.93 USDT，有效期 30 分钟。'));
+  assert.ok(!all(ctx).includes('VIET_ONLY'));
+  assert.ok(kb(ctx).includes('提交 TX hash'));
+  assert.ok(kb(ctx).includes('naphash_'));
+  assert.ok(!all(ctx).includes('{amount}'));
+  ctx=await press('napusdt_106110',77780);
+  assert.ok(ctx.log.photos[0].o.caption.includes('VIET_ONLY cần nhận 3.93 USDT.'));
+  assert.ok(!ctx.log.photos[0].o.caption.includes('请准确到账'));
+  await owner.get('/usdt');
+  await owner.post('/usdt/topup-settings',{minutes:'30',note:'VIET_ONLY {amount}',note_zh:''});
+  ctx=await press('napusdt_106110',77779);
+  const content=all(ctx)+ctx.log.photos.map(p=>p.o.caption).join('');
+  assert.ok(content.includes('充值须知'));
+  assert.ok(content.includes('3.93 USDT'));
+  assert.ok(!content.includes('VIET_ONLY'));
+  assert.ok(!content.includes('{amount}'));
+  const deposit=db.prepare('SELECT * FROM usdt_topups WHERE user_id=77779 ORDER BY id DESC').get();
+  settings.set('usd_rate','30000');settings.set('usdt_topup_minutes','60');
+  assert.ok(usdt.topupInstructions(deposit,'zh').includes('3.93 USDT'));
+  assert.ok(usdt.topupInstructions(deposit,'zh').includes('30 分钟'));
+});

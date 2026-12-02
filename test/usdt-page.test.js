@@ -156,3 +156,23 @@ test('nạp ví lưu được 1200 ký tự, lỗi giữ nội dung nhập và k
   await staff.get('/');
   assert.strictEqual((await staff.post('/usdt/topup-settings',{minutes:'30',note:'Khác'})).status,403);
 });
+
+
+test('hướng dẫn nạp ví có tiếng Trung riêng, lỗi giữ cả hai ô và form cũ giữ bản Trung', async () => {
+  await owner.get('/usdt');
+  const vi='Cần nhận {amount} USDT.';
+  const zh='请支付 {amount} USDT，{minutes} 分钟。';
+  assert.strictEqual((await owner.post('/usdt/topup-settings',{minutes:'30',note:vi,note_zh:zh})).status,302);
+  assert.strictEqual(usdt.topupSettings().noteZh,zh);
+  assert.ok((await owner.get('/usdt')).text.includes('name="note_zh" maxlength="1200"'));
+  await owner.post('/usdt/topup-settings',{minutes:'60',note:vi});
+  assert.strictEqual(usdt.topupSettings().noteZh,zh);
+  const invalid='中文'.repeat(601);
+  const result=await owner.post('/usdt/topup-settings',{minutes:'30',note:vi,note_zh:invalid});
+  assert.strictEqual(result.status,400);
+  assert.ok(result.text.includes('tiếng Trung tối đa 1200'));
+  assert.ok(result.text.includes(invalid));
+  assert.ok(result.text.includes(vi));
+  assert.strictEqual(usdt.topupSettings().minutes,60);
+  assert.strictEqual(usdt.topupSettings().noteZh,zh);
+});
