@@ -50,7 +50,8 @@
 <form method="post" action="/usdt/topup-settings" class="card">
   <h3>Nạp ví qua /nap</h3><input type="hidden" name="_csrf" value="<%= csrf %>">
   <label>Thời hạn lệnh nạp mới (phút) <input name="minutes" type="number" min="1" max="1440" required value="<%= topup.minutes %>"></label>
-  <label>Hướng dẫn bổ sung dưới QR <textarea name="note" maxlength="350"><%= topup.note %></textarea></label>
+  <label>Hướng dẫn bổ sung dưới QR <textarea name="note" maxlength="1200"><%= topup.note %></textarea></label>
+  <p class="muted small">Tối đa 1200 ký tự. Dùng {amount} để tự điền số USDT cần nhận và {minutes} cho thời hạn lệnh nạp. Hướng dẫn dài được gửi ngay dưới ảnh QR.</p>
   <button class="btn" type="submit">Lưu hướng dẫn nạp ví</button>
 </form>
 <% if (deposits.length) { %><div class="card"><h3>Lệnh nạp USDT gần đây</h3>

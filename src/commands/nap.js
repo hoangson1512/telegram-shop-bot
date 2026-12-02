@@ -45,8 +45,14 @@ module.exports = (bot) => {
         const caption = zh
             ? `💵 充值 ${amount}（钱包入账 ${formatPrice(d.vnd)}）\n充值编号：NAP-USDT-${d.id}\n截止时间（越南）：${deadline}\n\nTRON (TRC20) 收款地址：\n${d.address}\n实际到账：${amount}\n扫码获取地址，手续费另付。转账后请提交 TX hash。`
             : `💵 Nạp ${amount} · Cộng ví ${formatPrice(d.vnd)}\nMã nạp: NAP-USDT-${d.id}\nHạn thanh toán (giờ Việt Nam): ${deadline}\n\n📥 Ví nhận TRON (TRC20):\n${d.address}\nSố tiền shop cần nhận: ${amount}\nQuét QR lấy địa chỉ, nhập đúng số tiền và trả phí riêng. Chuyển xong, bấm Gửi TX hash.`;
-        return ctx.replyWithPhoto({source:await usdt.qrImage()}, {caption:caption+'\n'+usdt.topupSettings().note,
-            ...Markup.inlineKeyboard([[Markup.button.callback(zh?'提交 TX hash':'Gửi TX hash','naphash_'+d.id)]])});
+        const note = usdt.topupInstructions(d);
+        const keyboard = Markup.inlineKeyboard([[Markup.button.callback(zh?'提交 TX hash':'Gửi TX hash','naphash_'+d.id)]]);
+        const fullCaption = [caption, note].filter(Boolean).join('\n\n');
+        if (fullCaption.length <= 1024) {
+            return ctx.replyWithPhoto({source:await usdt.qrImage()}, {caption:fullCaption, ...keyboard});
+        }
+        await ctx.replyWithPhoto({source:await usdt.qrImage()}, {caption});
+        return ctx.reply(note, keyboard);
     });
     bot.action(/^naphash_(\d+)$/, async ctx => {
         await ctx.answerCbQuery();

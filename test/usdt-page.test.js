@@ -128,3 +128,31 @@ test('CMS sửa hướng dẫn đơn USDT với biến số tiền, kiểm tra d
   await staff.get('/');
   assert.strictEqual((await staff.post('/usdt/order-settings',{note:'{amount}'})).status,403);
 });
+
+
+test('nạp ví lưu được 1200 ký tự, lỗi giữ nội dung nhập và không đổi cấu hình đã lưu', async () => {
+  await owner.get('/usdt');
+  const prefix='Cần nhận {amount} USDT trong {minutes} phút. ';
+  const note=prefix+'x'.repeat(1200-prefix.length);
+  assert.ok(note.length>350 && note.length<=1200);
+  let result=await owner.post('/usdt/topup-settings',{minutes:'30',note});
+  assert.strictEqual(result.status,302);
+  assert.strictEqual(usdt.topupSettings().note,note);
+  const full='x'.repeat(1200);
+  assert.strictEqual((await owner.post('/usdt/topup-settings',{minutes:'1440',note:full})).status,302);
+  assert.strictEqual(usdt.topupSettings().note.length,1200);
+  const tooLong='<b>Giữ lại nội dung của tôi</b>'+'x'.repeat(1201);
+  result=await owner.post('/usdt/topup-settings',{minutes:'30',note:tooLong});
+  assert.strictEqual(result.status,400);
+  assert.ok(result.text.includes('tối đa 1200 ký tự'));
+  assert.ok(result.text.includes('&lt;b&gt;Giữ lại nội dung của tôi&lt;/b&gt;'));
+  assert.strictEqual(usdt.topupSettings().note,full);
+  assert.strictEqual(usdt.topupSettings().minutes,1440);
+  result=await owner.post('/usdt/topup-settings',{minutes:'0',note:'Giữ nội dung khi thời hạn sai'});
+  assert.strictEqual(result.status,400);
+  assert.ok(result.text.includes('Giữ nội dung khi thời hạn sai'));
+  assert.strictEqual(usdt.topupSettings().minutes,1440);
+  assert.ok((await owner.get('/usdt')).text.includes('maxlength="1200"'));
+  await staff.get('/');
+  assert.strictEqual((await staff.post('/usdt/topup-settings',{minutes:'30',note:'Khác'})).status,403);
+});

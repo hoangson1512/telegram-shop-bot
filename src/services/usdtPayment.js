@@ -122,6 +122,11 @@ const topupSettings = () => ({
     note: settings.get('usdt_topup_note', ''),
 });
 
+function topupInstructions(deposit) {
+    return topupSettings().note.replace(/\{amount\}/g, format(deposit.micro))
+        .replace(/\{minutes\}/g, String(Math.ceil((deposit.expires - deposit.opened) / 60000)));
+}
+
 function createDeposit(userId, vnd) {
     const wallet = require('./walletService');
     if (!enabled() || !Number.isSafeInteger(vnd) || vnd < wallet.MIN_TOPUP || vnd > wallet.MAX_TOPUP) return null;
@@ -344,4 +349,4 @@ function ledger({ filter = 'all', days = 7 } = {}) {
     };
 }
 
-module.exports = { submitOrderHash, orderNotes, orderInstructions, saveOrderNotes, createDeposit, submitHash, topupSettings, ledger, validAddress, enabled, address, quoteMicro, useUsdt, useBank, qrImage, poll, format, start, setFetch, USDT_CONTRACT, UNIT };
+module.exports = { submitOrderHash, orderNotes, orderInstructions, saveOrderNotes, createDeposit, submitHash, topupSettings, topupInstructions, ledger, validAddress, enabled, address, quoteMicro, useUsdt, useBank, qrImage, poll, format, start, setFetch, USDT_CONTRACT, UNIT };

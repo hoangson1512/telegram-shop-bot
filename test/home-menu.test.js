@@ -343,3 +343,34 @@ test('giao diện menu với route cũ thiếu menuItems vẫn hiện nút và c
   assert.ok(body.includes('Hỗ trợ'));
   assert.ok(html.includes('CMS đang dùng tiến trình cũ'));
 });
+
+
+test('CMS lưu hướng dẫn nạp dài rồi bot tự điền số USDT và tách hướng dẫn dưới QR', async () => {
+  const usdt=require('../src/services/usdtPayment');
+  settings.set('usdt_enabled','1');settings.set('usdt_address','TNXoiAJ3dct8Fjg4M9fkLFh9S2v9TXc32G');settings.set('usd_rate','27000');
+  const prefix='Đúng {amount} USDT, lặp {amount} USDT, hạn {minutes} phút. ';
+  const note=prefix+'x'.repeat(1200-prefix.length);
+  await owner.get('/usdt');
+  assert.strictEqual((await owner.post('/usdt/topup-settings',{minutes:'30',note})).status,302);
+  const orderCount=db.prepare('SELECT COUNT(*) AS n FROM orders').get().n;
+  const walletCount=db.prepare('SELECT COUNT(*) AS n FROM wallet_transactions').get().n;
+  let ctx=await press('napusdt_106110',77777);
+  assert.strictEqual(ctx.log.photos.length,1);
+  assert.ok(ctx.log.photos[0].o.caption.length<=1024);
+  assert.ok(all(ctx).includes('Đúng 3.93 USDT, lặp 3.93 USDT, hạn 30 phút.'));
+  assert.ok(!all(ctx).includes('{amount}'));
+  assert.ok(kb(ctx).includes('naphash_'));
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM orders').get().n,orderCount);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM wallet_transactions').get().n,walletCount);
+  const original=db.prepare('SELECT * FROM usdt_topups WHERE user_id=77777 ORDER BY id DESC').get();
+  settings.set('usd_rate','30000');settings.set('usdt_topup_minutes','60');
+  assert.ok(usdt.topupInstructions(original).includes('3.93 USDT'));
+  assert.ok(usdt.topupInstructions(original).includes('30 phút'));
+  settings.set('usd_rate','27000');
+  await owner.get('/usdt');
+  await owner.post('/usdt/topup-settings',{minutes:'30',note:'Cần nhận {amount} USDT.'});
+  ctx=await press('napusdt_106110',77778);
+  assert.strictEqual(ctx.log.photos.length,1);
+  assert.ok(ctx.log.photos[0].o.caption.includes('Cần nhận 3.93 USDT.'));
+  assert.strictEqual(ctx.log.replies.length,0,'hướng dẫn ngắn nằm trong chú thích ảnh');
+});
