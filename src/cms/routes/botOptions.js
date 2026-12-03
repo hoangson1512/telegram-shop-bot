@@ -72,11 +72,6 @@ module.exports = function registerBotOptions(app, { bot } = {}) {
         res.redirect(302, '/settings?msg=options_saved');
     }));
 
-    app.post('/settings/releases/check', ownerOnly, wrap(async (req, res) => {
-        await require('../../services/releaseService').check(getBot(req), { force: true });
-        res.redirect(303, '/settings#phien-ban');
-    }));
-
     // Gửi thử báo cáo bán hàng (từ 0h hôm nay tới giờ) cho chủ shop qua Telegram
     app.post('/settings/report/test', ownerOnly, wrap(async (req, res) => {
         await report.sendNow(getBot(req));

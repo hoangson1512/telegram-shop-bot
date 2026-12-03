@@ -119,9 +119,6 @@ require('./services/backupService').start(bot);
 // Báo cáo bán hàng cho chủ shop qua Telegram (giờ gửi đặt trong CMS)
 require('./services/reportService').start(bot);
 
-// Chỉ thông báo bản đã phát hành, không tải hay cài mã mới.
-require('./services/releaseService').start(bot);
-
 // Nguồn hàng sỉ: đồng bộ giá + kho định kỳ
 require('./services/supplierService').start(bot);
 
