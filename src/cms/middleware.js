@@ -58,6 +58,7 @@ function attachUser(req, res, next) {
     res.locals.theme = req.cookies.cms_theme === 'dark' ? 'dark' : 'light'; // giao diện sáng/tối người dùng chọn
     res.locals.path = req.path;
     res.locals.menu = req.user ? buildMenu(req.user.role) : [];
+    res.locals.releaseNotice = req.user?.role === 'owner' ? require('../services/releaseService').status() : null;
     if (req.user) res.setHeader('Cache-Control', 'no-store');
     next();
 }

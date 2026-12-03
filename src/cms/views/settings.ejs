@@ -13,6 +13,31 @@
   <p class="muted small" data-settings-empty hidden>Không tìm thấy mục phù hợp.</p>
 </div>
 <div data-settings-list>
+<% if (typeof release !== 'undefined') { %>
+<details class="card settings-section" id="phien-ban">
+  <summary><span>📦 Phiên bản và cập nhật</span><span class="muted small settings-summary">Bản chung đang dùng <%= release.currentVersion %><%= release.available ? ' · Có ' + release.updates.length + ' bản cần xem' : '' %></span></summary>
+  <p>Repo <code><%= release.repository %></code> · Nhận bản chung <code>main</code><% if (release.shop) { %> và bản riêng <code><%= release.shop %></code>, phiên bản riêng đang dùng <%= release.shopVersion %><% } else { %>. Chưa cấu hình luồng riêng của shop<% } %>.</p>
+  <% if (!release.configured) { %><p class="muted">Chưa bật kiểm tra. Cần đặt RELEASE_GITHUB_TOKEN chỉ đọc nội dung repo trong cấu hình riêng trên VPS, rồi khởi động lại theo lịch của shop.</p><% } %>
+  <% if (release.error) { %><p class="alert alert-bad"><%= release.error %></p><% } %>
+  <% if (release.notifyError) { %><p class="alert alert-warn"><%= release.notifyError %></p><% } %>
+  <p class="muted small">Lần kiểm tra gần nhất <%= release.lastChecked ? new Date(release.lastChecked).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) : 'chưa có' %>. Bot kiểm tra mỗi 6 giờ và báo Telegram cho chủ shop.</p>
+  <% release.releases.forEach(function(item) { %>
+    <p><%= item.label %> · Bản đã kiểm thử gần nhất <b><%= item.version %></b>.</p>
+    <pre class="card"><%= item.notes %></pre>
+    <a href="<%= item.url %>" target="_blank" rel="noopener noreferrer">Xem trên GitHub</a>
+  <% }); %>
+  <% if (!release.releases.length && release.lastChecked && !release.error) { %><p>Chưa có bản phát hành chính thức kèm dấu xác nhận kiểm thử.</p><% } %>
+  <p class="muted small">Dấu xác nhận do Sơn đặt sau khi kiểm thử. Hệ thống chỉ thông báo, chủ shop chọn thời điểm triển khai.</p>
+  <form method="post" action="/settings/releases/check">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn" type="submit" <%= release.configured ? '' : 'disabled' %>>Kiểm tra phiên bản ngay</button>
+  </form>
+</details>
+<% } %>
+
+
+
+
   <details class="card settings-section" id="ban-hang" <%= error || emailTest ? 'open' : '' %>>
   <summary><span>🛒 Bán hàng</span><span class="muted small settings-summary"><%= maintenance ? 'Đang tạm dừng' : 'Đang mở bán' %></span></summary>
     <% if (maintenance) { %>

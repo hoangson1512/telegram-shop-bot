@@ -208,11 +208,11 @@ test('đang tạm dừng bán thì link "Mua ngay" từ kênh cũng bị chặn'
 });
 
 
-test('Cài đặt thu gọn 11 mục, có tóm tắt và giữ các biểu mẫu hiện tại', async () => {
+test('Cài đặt thu gọn 12 mục, có tóm tắt và giữ các biểu mẫu hiện tại', async () => {
   const page = await owner.get('/settings');
   assert.strictEqual(page.status,200);
   assert.ok(page.text.includes('data-settings-filter'));
-  assert.strictEqual((page.text.match(/class="card settings-section"/g)||[]).length,11);
+  assert.strictEqual((page.text.match(/class="card settings-section"/g)||[]).length,12);
   for (const id of ['ban-hang','sao-luu','thong-tin-shop','tuy-chon-bot','kenh-thong-bao','ngan-hang','doc-email','usdt','gmail','admin-telegram','nhat-ky']) {
     assert.ok(page.text.includes(`id="${id}"`));
   }
