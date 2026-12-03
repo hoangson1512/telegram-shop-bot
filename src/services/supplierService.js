@@ -21,6 +21,22 @@ let fetchImpl = (...a) => fetch(...a);
 function setFetch(fn) { fetchImpl = fn || ((...a) => fetch(...a)); }
 
 const PRESETS = {
+    laha: {
+        label: 'Laha Store (API Reseller · sản phẩm giao tài khoản)',
+        baseUrl: 'https://lahastore.store/api/v1',
+        config: {
+            auth: { header: 'X-API-Key', value: '{key}' },
+            list: { method: 'GET', path: '/products?page={page}&limit=50', items: 'products|data.products|data',
+                id: 'id|productId', name: 'name|title', price: 'pricePoint|price_point|price',
+                priceVnd: 'priceVnd|price_vnd', priceMultiplier: 26000,
+                stock: 'stock|stockCount|stock_count|availableStock', pageSize: 50 },
+            buy: { method: 'POST', path: '/orders', bodyType: 'json', numericId: true,
+                body: { productId: '{id}', qty: '{qty}', currency: 'point', shopOrderId: 'shopbot-{ref}' },
+                requireRef: true, ok: 'ok', accounts: 'order.accounts', orderId: 'order.orderCode', error: 'error|code' },
+            fetch: { method: 'GET', path: '/orders/{order}', accounts: 'order.accounts', retries: 5, waitMs: 3000 },
+            balance: { method: 'GET', path: '/balance', field: 'wallet.point|balancePoint|balance', multiplier: 26000 },
+        },
+    },
     // Altivox Partner API (https://api.altivoxai.com/api/docs): header X-Source-Api-Key, key lấy bằng /api ở bot nguồn.
     // Tài liệu chưa ghi tên trường của sản phẩm trong catalog → thử lần lượt các tên hay gặp (dấu | = "hoặc").
     altivox: {
@@ -97,7 +113,7 @@ const toInt = (v) => {
 const truthy = (v) => v === true || v === 1 || /^(true|1|ok|success|succeeded|thành công)$/i.test(String(v === undefined ? '' : v).trim());
 
 function fill(template, vars, encode) {
-    return String(template).replace(/\{(key|id|qty|order|ref|shop|bot)\}/g, (m, k) => {
+    return String(template).replace(/\{(key|id|qty|order|ref|shop|bot|page)\}/g, (m, k) => {
         const v = vars[k] === undefined ? '' : String(vars[k]);
         return encode ? encodeURIComponent(v) : v;
     });
@@ -170,6 +186,10 @@ async function call(supplier, part, vars = {}, timeoutMs = TIMEOUT_MS) {
     let body;
     if (method === 'POST' && spec.body !== undefined) {
         const filled = fillBody(spec.body, all);
+        if (spec.numericId) {
+            if (!/^\d+$/.test(String(vars.id)) || !Number.isSafeInteger(Number(vars.id))) throw new Error('Mã sản phẩm nguồn phải là số nguyên hợp lệ.');
+            filled.productId = Number(vars.id);
+        }
         if ((spec.bodyType || 'json') === 'form') {
             headers['Content-Type'] = 'application/x-www-form-urlencoded';
             body = new URLSearchParams(filled).toString();
@@ -201,11 +221,29 @@ async function call(supplier, part, vars = {}, timeoutMs = TIMEOUT_MS) {
 async function listItems(supplier) {
     const cfg = JSON.parse(supplier.config);
     if (!cfg.list) return null; // nguồn không có danh sách: chỉ lấy từng sản phẩm
-    const { json, spec } = await call(supplier, 'list');
-    const items = pick(json, spec.items);
+    const { json, spec } = await call(supplier, 'list', { page: 1 });
+    let items = pick(json, spec.items);
     if (!Array.isArray(items)) {
         const keys = json && typeof json === 'object' ? Object.keys(json).join(', ') : typeof json;
         throw new Error(`Không đọc được danh sách sản phẩm (nguồn trả về các trường: ${keys}).`);
+    }
+    if (spec.pageSize) {
+        items = [...items];
+        const seenIds = new Set(items.map(it => String(pick(it, spec.id || 'id'))));
+        let count = items.length;
+        for (let page = 2; count >= spec.pageSize; page++) {
+            if (page > 100) throw new Error('Danh sách nguồn vượt giới hạn phân trang; chưa cập nhật để tránh thiếu hàng.');
+            const next = await call(supplier, 'list', { page });
+            const rows = pick(next.json, spec.items);
+            if (!Array.isArray(rows)) throw new Error('Không đọc được trang sản phẩm tiếp theo.');
+            for (const row of rows) {
+                const id = String(pick(row, spec.id || 'id'));
+                if (seenIds.has(id)) throw new Error('Nguồn trả sản phẩm trùng giữa các trang; chưa cập nhật để tránh thiếu hàng.');
+                seenIds.add(id);
+            }
+            items.push(...rows);
+            count = rows.length;
+        }
     }
     // only: { field: value } → chỉ lấy sản phẩm khớp (vd. chỉ loại giao tài khoản ngay)
     const only = spec.only && typeof spec.only === 'object' ? Object.entries(spec.only) : [];
@@ -216,7 +254,7 @@ async function listItems(supplier) {
         return {
             id: String(pick(it, spec.id || 'id')),
             name: String(pick(it, spec.name || 'name') || '').slice(0, 200),
-            price: toInt(pick(it, spec.price || 'price')),
+            price: spec.priceMultiplier ? convertedPrice(it, spec) : toInt(pick(it, spec.price || 'price')),
             stock: stock || 0,
         };
     }).filter((it) => it.id && it.id !== 'undefined');
@@ -271,6 +309,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Mua {qty} cái. Trả về { accounts, orderId }. Ném lỗi (tiếng Việt / lời của nguồn) nếu không mua được. */
 async function buy(supplier, itemId, qty, ref = '') {
+    if (JSON.parse(supplier.config).buy.requireRef && !/^[A-Za-z0-9_-]{1,70}$/.test(ref)) throw new Error('Cần mã đơn cố định hợp lệ để chống mua trùng.');
     const { json, spec } = await call(supplier, 'buy', { id: itemId, qty, ref });
     if (spec.ok && !truthy(pick(json, spec.ok)) && !(spec.okValue !== undefined && String(pick(json, spec.ok)) === String(spec.okValue))) {
         const err = new Error(String(pick(json, spec.error || 'message') || 'Nguồn từ chối đơn mua.').slice(0, 200));
@@ -295,7 +334,17 @@ async function buy(supplier, itemId, qty, ref = '') {
 
 async function getBalance(supplier) {
     const { json, spec } = await call(supplier, 'balance');
-    return toInt(pick(json, spec.field || 'balance'));
+    return spec.multiplier ? scaledMoney(pick(json, spec.field), spec.multiplier) : toInt(pick(json, spec.field || 'balance'));
+}
+
+function scaledMoney(value, multiplier) {
+    if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
+    const n = Number(value) * multiplier;
+    return Number.isFinite(n) && n >= 0 && Number.isSafeInteger(Math.round(n)) ? Math.round(n) : null;
+}
+function convertedPrice(item, spec) {
+    const vnd = pick(item, spec.priceVnd);
+    return vnd !== undefined && vnd !== null ? scaledMoney(vnd, 1) : scaledMoney(pick(item, spec.price), spec.priceMultiplier);
 }
 
 // ───────────────────────── Dữ liệu ─────────────────────────

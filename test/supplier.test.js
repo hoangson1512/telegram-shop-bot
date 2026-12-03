@@ -208,3 +208,61 @@ test('hàng nguồn sỉ không gây báo "hết hàng" kho tay', async () => {
   await require('../src/services/stockAlert').check(bot, pid);
   assert.ok(!sent.some((x) => /HẾT HÀNG/.test(x.text)));
 });
+
+test('Laha Store: phân trang, giá Point lẻ, số dư VNĐ, chống mua trùng sau timeout và lỗi API', async () => {
+  const calls = [], receipts = new Map();
+  let timeout = false, deny = false, badPage = false, charges = 0;
+  const response = (body, status = 200) => ({ok:status<400,status,text:async()=>JSON.stringify(body)});
+  sup.setFetch(async (url, opt) => {
+    const u = new URL(url);
+    assert.strictEqual(u.origin, 'https://lahastore.store');
+    assert.strictEqual(opt.headers['X-API-Key'], 'FAKE-LAHA-KEY');
+    assert.ok(!url.includes('FAKE-LAHA-KEY'));
+    calls.push({u,body:opt.body});
+    if (u.pathname.endsWith('/products')) {
+      const page = Number(u.searchParams.get('page'));
+      if (page===2 && badPage) return response({ok:false,error:'Invalid key'},401);
+      return response({ok:true,products:page===1 ? Array.from({length:50},(_,i)=>({id:i+1,name:'Laha '+i,price:0.125,stock:4})) : [{id:51,name:'Laha VND',priceVnd:41000,price:9,stock:2}]});
+    }
+    if (u.pathname.endsWith('/balance')) return response({ok:true,wallet:{point:1.5}});
+    if (u.pathname.endsWith('/orders')) {
+      const b=JSON.parse(opt.body);
+      assert.strictEqual(typeof b.productId,'number');
+      assert.strictEqual(typeof b.qty,'number');
+      assert.strictEqual(b.currency,'point');
+      if (deny) return response({ok:false,code:'INSUFFICIENT_BALANCE',error:'Không đủ Point'},402);
+      if (!receipts.has(b.shopOrderId)) {charges++;receipts.set(b.shopOrderId,{ok:true,order:{orderCode:'LAHA-'+charges,status:'completed',accounts:['fake-laha|password']}});}
+      if (timeout) {timeout=false;const e=new Error('timeout');e.name='TimeoutError';throw e;}
+      return response(receipts.get(b.shopOrderId));
+    }
+    throw Error('Unexpected fake endpoint');
+  });
+  const source=sup.save({preset:'laha',name:'Laha giả',base_url:'https://lahastore.store/api/v1/docs',api_key:'FAKE-LAHA-KEY',markup:'',active:'1'},null);
+  assert.strictEqual(source.base_url,'https://lahastore.store/api/v1');
+  const rows=await sup.listItems(source);
+  assert.strictEqual(rows.length,51);
+  assert.strictEqual(rows[0].price,3250,'nhân trước khi làm tròn Point');
+  assert.strictEqual(rows[50].price,41000,'giá VNĐ rõ ràng được ưu tiên');
+  assert.strictEqual(await sup.getBalance(source),39000);
+  const synced=await sup.sync(source.id);
+  assert.ok(synced.ok,synced.error);
+  const pid=await sup.linkProduct({supplierId:source.id,itemId:'1'},null);
+  const o=order(700,pid,1,14000);
+  timeout=true;
+  const first=await deliverOrder(bot,o.id);
+  assert.ok(!first.success);
+  const retry=await deliverOrder(bot,o.id,{manual:true});
+  assert.ok(retry.success,retry.error);
+  assert.strictEqual(charges,1,'nguồn chỉ trừ tiền một lần');
+  assert.strictEqual(orderService.getById(o.id).status,'delivered');
+  const ids=calls.filter(c=>c.body).map(c=>JSON.parse(c.body).shopOrderId);
+  assert.strictEqual(ids[0],ids[1]);
+  const replay=await deliverOrder(bot,o.id);
+  assert.ok(!replay.success);
+  assert.strictEqual(charges,1);
+  await assert.rejects(sup.buy(source,'1',1,''),/mã đơn cố định/);
+  deny=true;
+  await assert.rejects(sup.buy(source,'1',1,'TEST-DENY'),e=>e.definite && /Không đủ Point/.test(e.message));
+  badPage=true;
+  await assert.rejects(sup.listItems(source),/401/);
+});

@@ -146,3 +146,26 @@ test('sửa tên ngắn và đồng bộ nguồn giữ đúng mã nguồn, mã s
   assert.ok(keyboard.includes('Gemini gọn'));
   assert.ok(keyboard.includes(`product_${p.id}`));
 });
+
+test('CMS thêm Laha bằng API key, chỉ gọi đọc, quy đổi Point và không lộ key', async () => {
+  const key='FAKE-LAHA-CMS-SECRET-1234';
+  const list=await owner.get('/suppliers');
+  assert.ok(list.text.includes('value="laha"') && list.text.includes('Laha Store'));
+  sup.setFetch(async(url,opt)=>{
+    assert.strictEqual(opt.method,'GET','thêm nguồn không mua hàng');
+    assert.strictEqual(opt.headers['X-API-Key'],key);
+    assert.ok(!url.includes(key));
+    const u=new URL(url);
+    const body=u.pathname.endsWith('/balance') ? {ok:true,wallet:{point:1.5}} : {ok:true,products:[{id:123,name:'Laha giả',price:0.5,stock:3}]};
+    return {ok:true,status:200,text:async()=>JSON.stringify(body)};
+  });
+  const form={preset:'laha',name:'Laha CMS giả',api_key:key,base_url:'',markup:'',password:PASS};
+  assert.strictEqual((await staff.post('/suppliers',form)).status,403);
+  const created=await owner.post('/suppliers',form);
+  assert.strictEqual(created.status,302);
+  assert.ok(created.location.includes('sync=ok'));
+  const page=await owner.get(created.location);
+  assert.ok(page.text.includes('Laha giả') && page.text.includes('39.000đ') && page.text.includes('13.000đ'));
+  assert.ok(!page.text.includes(key));
+  assert.strictEqual(db.prepare("select count(*) n from orders where payment_code like 'LAHA%'").get().n,0);
+});
