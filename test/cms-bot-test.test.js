@@ -28,7 +28,7 @@ const bot = { telegram: {
 } };
 const PASS = 'MatKhau-Rat-Dai-1';
 const businessState = () => JSON.stringify(Object.fromEntries(
-    ['orders', 'stock', 'users', 'wallet_transactions', 'payment_transactions', 'topups', 'usdt_topups'].map(table => [table, db.prepare(`SELECT * FROM ${table}`).all()])
+    ['orders', 'stock', 'users', 'wallet_transactions', 'payment_transactions', 'topups', 'usdt_topups', 'bot_start_events', 'settings'].map(table => [table, db.prepare(`SELECT * FROM ${table}`).all()])
 ));
 const formToken = page => page.text.match(/name="form_token" value="([^"]+)"/)[1];
 async function send(form = {}) {
@@ -163,4 +163,35 @@ test('tin thử sản phẩm dùng ảnh có sẵn và không thay mã ảnh lư
     assert.equal(last.photo,'fake-file-id');
     assert.ok(last.extra.caption.includes('1.50 USDT'));
     assert.equal(db.prepare('SELECT tg_file_id FROM product_images WHERE product_id=?').get(productId).tg_file_id,'fake-file-id');
+});
+
+test('tạo báo cáo tự nhập Việt–Trung, không ghi số liệu vào dữ liệu thật và chống gửi trùng', async () => {
+    const page=await owner.get('/bot-test?kind=report');
+    assert.ok(page.text.includes('value="report" selected'));
+    assert.ok(page.text.includes('name="report_starts"') && page.text.includes('Tạo và gửi báo cáo'));
+    const before=businessState();
+    for(const lang of ['vi','zh']) {
+        const p=await owner.get('/bot-test');
+        const form={form_token:formToken(p),recipient:'owner',kind:'report',lang,report_orders:'4',report_buyers:'3',report_revenue:'300000',report_cost:'200000',report_starts:'19',report_uniqueUsers:'11',report_newUsers:'6'};
+        const count=sent.length;
+        const r=await owner.post('/bot-test/send',form);
+        assert.equal(r.status,303);
+        const last=sent.at(-1);
+        assert.ok(last.text.includes(lang==='vi'?'BÁO CÁO BÁN HÀNG':'销售报告'));
+        assert.ok(last.text.includes('<b>19</b>') && last.text.includes('<b>11</b>') && last.text.includes('100.000đ'));
+        assert.ok(!last.text.includes('KIỂM THỬ') && !last.text.includes('DỮ LIỆU GIẢ'));
+        await owner.post('/bot-test/send',form);
+        assert.equal(sent.length,count+1);
+        assert.ok((await owner.get(r.location)).text.includes('Gửi thành công'));
+    }
+    assert.equal(businessState(),before);
+});
+
+test('báo cáo tự nhập chặn số âm, số lẻ, vượt giới hạn và số khách lớn hơn số lượt', async () => {
+    const before=businessState(), count=sent.length;
+    for(const extra of [{report_starts:'-1'},{report_starts:'1.5'},{report_starts:'1000001'},{report_starts:'1',report_uniqueUsers:'2'},{report_orders:'1',report_buyers:'2'}]) {
+        assert.equal((await send({kind:'report',...extra})).status,400);
+    }
+    assert.equal(sent.length,count);
+    assert.equal(businessState(),before);
 });

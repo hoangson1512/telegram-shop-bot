@@ -17,7 +17,7 @@
     <input type="hidden" name="form_token" value="<%= formToken %>">
     <label>Chức năng
       <select name="kind">
-        <% [['menu','Gửi thử menu'],['product','Gửi thử thông báo sản phẩm'],['support','Gửi thử tới người hỗ trợ']].forEach(function(item) { %>
+        <% [['menu','Gửi thử menu'],['product','Gửi thử thông báo sản phẩm'],['support','Gửi thử tới người hỗ trợ'],['report','Tạo và gửi báo cáo bán hàng + Start']].forEach(function(item) { %>
         <option value="<%= item[0] %>" <%= form.kind === item[0] ? 'selected' : '' %>><%= item[1] %></option>
         <% }) %>
       </select>
@@ -42,8 +42,17 @@
         <% products.forEach(function(product) { %><option value="<%= product.id %>" <%= String(form.product_id) === String(product.id) ? 'selected' : '' %>><%= product.display_name || product.name %></option><% }) %>
       </select>
     </label>
-    <p class="muted small">Người nhận cần mở bot và bấm Start. Tin có nhãn KIỂM THỬ, số dư mẫu bằng 0 và số lượng vừa nhập mẫu bằng 1. Nút trong tin chỉ phản hồi kiểm thử. Gửi thử không tạo đơn hoặc giao dịch.</p>
-    <div class="actions"><button type="submit" class="btn btn-primary">Gửi tin kiểm thử</button></div>
+    <details <%= form.kind === 'report' ? 'open' : '' %>>
+      <summary>Số liệu tự nhập cho báo cáo bán hàng + Start</summary>
+      <p class="muted small">Chọn chức năng tạo báo cáo bên trên. Số liệu chỉ dùng dựng tin gửi thử, không lưu vào đơn hàng, ví hay thống kê thật. Tin báo cáo dùng giao diện bình thường, không có nhãn dữ liệu mẫu; đây vẫn là số tự nhập.</p>
+      <div class="form-row">
+        <% reportFields.forEach(function(item) { const key='report_'+item[0]; %>
+        <label><%= item[1] %><input type="number" name="<%= key %>" min="0" step="1" value="<%= form[key] !== undefined ? form[key] : item[2] %>"></label>
+        <% }) %>
+      </div>
+    </details>
+    <p class="muted small">Người nhận cần mở bot và bấm Start. Tin thử menu, sản phẩm, hỗ trợ có nhãn KIỂM THỬ và các nút chỉ phản hồi kiểm thử. Gửi thử không tạo đơn hoặc giao dịch.</p>
+    <div class="actions"><button type="submit" class="btn btn-primary"><%= form.kind === 'report' ? 'Tạo và gửi báo cáo' : 'Gửi tin kiểm thử' %></button></div>
   </form>
 </div>
 <%- include('partials/footer') %>

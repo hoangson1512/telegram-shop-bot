@@ -116,3 +116,24 @@ test('lệnh /baocao: chủ shop xem báo cáo hôm nay, người khác không x
   await cmds.baocao(ctx(555));
   assert.ok(!replies.slice(1).some((r) => /BÁO CÁO|Doanh thu/.test(r.t)), 'khách và nhân viên không thấy doanh thu');
 });
+
+test('báo cáo bán hàng gộp Start đúng khoảng, khách duy nhất và ngày tạo khách thật', async () => {
+  const since=new Date('2026-12-05T00:00:00Z'), until=new Date('2026-12-05T05:00:00Z');
+  const add=db.prepare('INSERT INTO bot_start_events(chat_id,message_id,user_id,occurred_at) VALUES(?,?,?,?)');
+  add.run(700,1,700,since.getTime());
+  add.run(700,2,700,since.getTime()+1000);
+  add.run(701,1,701,until.getTime()-1000);
+  add.run(700,3,700,until.getTime()); // thuộc kỳ sau
+  db.prepare('INSERT INTO users(telegram_id,full_name,created_at) VALUES(?,?,?)').run(9991,'Khách mới chưa Start','2026-12-05 01:00:00');
+  db.prepare('INSERT INTO users(telegram_id,full_name,created_at) VALUES(?,?,?)').run(9992,'Khách kỳ sau','2026-12-05 05:00:00');
+  const stats=require('../src/services/statsService');
+  assert.deepStrictEqual(stats.startSummary(since,until),{starts:3,uniqueUsers:2,newUsers:1});
+  const text=report.build(since,until);
+  for(const s of ['BÁO CÁO BÁN HÀNG','Lượt Start: <b>3</b>','Khách Start duy nhất: <b>2</b>','Khách mới: <b>1</b>']) assert.ok(text.includes(s),s);
+  assert.deepStrictEqual(stats.startSummary(until,new Date(until.getTime()+1000)),{starts:1,uniqueUsers:1,newUsers:1});
+  const before=settings.get('report_last_at');
+  sent.length=0;
+  await report.sendNow(bot,until);
+  assert.ok(sent.length>0 && sent.every(s=>s.text.includes('Lượt Start:') && s.text.includes('BÁO CÁO BÁN HÀNG')));
+  assert.strictEqual(settings.get('report_last_at'),before,'xem thử không đổi mốc báo cáo tự động');
+});

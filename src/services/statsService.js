@@ -89,4 +89,56 @@ function topCustomers(limit = 5) {
     `).all(limit);
 }
 
-module.exports = { today, totals, dailyRevenue, topCustomers, botStatus, localDayStartUtc, LOW_STOCK };
+/** Chỉ ghi Start trong chat riêng; khóa tin nhắn chống Telegram gửi lại cùng update. */
+function recordStart(ctx) {
+    const m = ctx.message;
+    if (ctx.chat?.type !== 'private' || !ctx.from || ctx.from.is_bot ||
+        !/^\/start(?:@\w+)?(?:\s|$)/i.test(m?.text || '') ||
+        !Number.isSafeInteger(m.message_id) || !Number.isSafeInteger(m.date)) return false;
+    return db.transaction(() => {
+        if (db.prepare('SELECT 1 FROM bot_start_events WHERE chat_id=? AND message_id=?').get(ctx.chat.id, m.message_id)) return false;
+        const users = require('./userService');
+        users.findOrCreate(ctx.from);
+        db.prepare('INSERT INTO bot_start_events(chat_id,message_id,user_id,occurred_at) VALUES(?,?,?,?)')
+            .run(ctx.chat.id, m.message_id, ctx.from.id, m.date * 1000);
+        return true;
+    })();
+}
+
+function startMiddleware() {
+    return (ctx, next) => {
+        try { recordStart(ctx); } catch (error) { console.error('Chưa ghi được thống kê Start.'); }
+        return next();
+    };
+}
+
+/** Ngày Việt Nam cố định UTC+7, độc lập múi giờ của VPS. */
+function startSummary(since, until) {
+    const events = db.prepare(`SELECT COUNT(*) starts, COUNT(DISTINCT user_id) uniqueUsers
+        FROM bot_start_events WHERE occurred_at >= ? AND occurred_at < ?`).get(since.getTime(), until.getTime());
+    const stamp = d => d.toISOString().slice(0,19).replace('T',' ');
+    const newUsers = db.prepare('SELECT COUNT(*) total FROM users WHERE created_at >= ? AND created_at < ?')
+        .get(stamp(since), stamp(until)).total;
+    return {...events, newUsers};
+}
+
+function dailyStarts(days = 7, now = new Date()) {
+    const n = [7, 14, 30].includes(Number(days)) ? Number(days) : 7;
+    const dayMs = 86400000, offset = 7 * 3600000;
+    const endDay = Math.floor((now.getTime() + offset) / dayMs) * dayMs - offset;
+    const since = endDay - (n - 1) * dayMs;
+    const rows = db.prepare(`SELECT date(occurred_at / 1000, 'unixepoch', '+7 hours') day,
+        COUNT(*) starts, COUNT(DISTINCT user_id) uniqueUsers
+        FROM bot_start_events WHERE occurred_at >= ? AND occurred_at < ? GROUP BY day`).all(since, endDay + dayMs);
+    const byDay = new Map(rows.map(r => [r.day, r]));
+    const stamp = ms => new Date(ms).toISOString().slice(0,19).replace('T',' ');
+    const newUsers = new Map(db.prepare(`SELECT date(created_at, '+7 hours') day, COUNT(*) total
+        FROM users WHERE created_at >= ? AND created_at < ? GROUP BY day`)
+        .all(stamp(since), stamp(endDay + dayMs)).map(r => [r.day, r.total]));
+    return Array.from({length:n}, (_, i) => {
+        const day = new Date(since + i * dayMs + offset).toISOString().slice(0,10);
+        return {...(byDay.get(day) || {day, starts:0, uniqueUsers:0}), newUsers:newUsers.get(day) || 0};
+    }).reverse();
+}
+
+module.exports = { today, totals, dailyRevenue, topCustomers, botStatus, localDayStartUtc, LOW_STOCK, recordStart, startMiddleware, dailyStarts, startSummary };

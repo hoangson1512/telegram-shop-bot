@@ -26,6 +26,23 @@
   <div class="stat"><div class="stat-label">Hàng còn trong kho</div><div class="stat-value"><%= totals.stockAvailable %></div></div>
 </div>
 
+<% if (isOwner && typeof startStats !== 'undefined' && startStats) { %>
+<div class="card" id="thong-ke-start">
+  <div class="page-head">
+    <h3>📊 Lượt Start bot theo ngày</h3>
+    <a class="btn btn-sm" href="/bot-test?kind=report">Tạo báo cáo thử</a>
+    <div class="seg"><% [7,14,30].forEach(function(d) { %><a href="?days=<%= d %>#thong-ke-start" class="<%= days === d ? 'on' : '' %>"><%= d %> ngày</a><% }) %></div>
+  </div>
+  <p class="muted small">Theo giờ Việt Nam. Lượt Start và khách Start duy nhất chỉ ghi nhận từ khi áp dụng; mở link nhưng chưa bấm Start không được tính. Khách mới lấy theo ngày tạo khách trong dữ liệu shop, bao gồm dữ liệu trước đây và có thể chưa phát sinh lượt Start được ghi nhận.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Ngày</th><th class="right">Lượt Start</th><th class="right">Khách Start duy nhất</th><th class="right">Khách mới</th></tr></thead>
+    <tbody><% startStats.forEach(function(row) { %><tr>
+      <td><%= row.day.split('-').reverse().join('/') %></td><td class="right"><%= row.starts %></td><td class="right"><%= row.uniqueUsers %></td><td class="right"><%= row.newUsers %></td>
+    </tr><% }) %></tbody>
+  </table></div>
+</div>
+<% } %>
+
 <% if (isOwner && chart) { %>
 <div class="card">
   <div class="page-head">

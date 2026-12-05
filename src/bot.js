@@ -29,6 +29,9 @@ const bot = new Telegraf(config.BOT_TOKEN);
 // Enable session for admin stock input
 bot.use(session());
 
+// Đếm Start trước các bước bảo trì / yêu cầu tham gia kênh, không ghi nội dung khác.
+bot.use(require('./services/statsService').startMiddleware());
+
 // Cài đặt sửa từ trang quản lý (lưu trong database) có hiệu lực ngay khi khởi động
 require('./services/settingsService').applyToConfig();
 

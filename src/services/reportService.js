@@ -68,6 +68,7 @@ function build(since, until) {
         WHERE type = 'topup' AND created_at >= ? AND created_at < ?
     `).get(a, b);
     const pending = db.prepare("SELECT COUNT(*) AS c FROM orders WHERE status = 'pending'").get().c;
+    const activity = require('./statsService').startSummary(since, until);
 
     const byProduct = new Map();
     for (const o of orders) {
@@ -85,7 +86,11 @@ function build(since, until) {
         profitLine(since, until) +
         `👥 Khách mua: ${buyers}\n` +
         `💳 Nạp ví: ${topup.c} lần · ${vnd(topup.total)}\n` +
-        `⏳ Đơn đang chờ thanh toán: ${pending}\n`;
+        `⏳ Đơn đang chờ thanh toán: ${pending}\n` +
+        `\n🚀 <b>Hoạt động bot</b> (cùng khoảng thời gian báo cáo)\n` +
+        `• Lượt Start: <b>${activity.starts}</b>\n` +
+        `• Khách Start duy nhất: <b>${activity.uniqueUsers}</b>\n` +
+        `• Khách mới: <b>${activity.newUsers}</b>\n`;
 
     if (!orders.length) {
         text += `\nChưa có đơn nào trong khoảng này.\n`;
@@ -157,4 +162,32 @@ function start(bot) {
     console.log(`📊 Báo cáo bán hàng qua Telegram: ${enabled() ? 'bật, lúc ' + hours().map((h) => h + 'h').join(', ') : 'tắt'}.`);
 }
 
-module.exports = { build, tick, sendNow, register, start, parseHours, hours, enabled, ownerIds, DEFAULT_HOURS };
+const previewFields = [
+    ['orders','Đơn đã giao',3], ['revenue','Doanh thu (đ)',240000], ['cost','Giá vốn (đ)',180000],
+    ['buyers','Khách mua',2], ['topups','Số lần nạp ví',1], ['topupAmount','Tổng nạp ví (đ)',50000],
+    ['pending','Đơn chờ thanh toán',1], ['starts','Lượt Start',12], ['uniqueUsers','Khách Start duy nhất',8], ['newUsers','Khách mới',3],
+];
+
+/** Chỉ dựng nội dung từ số tự nhập, không tạo đơn hay ghi bất kỳ dữ liệu kinh doanh nào. */
+function buildPreview(input = {}, lang = 'vi', now = new Date()) {
+    const data = {};
+    for (const [key, label, fallback] of previewFields) {
+        const raw = String(input['report_' + key] ?? fallback).trim();
+        const limit = ['revenue','cost','topupAmount'].includes(key) ? 1000000000000 : 1000000;
+        if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) > limit) throw new Error(label + ': nhập số nguyên không âm, tối đa ' + limit + '.');
+        data[key] = Number(raw);
+    }
+    if (data.uniqueUsers > data.starts) throw new Error('Khách Start duy nhất không được lớn hơn lượt Start.');
+    if (data.buyers > data.orders) throw new Error('Khách mua không được lớn hơn số đơn đã giao.');
+    const date = now.toLocaleDateString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'});
+    if (lang === 'zh') return `📊 <b>销售报告</b> — ${esc(config.SHOP_NAME || 'Shop')}\n日期：${date}（越南时间）\n\n` +
+        `✅ 已交付订单：<b>${data.orders}</b>\n💰 营业额：<b>${vnd(data.revenue)}</b>\n📈 利润：<b>${vnd(data.revenue-data.cost)}</b>（成本 ${vnd(data.cost)}）\n` +
+        `👥 买家：${data.buyers}\n💳 钱包充值：${data.topups} 次 · ${vnd(data.topupAmount)}\n⏳ 待付款订单：${data.pending}\n\n🚀 <b>机器人活动</b>\n` +
+        `• Start 次数：<b>${data.starts}</b>\n• Start 独立用户：<b>${data.uniqueUsers}</b>\n• 新客户：<b>${data.newUsers}</b>`;
+    return `📊 <b>BÁO CÁO BÁN HÀNG</b> — ${esc(config.SHOP_NAME || 'Shop')}\nNgày: ${date} (giờ Việt Nam)\n\n` +
+        `✅ Đơn đã giao: <b>${data.orders}</b>\n💰 Doanh thu: <b>${vnd(data.revenue)}</b>\n📈 Lợi nhuận: <b>${vnd(data.revenue-data.cost)}</b> (giá vốn ${vnd(data.cost)})\n` +
+        `👥 Khách mua: ${data.buyers}\n💳 Nạp ví: ${data.topups} lần · ${vnd(data.topupAmount)}\n⏳ Đơn đang chờ thanh toán: ${data.pending}\n\n🚀 <b>Hoạt động bot</b>\n` +
+        `• Lượt Start: <b>${data.starts}</b>\n• Khách Start duy nhất: <b>${data.uniqueUsers}</b>\n• Khách mới: <b>${data.newUsers}</b>`;
+}
+
+module.exports = { build, buildPreview, previewFields, tick, sendNow, register, start, parseHours, hours, enabled, ownerIds, DEFAULT_HOURS };

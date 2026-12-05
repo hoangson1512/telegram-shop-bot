@@ -17,6 +17,10 @@ const stats = require('../src/services/statsService');
 const { startTestCms } = require('./helpers/cmsClient');
 
 const PASS = 'MatKhau-Rat-Dai-1';
+const startCtx = (uid, messageId, iso, text = '/start') => ({
+  from:{id:uid,first_name:'Khách giả'},chat:{id:uid,type:'private'},
+  message:{message_id:messageId,date:Math.floor(new Date(iso).getTime()/1000),text},
+});
 let cms, owner, staff;
 let seq = 0;
 const order = (price, status, deliveredAgo) => {
@@ -89,4 +93,43 @@ test('Dashboard nhân viên: KHÔNG có doanh thu hay số tiền', async () => 
   assert.ok(!r.text.includes('Doanh thu'));
   assert.ok(!r.text.includes('68.000'));
   assert.ok(r.text.includes('Đơn chờ thanh toán') && r.text.includes('Sắp hết hàng'));
+});
+
+test('Start: nhiều lượt, khách duy nhất và khách mới đúng ngày Việt Nam, không đếm update lặp', () => {
+  const a=startCtx(8801,1,'2026-12-09T16:59:59Z');
+  assert.strictEqual(stats.recordStart(a),true);
+  assert.strictEqual(stats.recordStart(a),false);
+  assert.strictEqual(stats.recordStart(startCtx(8801,2,'2026-12-09T17:00:00Z','/start buy_1')),true);
+  stats.recordStart(startCtx(8801,3,'2026-12-09T18:00:00Z'));
+  stats.recordStart(startCtx(8802,1,'2026-12-09T18:00:00Z','/start@test_bot'));
+  stats.recordStart(startCtx(500,4,'2026-12-09T18:00:00Z'));
+  db.prepare('UPDATE users SET created_at=? WHERE telegram_id=?').run('2026-12-09 16:59:59',8801);
+  db.prepare('UPDATE users SET created_at=? WHERE telegram_id=?').run('2026-12-09 17:00:00',8802);
+  db.prepare('INSERT INTO users(telegram_id,full_name,created_at) VALUES(?,?,?)').run(8803,'Khách cũ chưa ghi Start','2026-12-09 18:00:00');
+  const rows=stats.dailyStarts(7,new Date('2026-12-10T10:00:00Z'));
+  assert.deepStrictEqual(rows[0],{day:'2026-12-10',starts:4,uniqueUsers:3,newUsers:2});
+  assert.deepStrictEqual(rows[1],{day:'2026-12-09',starts:1,uniqueUsers:1,newUsers:1});
+  assert.strictEqual(rows.length,7);
+  assert.strictEqual(rows[6].starts,0);
+  assert.strictEqual(stats.dailyStarts(30,new Date('2026-12-10T10:00:00Z')).length,30);
+});
+
+test('Start: bỏ qua lệnh khác, chat nhóm, bot và vẫn đi tiếp khi ghi thống kê lỗi', () => {
+  const c=startCtx(9900,1,'2026-12-10T10:00:00Z');
+  for(const text of ['/menu','/starter','hello']) assert.strictEqual(stats.recordStart({...c,message:{...c.message,text}}),false);
+  assert.strictEqual(stats.recordStart({...c,chat:{...c.chat,type:'group'}}),false);
+  assert.strictEqual(stats.recordStart({...c,from:{...c.from,is_bot:true}}),false);
+  let next=0;
+  stats.startMiddleware()(c,()=>next++);
+  assert.strictEqual(next,1);
+  const invalid={...c,chat:{id:null,type:'private'},message:{...c.message,message_id:2}};
+  stats.startMiddleware()(invalid,()=>next++);
+  assert.strictEqual(next,2);
+});
+
+test('CMS hiển thị báo cáo Start theo ngày cho chủ shop, giữ bộ lọc và không hiện cho nhân viên', async () => {
+  const r=await owner.get('/?days=14');
+  assert.strictEqual(r.status,200);
+  for(const s of ['Lượt Start bot theo ngày','Khách Start duy nhất','Khách mới','Theo giờ Việt Nam','?days=30#thong-ke-start']) assert.ok(r.text.includes(s),s);
+  assert.ok(!(await staff.get('/')).text.includes('Lượt Start bot theo ngày'));
 });

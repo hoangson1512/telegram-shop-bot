@@ -29,7 +29,8 @@ function failureText(error) {
     return 'Chưa xác nhận được kết quả gửi. Kiểm tra Telegram trước khi gửi lại.';
 }
 
-async function sendPreview(bot, recipient, kind, lang, product) {
+async function sendPreview(bot, recipient, kind, lang, product, reportText) {
+    if (kind === 'report') return bot.telegram.sendMessage(recipient.id, reportText, {parse_mode:'HTML'});
     const prefix = lang === 'zh' ? '🧪 测试消息（KIỂM THỬ）\n\n' : '🧪 KIỂM THỬ BOT\n\n';
     const inert = { inline_keyboard: [[{ text: lang === 'zh' ? '测试按钮' : 'Nút kiểm thử', callback_data: 'testpreview_' + lang }]] };
     if (kind === 'menu') {
@@ -63,14 +64,14 @@ module.exports = function registerBotTest(app, { bot } = {}) {
         attempts.set(formToken, { session: req.sessionToken, expires: Date.now() + 10 * 60000, state: 'ready' });
         return res.status(status).render('bot-test', {
             title: 'Kiểm thử bot', recipients: recipients(), products: products.getAll(),
-            formToken, form: {}, result: null, error: null, ...extra,
+            formToken, reportFields: require('../../services/reportService').previewFields, form: {}, result: null, error: null, ...extra,
         });
     };
 
     app.get('/bot-test', ownerOnly, wrap(async (req, res) => {
         const attempt = attempts.get(req.query.result);
         const result = attempt?.session === req.sessionToken ? attempt.result : null;
-        return render(req, res, { result });
+        return render(req, res, { result, form: req.query.kind === 'report' ? {kind:'report'} : {} });
     }));
 
     app.post('/bot-test/send', ownerOnly, wrap(async (req, res) => {
@@ -81,9 +82,9 @@ module.exports = function registerBotTest(app, { bot } = {}) {
         }
         // Đánh dấu trước khi gọi Telegram để hai lần bấm chỉ gửi một tin.
         if (attempt.state !== 'ready') return res.redirect(303, '/bot-test?result=' + input.form_token);
-        let recipient, product;
+        let recipient, product, reportText;
         try {
-            if (!['menu', 'product', 'support'].includes(input.kind)) throw new Error('Chọn chức năng cần kiểm thử.');
+            if (!['menu', 'product', 'support', 'report'].includes(input.kind)) throw new Error('Chọn chức năng cần kiểm thử.');
             if (!['vi', 'zh'].includes(input.lang)) throw new Error('Chọn tiếng Việt hoặc tiếng Trung.');
             recipient = input.recipient === 'custom'
                 ? { name: 'Telegram ID nhập tay', id: String(input.telegram_id || '').trim() }
@@ -96,6 +97,7 @@ module.exports = function registerBotTest(app, { bot } = {}) {
                 name: 'Sản phẩm mẫu', name_zh: '示例商品', price: 30000, price_usdt_zh: 150, stock_count: 5, type: 'Account',
             };
             if (input.kind === 'product' && (!product || !/^\d*$/.test(input.product_id || ''))) throw new Error('Chọn sản phẩm hợp lệ.');
+            if (input.kind === 'report') reportText = require('../../services/reportService').buildPreview(input, input.lang);
         } catch (error) {
             return render(req, res, { error: error.message, form: input }, 400);
         }
@@ -109,7 +111,7 @@ module.exports = function registerBotTest(app, { bot } = {}) {
                     throw Object.assign(new Error('Liên hệ đã thay đổi'), { userMessage: 'Liên hệ Telegram đã thay đổi. Hãy nhập đúng Telegram ID nhận thử.' });
                 }
             }
-            const sent = await sendPreview(sender, recipient, input.kind, input.lang, product);
+            const sent = await sendPreview(sender, recipient, input.kind, input.lang, product, reportText);
             result.ok = true;
             result.message = 'Telegram đã chấp nhận gửi tin kiểm thử.';
             result.messageId = sent?.message_id;

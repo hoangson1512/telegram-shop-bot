@@ -20,7 +20,7 @@ function req(port, method, p, { body, host } = {}) {
     const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: {
       Host: host || `127.0.0.1:${port}`,
       ...(data ? { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(data) } : {}),
-    } }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => resolve({ status: res.statusCode, text: t })); });
+    } }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => resolve({ status: res.statusCode, text: t, headers:res.headers })); });
     r.on('error', reject);
     if (data) r.write(data);
     r.end();
@@ -96,6 +96,91 @@ test('bot đọc file cất trước, .env cũ sau, không ghi đè biến đã 
   assert.strictEqual(process.env.K_A, 'tu-file-cat');
   assert.strictEqual(process.env.K_B, 'chi-co-o-env-cu');
   assert.strictEqual(process.env.K_C, 'co-san');
+});
+
+test('lấy ID bot mới: liên kết Start riêng, chỉ chat riêng đúng phiên, chưa lưu cấu hình', async () => {
+  const NEW_TOKEN='987654321:'+'B'.repeat(35);
+  let updates=[], meCalls=0, reads=0, saved=0;
+  const before=fs.readFileSync(secret,'utf8');
+  const s=createSetupServer({secret,project,
+    getMe:async token=>{assert.strictEqual(token,NEW_TOKEN);meCalls++;return {username:'aiera_test_bot'};},
+    getWebhookInfo:async()=>({url:''}), getUpdates:async()=>{reads++;return updates;},
+    syncAdmin:()=>saved++,onDone:()=>saved++,
+  });
+  await new Promise(r=>s.server.listen(0,'127.0.0.1',r));
+  const port=s.server.address().port;
+  const lookup=(extra={})=>req(port,'POST','/'+s.key,{body:{key:s.key,action:'lookup_id',bot_token:NEW_TOKEN,...extra}});
+  try {
+    const page=await req(port,'GET','/'+s.key);
+    assert.ok(page.text.includes('Lấy ID từ bot mới') && page.text.includes('type="button" id="lookup-id"'));
+    assert.ok(page.text.includes('script nonce='));
+    assert.ok(page.headers['content-security-policy'].includes('connect-src \'self\''));
+    new (require('vm').Script)(page.text.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+    assert.strictEqual((await lookup({key:'wrong'})).status,403);
+    assert.strictEqual(meCalls,0);
+    assert.strictEqual((await lookup({bot_token:'bad'})).status,400);
+    const initial=await lookup();
+    const data=JSON.parse(initial.text);
+    assert.strictEqual(initial.status,200);
+    assert.ok(data.botUrl.startsWith('https://t.me/aiera_test_bot?start=setup_'));
+    const challenge=new URL(data.botUrl).searchParams.get('start');
+    const msg=(id,text,chat='private')=>({message:{from:{id},chat:{id,type:chat},text}});
+    updates=[msg(123,'/start'),msg(234,'/start setup_wrong'),msg(345,'/start '+challenge,'group')];
+    assert.ok(!JSON.parse((await lookup()).text).adminId,'không lấy nhầm chat khác hay lệnh Start cũ');
+    updates.push(msg(777,'/start '+challenge));
+    const result=await lookup();
+    assert.strictEqual(JSON.parse(result.text).adminId,'777');
+    assert.ok(!result.text.includes(NEW_TOKEN));
+    assert.strictEqual(saved,0);
+    assert.strictEqual(fs.readFileSync(secret,'utf8'),before);
+    updates.push(msg(888,'/start '+challenge));
+    assert.strictEqual((await lookup()).status,409,'nhiều người thì không tự chọn admin');
+    assert.ok(reads>0);
+  } finally { await new Promise(r=>s.server.close(r)); }
+});
+
+test('lấy ID: chặn token đã lưu, webhook, lỗi polling, không tiết lộ lỗi chứa token', async () => {
+  const NEW_TOKEN='987654321:'+'C'.repeat(35);
+  let reads=0, webhook={url:'https://example.com/hook'}, failure;
+  const s=createSetupServer({secret,project,getMe:async()=>({username:'aiera_test_bot'}),
+    getWebhookInfo:async()=>webhook,getUpdates:async()=>{reads++;throw Object.assign(new Error(NEW_TOKEN),{code:failure});},syncAdmin:()=>{},
+  });
+  await new Promise(r=>s.server.listen(0,'127.0.0.1',r));
+  const port=s.server.address().port;
+  const lookup=token=>req(port,'POST','/'+s.key,{body:{key:s.key,action:'lookup_id',bot_token:token}});
+  try {
+    assert.strictEqual((await lookup(TOKEN)).status,400);
+    assert.strictEqual(reads,0);
+    assert.strictEqual((await lookup(NEW_TOKEN)).status,409);
+    assert.strictEqual(reads,0,'không đọc tin khi bot dùng webhook');
+    webhook={url:''};
+    for(const code of [401,409,500]) {
+      failure=code;const result=await lookup(NEW_TOKEN);
+      assert.strictEqual(result.status,400);
+      assert.ok(!result.text.includes(NEW_TOKEN));
+    }
+  } finally { await new Promise(r=>s.server.close(r)); }
+});
+
+test('đọc Telegram chỉ dùng getMe/getWebhookInfo/getUpdates, không xác nhận hay xóa tin', async () => {
+  const oldFetch=global.fetch, calls=[];
+  const token='987654321:'+'D'.repeat(35);
+  global.fetch=async(url,options)=>{
+    const method=new URL(url).pathname.split('/').pop();
+    calls.push({method,options});
+    const result=method==='getMe'?{username:'aiera_test_bot'}:method==='getWebhookInfo'?{url:''}:[];
+    return {ok:true,status:200,json:async()=>({ok:true,result})};
+  };
+  const s=createSetupServer({secret,project,syncAdmin:()=>{}});
+  await new Promise(r=>s.server.listen(0,'127.0.0.1',r));
+  try {
+    const r=await req(s.server.address().port,'POST','/'+s.key,{body:{key:s.key,action:'lookup_id',bot_token:token}});
+    assert.strictEqual(r.status,200);
+    assert.deepStrictEqual(calls.map(c=>c.method),['getMe','getWebhookInfo','getUpdates']);
+    assert.deepStrictEqual(JSON.parse(calls[2].options.body),{timeout:0,limit:100});
+    assert.strictEqual(calls[2].options.redirect,'error');
+    assert.ok(calls[2].options.signal);
+  } finally { global.fetch=oldFetch; await new Promise(r=>s.server.close(r)); }
 });
 
 

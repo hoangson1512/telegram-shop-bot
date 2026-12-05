@@ -46,6 +46,7 @@ module.exports = function registerDashboard(app) {
             status: { ...s, uptimeText: formatUptime(s.uptimeSec) },
             // Chỉ chủ shop: biểu đồ doanh thu, đơn gần đây (có tiền), khách giá trị cao
             days,
+            startStats: isOwner ? stats.dailyStarts(days) : null,
             chart: isOwner ? buildChart(stats.dailyRevenue(days)) : null,
             recent: isOwner ? orderService.search({ status: 'all', pageSize: 8 }).rows : [],
             topCustomers: isOwner ? stats.topCustomers(5) : [],

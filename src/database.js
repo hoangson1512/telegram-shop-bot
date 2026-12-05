@@ -14,6 +14,15 @@ db.pragma('busy_timeout = 5000');
 
 // Create tables
 db.exec(`
+  CREATE TABLE IF NOT EXISTS bot_start_events (
+    chat_id INTEGER NOT NULL,
+    message_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    occurred_at INTEGER NOT NULL,
+    PRIMARY KEY (chat_id, message_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_bot_start_time ON bot_start_events(occurred_at);
+
   CREATE TABLE IF NOT EXISTS users (
     telegram_id INTEGER PRIMARY KEY,
     username TEXT,
