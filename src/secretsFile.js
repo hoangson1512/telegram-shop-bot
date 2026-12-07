@@ -6,7 +6,7 @@
  * File được khóa quyền: chỉ tài khoản Windows hiện tại đọc được.
  *
  * Bot đọc file cất trước, rồi mới đến file .env cũ trong thư mục bot (nếu còn), không ghi đè lẫn nhau.
- * Đổi chỗ cất (dùng cho test / VPS): biến môi trường BOT_ENV_FILE.
+ * Đổi chỗ cất: biến môi trường BOT_ENV_FILE hoặc file .env chỉ định BOT_ENV_FILE của riêng thư mục source.
  */
 const fs = require('fs');
 const os = require('os');
@@ -14,8 +14,15 @@ const path = require('path');
 
 const PROJECT_ENV = path.join(__dirname, '..', '.env');
 
-function secretPath() {
+function selectedProfile() {
     if (process.env.BOT_ENV_FILE) return process.env.BOT_ENV_FILE;
+    // Chỉ đọc đường dẫn profile tại đây, không ghép token/Gmail trong .env với file dùng chung.
+    return readFile(PROJECT_ENV).BOT_ENV_FILE || '';
+}
+
+function secretPath() {
+    const profile = selectedProfile();
+    if (profile) return profile;
     if (process.platform === 'win32' && process.env.APPDATA) return path.join(process.env.APPDATA, 'ShopBot', 'bot.env');
     return path.join(os.homedir(), '.config', 'shop-bot', 'bot.env');
 }
@@ -37,12 +44,15 @@ function parse(text) {
 }
 
 const readFile = (file) => (file && fs.existsSync(file) ? parse(fs.readFileSync(file, 'utf8')) : {});
-const projectPath = () => process.env.BOT_ENV_FILE ? null : PROJECT_ENV;
+const projectPath = () => selectedProfile() ? null : PROJECT_ENV;
 
 /** Nạp vào process.env: file cất trước, .env trong thư mục bot sau; biến đã có sẵn không bị ghi đè. */
 function load({ secret = secretPath(), project = projectPath() } = {}) {
-    if (process.env.BOT_ENV_FILE && secret === secretPath() && !fs.existsSync(secret)) {
-        throw new Error('Không tìm thấy file BOT_ENV_FILE của shop. Kiểm tra đường dẫn cấu hình trước khi chạy.');
+    const profile = selectedProfile();
+    if (profile && secret === secretPath()) {
+        if (!path.isAbsolute(profile)) throw new Error('BOT_ENV_FILE phải là đường dẫn tuyệt đối của riêng shop.');
+        if (!fs.existsSync(secret)) throw new Error('Không tìm thấy file BOT_ENV_FILE của shop. Kiểm tra đường dẫn cấu hình trước khi chạy.');
+        process.env.BOT_ENV_FILE = profile;
     }
     for (const file of [secret, project]) {
         for (const [k, v] of Object.entries(readFile(file))) {
