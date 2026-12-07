@@ -14,6 +14,37 @@ const { createSetupServer } = require('../scripts/setup');
 
 const TOKEN = '123456789:' + 'A'.repeat(35);
 
+test('profile trong .env của source không ghép token hoặc Gmail của shop khác', () => {
+  const vm=require('vm');
+  const root=fs.mkdtempSync(path.join(tmp,'isolated-source-'));
+  const own=path.join(root,'pikapu.env'),other=path.join(root,'aiera.env');
+  fs.writeFileSync(own,'BOT_TOKEN=fake-pikapu-token\nGMAIL_USER=fake-pikapu@example.test\n');
+  fs.writeFileSync(other,'BOT_TOKEN=fake-aiera-token\nGMAIL_USER=fake-aiera@example.test\nGMAIL_APP_PASSWORD=must-not-inherit\n');
+  fs.writeFileSync(path.join(root,'.env'),'BOT_ENV_FILE='+own+'\nBOT_TOKEN=must-not-use-project-token\n');
+  const sharedDir=path.join(root,'ShopBot');fs.mkdirSync(sharedDir);
+  fs.copyFileSync(other,path.join(sharedDir,'bot.env'));
+  const env={APPDATA:root},module={exports:{}};
+  const mockProcess={env,platform:'win32'};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/secretsFile.js'),'utf8'),{
+    require,__dirname:path.join(root,'src'),module,process:mockProcess,
+  });
+  const isolated=module.exports;
+  assert.strictEqual(isolated.secretPath(),own);
+  assert.strictEqual(isolated.projectPath(),null);
+  isolated.load();
+  assert.strictEqual(env.BOT_TOKEN,'fake-pikapu-token');
+  assert.strictEqual(env.GMAIL_USER,'fake-pikapu@example.test');
+  assert.strictEqual(env.GMAIL_APP_PASSWORD,undefined);
+  assert.strictEqual(env.BOT_ENV_FILE,own);
+  delete env.BOT_ENV_FILE;
+  fs.writeFileSync(path.join(root,'.env'),'BOT_ENV_FILE='+path.join(root,'missing.env')+'\n');
+  assert.throws(()=>isolated.load(),/Không tìm thấy file BOT_ENV_FILE/);
+  fs.writeFileSync(path.join(root,'.env'),'BOT_ENV_FILE=relative.env\n');
+  assert.throws(()=>isolated.load(),/đường dẫn tuyệt đối/);
+  env.BOT_ENV_FILE=other;
+  assert.strictEqual(isolated.secretPath(),other,'profile chỉ định trực tiếp luôn được ưu tiên');
+});
+
 function req(port, method, p, { body, host } = {}) {
   return new Promise((resolve, reject) => {
     const data = body ? new URLSearchParams(body).toString() : null;
