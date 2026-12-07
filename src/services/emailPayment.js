@@ -503,7 +503,7 @@ function start(bot, { poll = pollOnce } = {}) {
     let running = false;
     let lastNote = null;
 
-    const tick = async () => {
+    const tickCore = async () => {
         if (running) return;
         const missing = missingConfig();
         if (missing) {
@@ -529,6 +529,7 @@ function start(bot, { poll = pollOnce } = {}) {
         }
     };
 
+    const tick = () => require('./aieraUpdate').gate.run(tickCore);
     // Hẹn lần đọc kế tiếp theo tốc độ hiện tại (đổi tốc độ trên CMS có hiệu lực từ lần sau)
     let timer = null;
     let stopped = false;

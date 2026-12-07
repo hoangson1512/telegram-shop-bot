@@ -34,6 +34,12 @@ function createApp({ bot, mount } = {}) {
     app.set('views', path.join(__dirname, 'views'));
     app.locals.bot = bot;
     Object.assign(app.locals, require('./viewHelpers'));
+    app.get('/healthz', (req,res) => {
+        const ready = bot?.shopReady === true;
+        res.setHeader('Cache-Control','no-store');
+        res.status(ready ? 200 : 503).json({ready,pid:process.pid,...require('../services/aieraUpdate').gate.status()});
+    });
+    app.use(require('../services/aieraUpdate').httpMiddleware);
     // Đổi mỗi lần khởi động để trình duyệt tải CSS/JS mới sau khi cập nhật
     app.locals.assetVersion = Date.now().toString(36);
 

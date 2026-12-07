@@ -15,6 +15,15 @@ module.exports = function registerBotOptions(app, { bot } = {}) {
     const getBot = (req) => bot || req.app.locals.bot;
     const fail = (req, res, error) => view.render(req, res, 400, { error });
 
+    app.post('/settings/aiera-update', ownerOnly, wrap(async (req,res) => {
+        const {confirmIdentity, WRONG} = require('../confirmIdentity');
+        if (!(await confirmIdentity(req))) return fail(req,res,WRONG);
+        try { await require('../../services/aieraUpdate').request(); }
+        catch(error) { return fail(req,res,error.message); }
+        audit.log(req.user,'yeu-cau-cap-nhat-aiera',{});
+        return res.redirect(303,'/settings#phien-ban');
+    }));
+
     app.post('/settings/bot-options', ownerOnly, wrap(async (req, res) => {
         const poll = String(req.body.email_poll_seconds || '').trim();
         const seconds = /^\d+$/.test(poll) ? parseInt(poll, 10) : NaN;

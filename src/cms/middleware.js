@@ -174,7 +174,13 @@ const loginLimiter = {
 /** Bọc handler async: lỗi → trang lỗi chung, không làm sập bot. */
 function wrap(handler) {
     return (req, res, next) => {
-        Promise.resolve().then(() => handler(req, res, next)).catch(next);
+        Promise.resolve().then(async () => {
+            if (['GET','HEAD'].includes(req.method)) return handler(req,res,next);
+            const skipped = Symbol('paused');
+            const result = await require('../services/aieraUpdate').gate.run(() => handler(req,res,next), skipped);
+            if (result === skipped) return res.status(503).send('Đang chuyển phiên bản Aiera. Vui lòng thử lại sau.');
+            return result;
+        }).catch(next);
     };
 }
 

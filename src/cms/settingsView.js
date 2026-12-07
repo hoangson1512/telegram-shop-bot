@@ -41,6 +41,7 @@ function build(req, { error = null, values = null, emailTest = null } = {}) {
         maintenance: settings.isMaintenance(),
         backupEnabled: !!config.BACKUP.PASSPHRASE,
         release: require('../services/releaseService').status(),
+        aieraUpdate: require('../services/aieraUpdate').status(),
         cfg: {
             botName: settings.get('bot_name', ''),
             botUsername: settings.get('bot_username', ''),

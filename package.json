@@ -22,7 +22,7 @@
         "telegraf": "^4.16.3"
     },
     "allowScripts": {
-        "better-sqlite3@11.10.0": true
+        "better-sqlite3@13.0.3": true
     },
     "devDependencies": {
         "jsqr": "^1.4.0",

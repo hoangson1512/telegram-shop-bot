@@ -25,6 +25,8 @@ require('./singleInstance').acquire().then((lock) => {
 
 function main() {
 const bot = new Telegraf(config.BOT_TOKEN);
+bot.shopReady = false;
+bot.use(require('./services/aieraUpdate').botMiddleware());
 
 // Enable session for admin stock input
 bot.use(session());
@@ -84,6 +86,7 @@ function launchBot() {
     launchAttempt++;
     bot.launch(() => {
         launchAttempt = 0;
+        bot.shopReady = true;
         // Nhớ tên + username của bot: tên shop mặc định (khi chủ shop chưa đặt) và hiện trên trang quản lý
         try {
             const settings = require('./services/settingsService');

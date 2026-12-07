@@ -696,9 +696,9 @@ async function afterSync(bot, results) {
 function start(bot) {
     const minutes = Math.max(2, parseInt(require('./settingsService').get('supplier_sync_minutes', '5'), 10) || 5);
     // Đồng bộ xong: nguồn có hàng lại → tự giao các đơn đặt trước, rồi báo "hàng về" lên kênh
-    const run = () => syncAll()
+    const run = () => require('./aieraUpdate').gate.run(() => syncAll()
         .then((results) => afterSync(bot, results))
-        .catch((e) => console.error('🔗 Lỗi đồng bộ nguồn sỉ:', e.message));
+        .catch((e) => console.error('🔗 Lỗi đồng bộ nguồn sỉ:', e.message)));
     setTimeout(run, 15000);
     setInterval(run, minutes * 60 * 1000);
     const n = db.prepare('SELECT COUNT(*) AS c FROM suppliers WHERE active = 1').get().c;

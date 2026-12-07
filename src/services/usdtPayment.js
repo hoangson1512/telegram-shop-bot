@@ -181,7 +181,7 @@ let polling = false;
 async function poll(bot) {
     if (polling) return { delivered: 0, unmatched: 0 };
     polling = true;
-    try { return await pollOnce(bot); } finally { polling = false; }
+    try { return await require('./aieraUpdate').gate.run(() => pollOnce(bot), {delivered:0,unmatched:0}); } finally { polling = false; }
 }
 
 async function pollOnce(bot) {
