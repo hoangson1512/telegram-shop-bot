@@ -1,7 +1,7 @@
 const fs = require('fs');
 const { execFile } = require('child_process');
 const STATE_FILE = '/var/lib/aiera-updater/status.json';
-const BUSY = ['preparing', 'draining', 'switching', 'checking', 'rollback'];
+const BUSY = ['preparing', 'notifying', 'draining', 'switching', 'checking', 'rollback', 'announcing'];
 const PAUSED = ['draining', 'switching', 'checking', 'rollback'];
 const enabled = () => process.platform === 'linux' && process.env.AIERA_CMS_UPDATE === '1' && process.env.BOT_ENV_FILE === '/etc/shop-bot/aiera.env';
 
@@ -26,12 +26,16 @@ function createGate(isEnabled = enabled, read = readState) {
 const gate = createGate();
 function status() {
     const state = enabled() ? readState() : {phase:'disabled'};
-    const phases = {idle:'Sẵn sàng',preparing:'Đang sao lưu và chuẩn bị bản mới',draining:'Đang chờ tác vụ hoàn tất',switching:'Đang chuyển phiên bản',checking:'Đang kiểm tra bot và CMS',rollback:'Đang quay lại code cũ',done:'Cập nhật thành công',unchanged:'Đang dùng bản mới nhất',failed:'Cập nhật chưa thành công; xem trạng thái dịch vụ trên VPS',disabled:'Chưa cài bộ cập nhật riêng cho VPS Aiera',unavailable:'Chưa đọc được trạng thái cập nhật'};
+    const phases = {idle:'Sẵn sàng',preparing:'Đang sao lưu và chuẩn bị bản mới',notifying:'Đang thông báo trước cập nhật tới toàn bộ khách',draining:'Đang chờ tác vụ hoàn tất',switching:'Đang chuyển phiên bản',checking:'Đang kiểm tra bot và CMS',rollback:'Đang quay lại code cũ',announcing:'Bot đã hoạt động lại, đang thông báo tới khách',done:'Cập nhật thành công',unchanged:'Đang dùng bản mới nhất',failed:'Cập nhật chưa thành công; xem trạng thái dịch vụ trên VPS',disabled:'Chưa cài bộ cập nhật riêng cho VPS Aiera',unavailable:'Chưa đọc được trạng thái cập nhật'};
     return {enabled:enabled(), phase:state.phase, label:phases[state.phase] || 'Chưa rõ trạng thái',
         busy:state.blocked === true || requester.busy() || BUSY.includes(state.phase),
         commit:/^[a-f0-9]{40}$/.test(state.commit || '') ? state.commit.slice(0,12) : '',
         updatedAt:typeof state.updatedAt === 'string' ? state.updatedAt : '',
-        rollbackOk:state.rollbackOk === true};
+        rollbackOk:state.rollbackOk === true,noticeError:state.noticeError===true,
+        notices:['beforeNotice','afterNotice','rollbackNotice'].flatMap(key=>{
+            const n=state[key];if(!n)return [];
+            return [{stage:key,sent:Number(n.sent)||0,blocked:Number(n.blocked)||0,unknown:Number(n.unknown)||0,failed:Number(n.failed)||0}];
+        })};
 }
 function createRequester(getStatus, launch, now = Date.now) {
     let requesting=false, acceptedUntil=0;

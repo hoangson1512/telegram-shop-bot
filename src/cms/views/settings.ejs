@@ -34,6 +34,9 @@
     <p><%= aieraUpdate.label %><%= aieraUpdate.commit ? ' · Commit ' + aieraUpdate.commit : '' %></p>
     <% if (aieraUpdate.updatedAt) { %><p class="muted small">Trạng thái lúc <%= aieraUpdate.updatedAt %>. Tải lại trang để xem kết quả.</p><% } %>
     <% if (aieraUpdate.rollbackOk) { %><p>Code cũ vẫn hoạt động. Database không được ghi đè bằng backup.</p><% } %>
+    <p class="muted small">Gửi thông báo Việt/Trung cho toàn bộ khách đã lưu trước khi tạm ngưng và sau khi bot kiểm tra hoạt động tốt. Tin đã gửi hoặc chưa rõ kết quả không tự gửi lại để tránh trùng.</p>
+    <% if (aieraUpdate.noticeError) { %><p class="alert alert-warn">Có lỗi gửi thông báo tới khách. Trạng thái cập nhật code được hiển thị riêng ở trên.</p><% } %>
+    <% (aieraUpdate.notices || []).forEach(function(n) { %><p class="muted small"><%= n.stage === 'beforeNotice' ? 'Trước cập nhật' : n.stage === 'afterNotice' ? 'Sau cập nhật' : 'Hoạt động lại bằng code cũ' %>: đã gửi <%= n.sent %> · chặn bot <%= n.blocked %> · lỗi <%= n.failed %> · chưa rõ <%= n.unknown %>.</p><% }); %>
     <p class="muted small">Chuẩn bị bản mới khi bot còn chạy; trước khi chuyển sẽ tạm ngưng thao tác mới, chờ tác vụ đang xử lý và sao lưu mã hóa. Bot/CMS gián đoạn ngắn khi khởi động lại. Giữ nguyên cấu hình, dữ liệu và chỉ cập nhật dịch vụ Aiera.</p>
     <% if (aieraUpdate.enabled && !aieraUpdate.busy && aieraUpdate.phase !== 'unavailable') { %>
     <form method="post" action="/settings/aiera-update" data-confirm="Sao lưu và cập nhật riêng Aiera từ shop-aiera? Bot và CMS sẽ gián đoạn ngắn khi chuyển phiên bản.">

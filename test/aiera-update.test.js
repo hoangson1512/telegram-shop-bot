@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
 process.env.DB_PATH=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'aiera-update-')),'test.db');
 process.env.BOT_TOKEN='fake';process.env.ADMIN_ID='111';process.env.SEED_SAMPLE='0';
-const {runUpdate,backupDatabase}=require('../scripts/aiera-update');
+const {runUpdate,backupDatabase,createNoticeStore,broadcastUpdateNotice,NOTICE_TEXT}=require('../scripts/aiera-update');
 const update=require('../src/services/aieraUpdate');
 const db=require('../src/database');
 const staff=require('../src/services/staffService');
@@ -25,13 +25,14 @@ function fake(failAt) {
         if(name==='start')running=true;
     };
     io.state=async state=>states.push(state);
+    io.notify=async(stage)=>{calls.push('notify:'+stage);return {sent:3,blocked:0,unknown:0,failed:0};};
     return {io,calls,states,business,backups,get source(){return source;},get running(){return running;}};
 }
 test('chuẩn bị khi bot còn chạy, chờ tác vụ, backup cuối trước chuyển, giữ đơn/ví/cấu hình', async()=>{
     const f=fake();const before=JSON.stringify(f.business);
     await runUpdate(f.io);
-    assert.deepEqual(f.calls,['lock','verify','backup','prepare','idle','stop','backup','switch','start','healthy','unlock']);
-    assert.deepEqual(f.states.map(s=>s.phase),['preparing','draining','switching','checking','done']);
+    assert.deepEqual(f.calls,['lock','verify','backup','prepare','notify:before','idle','stop','backup','switch','start','healthy','notify:after','unlock']);
+    assert.deepEqual(f.states.map(s=>s.phase),['preparing','notifying','draining','switching','checking','announcing','done']);
     assert.equal(JSON.stringify(f.business),before);assert.equal(f.backups.length,2);
     assert.equal(f.running,true);assert.equal(f.source,'new');
 });
@@ -164,4 +165,69 @@ test('backup SQLite thật trên dữ liệu giả giữ đơn chờ, số dư v
     const unchanged=new DB(database,{readonly:true});assert.ok(unchanged.serialize().equals(before));unchanged.close();
     assert.ok(!fs.readdirSync(directory).some(name=>name.startsWith('.update-')),'không để lại snapshot chưa mã hóa');
     await assert.rejects(backupDatabase({DB,crypto,database,directory,pass:''}),/mật khẩu/);
+});
+
+test('gửi trước/sau tới toàn bộ khách Việt–Trung, lưu chống trùng qua lần mở lại ledger',async()=>{
+    const DB=require('better-sqlite3');
+    const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'aiera-notices-')),'notices.db');
+    let store=createNoticeStore(DB,file);
+    const customers=[{telegram_id:1,language:'vi'},{telegram_id:2,language:'zh'},{telegram_id:3,language:null},{telegram_id:1,language:'zh'},{telegram_id:-100,language:'vi'}];
+    const sent=[],sleep=async()=>{};
+    const send=async(id,text)=>{sent.push({id,text});return {kind:'sent',messageId:sent.length};};
+    const result=await broadcastUpdateNotice({campaign:SHA,stage:'before',customers,store,send,sleep});
+    assert.deepEqual(result,{sent:3,blocked:0,unknown:0,failed:0});
+    assert.deepEqual(sent.map(r=>r.id),[1,2,3]);
+    assert.equal(sent[0].text,NOTICE_TEXT.before.vi);assert.equal(sent[1].text,NOTICE_TEXT.before.zh);assert.equal(sent[2].text,NOTICE_TEXT.before.vi);
+    store.close();store=createNoticeStore(DB,file);
+    try {
+        await broadcastUpdateNotice({campaign:SHA,stage:'before',customers,store,send,sleep});assert.equal(sent.length,3);
+        await broadcastUpdateNotice({campaign:SHA,stage:'after',customers,store,send,sleep});assert.equal(sent.length,6);
+        assert.equal(sent[4].text,NOTICE_TEXT.after.zh);
+        await broadcastUpdateNotice({campaign:SHA,stage:'after',customers,store,send,sleep});assert.equal(sent.length,6);
+        await broadcastUpdateNotice({campaign:'b'.repeat(40),stage:'before',customers,store,send,sleep});assert.equal(sent.length,9,'đợt cập nhật mới được thông báo riêng');
+    } finally {store.close();}
+});
+
+test('khách chặn bot, timeout, gửi dở khi crash không bị gửi lại; 429 chờ rồi thử đúng người',async()=>{
+    const DB=require('better-sqlite3'),file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'aiera-rate-')),'notices.db');
+    const store=createNoticeStore(DB,file),calls=[],waits=[];let attempts=0;
+    const customers=[1,2,3,4].map(telegram_id=>({telegram_id,language:'vi'}));
+    store.put(SHA,'before',4,'sending'); // Telegram có thể đã nhận trước khi tiến trình cũ thoát.
+    const send=async(id)=>{
+        calls.push(id);
+        if(id===1)return {kind:'blocked'};
+        if(id===2)throw Error('network timeout');
+        if(++attempts===1)return {kind:'retry',retryAfter:2};
+        return {kind:'sent',messageId:123};
+    };
+    try {
+        const result=await broadcastUpdateNotice({campaign:SHA,stage:'before',customers,store,send,sleep:async ms=>waits.push(ms)});
+        assert.deepEqual(result,{sent:1,blocked:1,unknown:2,failed:0});
+        assert.deepEqual(calls,[1,2,3,3]);assert.ok(waits.includes(2000));
+        const count=calls.length;
+        await broadcastUpdateNotice({campaign:SHA,stage:'before',customers,store,send,sleep:async()=>{}});
+        assert.equal(calls.length,count,'không thử lại các trường hợp có nguy cơ gửi trùng');
+    } finally {store.close();}
+});
+
+test('thông báo sau chỉ gửi khi bot khỏe; lỗi gửi sau không dừng/rollback bot đã mở lại',async()=>{
+    const failed=fake('healthy');await assert.rejects(runUpdate(failed.io));
+    assert.ok(failed.calls.includes('notify:before'));assert.ok(!failed.calls.includes('notify:after'));
+    assert.ok(failed.calls.includes('notify:rollback'));assert.equal(failed.running,true);
+    const good=fake();good.io.notify=async(stage)=>{good.calls.push('notify:'+stage);if(stage==='after')throw Error('Telegram down');return {sent:2};};
+    await runUpdate(good.io);assert.equal(good.source,'new');assert.equal(good.running,true);
+    assert.equal(good.states.at(-1).phase,'done');assert.equal(good.states.at(-1).noticeError,true);
+    assert.equal(good.calls.filter(c=>c==='stop').length,1);assert.ok(!good.calls.includes('rollback'));
+    const unchanged=fake();unchanged.io.prepare=async()=>({commit:SHA,unchanged:true});await runUpdate(unchanged.io);
+    assert.ok(!unchanged.calls.some(c=>c.startsWith('notify:')),'không thông báo khi không có bản mới');
+});
+
+test('không báo cập nhật thành công nếu bot chưa hồi phục; lỗi ledger sau mở lại không rollback code',async()=>{
+    const bad=fake();bad.io.healthy=async()=>{throw Error('not ready');};await assert.rejects(runUpdate(bad.io));
+    assert.ok(!bad.calls.includes('notify:after'));assert.ok(!bad.calls.includes('notify:rollback'));
+    assert.equal(bad.states.at(-1).blocked,true);
+    const healthy=fake(), save=healthy.io.state;let fail=true;
+    healthy.io.state=async state=>{if(state.phase==='done'&&fail){fail=false;throw Error('disk full');}await save(state);};
+    await assert.rejects(runUpdate(healthy.io));
+    assert.equal(healthy.source,'new');assert.equal(healthy.running,true);assert.ok(!healthy.calls.includes('rollback'));
 });

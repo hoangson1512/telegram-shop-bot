@@ -27,7 +27,7 @@ Type=oneshot
 User=root
 Environment=HOME=/root
 ExecStart=/usr/bin/node /usr/local/lib/aiera-updater/update.cjs
-TimeoutStartSec=20min
+TimeoutStartSec=2h
 UMask=0077
 EOF
 cat > /etc/polkit-1/rules.d/49-aiera-updater.rules <<'EOF'
