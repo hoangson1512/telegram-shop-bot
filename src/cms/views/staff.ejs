@@ -32,13 +32,13 @@
 </div>
 
 <div class="table-wrap">
-  <table>
+  <table class="staff-table">
     <thead><tr><th>Tài khoản</th><th>Cấp</th><th>Trạng thái</th><th>Tên / ID Telegram</th><th>Đổi mật khẩu</th><th>Thao tác</th></tr></thead>
     <tbody>
     <% staff.forEach(function (s) { %>
       <tr>
-        <td><div class="cell-title"><%= s.username %></div><div class="cell-sub">Tạo <%= dt(s.created_at) %></div></td>
-        <td>
+        <td data-label="Tài khoản"><div class="cell-title"><%= s.username %></div><div class="cell-sub">Tạo <%= dt(s.created_at) %></div></td>
+        <td data-label="Cấp">
           <form method="post" action="/staff/<%= s.id %>/role" class="inline" data-confirm="Đổi cấp tài khoản này? Chủ shop xem được doanh thu, nội dung kho và quản lý nhân viên.">
             <input type="hidden" name="_csrf" value="<%= csrf %>">
             <input type="hidden" name="role" value="<%= s.role === 'owner' ? 'staff' : 'owner' %>">
@@ -46,8 +46,8 @@
             <button class="btn btn-sm btn-ghost" type="submit"><%= s.role === 'owner' ? 'Hạ xuống nhân viên' : 'Nâng lên chủ shop' %></button>
           </form>
         </td>
-        <td><span class="chip <%= s.active ? 'chip-ok' : 'chip-bad' %>"><%= s.active ? 'Hoạt động' : 'Đã khóa' %></span></td>
-        <td>
+        <td data-label="Trạng thái"><span class="chip <%= s.active ? 'chip-ok' : 'chip-bad' %>"><%= s.active ? 'Hoạt động' : 'Đã khóa' %></span></td>
+        <td data-label="Tên / ID Telegram">
           <form method="post" action="/staff/<%= s.id %>" class="toolbar">
             <input type="hidden" name="_csrf" value="<%= csrf %>">
             <input name="name" maxlength="60" value="<%= s.name || '' %>" placeholder="Tên">
@@ -55,14 +55,14 @@
             <button class="btn btn-sm" type="submit">Lưu</button>
           </form>
         </td>
-        <td>
+        <td data-label="Đổi mật khẩu">
           <form method="post" action="/staff/<%= s.id %>/password" class="toolbar">
             <input type="hidden" name="_csrf" value="<%= csrf %>">
             <input name="password" type="password" minlength="10" required placeholder="Mật khẩu mới" autocomplete="new-password">
             <button class="btn btn-sm" type="submit">Đặt</button>
           </form>
         </td>
-        <td>
+        <td data-label="Thao tác">
           <form method="post" action="/staff/<%= s.id %>/active" class="inline" data-confirm="<%= s.active ? 'Khóa tài khoản này? Người đó bị đăng xuất ngay.' : 'Mở khóa tài khoản này?' %>">
             <input type="hidden" name="_csrf" value="<%= csrf %>">
             <input type="hidden" name="active" value="<%= s.active ? '0' : '1' %>">

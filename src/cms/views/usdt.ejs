@@ -47,7 +47,7 @@
 </form>
 <% } %>
 
-<form method="post" action="/usdt/topup-settings" class="card">
+<form method="post" action="/usdt/topup-settings" class="card form">
   <h3>Nạp ví qua /nap</h3><input type="hidden" name="_csrf" value="<%= csrf %>">
   <label>Thời hạn lệnh nạp mới (phút) <input name="minutes" type="number" min="1" max="1440" required value="<%= topup.minutes %>"></label>
   <label>Hướng dẫn tiếng Việt dưới QR <textarea name="note" maxlength="1200"><%= topup.note %></textarea></label>
