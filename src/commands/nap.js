@@ -21,7 +21,7 @@ async function sendTopup(ctx, amount) {
     const topup = wallet.createTopup(ctx.from.id, amount);
     const payment = paymentService.generatePayment(amount, 0, topup.code);
     const qrImage = await paymentService.generateQRImage(amount, topup.code, payment.bank);
-    await ctx.replyWithPhoto({ source: qrImage }, {
+    await paymentService.sendQRWithInstructions(ctx, { source: qrImage }, {
         caption: i18n.t(lang, 'nap_caption', {
             amount: formatPrice(amount), code: topup.code, bal: formatPrice(wallet.getBalance(ctx.from.id)),
         }),
@@ -31,7 +31,7 @@ async function sendTopup(ctx, amount) {
             ...(usdt.enabled() ? [[Markup.button.callback(lang === 'zh' ? 'USDT 充值' : 'Nạp bằng USDT', 'napusdt_'+amount)]] : []),
             [Markup.button.callback(i18n.t(lang, 'btn_check_balance'), 'home_wallet')],
         ]),
-    });
+    }, 'topup', { amount: formatPrice(amount), code: topup.code }, lang);
 }
 
 module.exports = (bot) => {

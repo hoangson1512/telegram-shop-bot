@@ -196,6 +196,23 @@
     </div>
     <div class="actions"><button class="btn btn-primary" type="submit">Lưu ngân hàng</button></div>
   </form>
+  <hr>
+  <h3>Hướng dẫn thanh toán VietQR</h3>
+  <p class="muted small">Nội dung bổ sung dưới QR, tối đa 1200 ký tự mỗi ô. Viết chữ thường, không cần mã HTML. Để trống để chỉ dùng thông tin thanh toán mặc định.</p>
+  <p class="muted small"><code>{amount}</code>: số tiền VNĐ cần chuyển; <code>{code}</code>: mã chuyển khoản; <code>{minutes}</code>: số phút chờ thanh toán đơn. Lệnh nạp ví VietQR hiện không tự hết hạn, nên biến thời hạn của nạp ví hiển thị “Không giới hạn” / “不限”. Nội dung dài được gửi thành tin ngay dưới ảnh QR.</p>
+  <form method="post" action="/settings/vietqr-notes" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% var qrNotes = cfg.vietqrNotes || {}; %>
+    <div class="form-row">
+      <label>Thanh toán đơn — Tiếng Việt<textarea name="order_note" maxlength="1200" placeholder="Chuyển đúng {amount}, nội dung {code}. Thanh toán trong {minutes} phút."><%= qrNotes.order_note || '' %></textarea></label>
+      <label>Thanh toán đơn — Tiếng Trung<textarea name="order_note_zh" maxlength="1200" placeholder="请转账 {amount}，备注 {code}，请在 {minutes} 分钟内付款。"><%= qrNotes.order_note_zh || '' %></textarea></label>
+    </div>
+    <div class="form-row">
+      <label>Nạp ví — Tiếng Việt<textarea name="topup_note" maxlength="1200" placeholder="Nạp {amount}, nội dung {code}. Thời hạn: {minutes}."><%= qrNotes.topup_note || '' %></textarea></label>
+      <label>Nạp ví — Tiếng Trung<textarea name="topup_note_zh" maxlength="1200" placeholder="充值 {amount}，备注 {code}。有效期：{minutes}。"><%= qrNotes.topup_note_zh || '' %></textarea></label>
+    </div>
+    <button class="btn btn-primary" type="submit">Lưu hướng dẫn VietQR</button>
+  </form>
 </details>
 
 <details class="card settings-section" id="doc-email" <%= error || emailTest ? 'open' : '' %>>

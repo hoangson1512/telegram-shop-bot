@@ -152,11 +152,11 @@ module.exports = (bot) => {
         rows.push([Markup.button.callback(i18n.t(lang, 'btn_cancel_payment'), `cancel_order_${order.id}`)]);
 
         const qrImage = await paymentService.generateQRImage(totalPrice, payment.paymentCode, payment.bank);
-        await ctx.replyWithPhoto({ source: qrImage }, {
+        await paymentService.sendQRWithInstructions(ctx, { source: qrImage }, {
             caption: caption + walletNote,
             parse_mode: 'HTML',
             ...Markup.inlineKeyboard(rows),
-        });
+        }, 'order', { amount: formatPrice(totalPrice), code: payment.paymentCode, minutes: config.ORDER_EXPIRE_MINUTES }, lang);
     }
 
     // Thanh toán USDT (TRC20): QR địa chỉ ví + số USDT riêng của đơn (bot tự nhận ra khi tiền vào)

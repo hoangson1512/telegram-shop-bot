@@ -44,6 +44,24 @@ const paymentService = {
     crc16,
     buildVietQRPayload,
 
+    /** Hướng dẫn bổ sung là chữ thường; chỉ thay biến của đúng lệnh đang hiển thị. */
+    instructions(kind, { amount, code, minutes }, lang = 'vi') {
+        if (!['order', 'topup'].includes(kind)) throw new Error('Loại hướng dẫn VietQR không hợp lệ.');
+        const template = require('./settingsService').get(`vietqr_${kind}_note${lang === 'zh' ? '_zh' : ''}`, '');
+        const values = { amount, code, minutes: kind === 'topup' ? (lang === 'zh' ? '不限' : 'Không giới hạn') : minutes };
+        const plain = template.replace(/\{(amount|code|minutes)\}/g, (_, key) => String(values[key]));
+        return require('../utils/messages').esc(plain);
+    },
+
+    async sendQRWithInstructions(ctx, photo, options, kind, values, lang) {
+        const note = this.instructions(kind, values, lang);
+        const combined = options.caption + (note ? '\n\n' + note : '');
+        if (!note || combined.length <= 1024) return ctx.replyWithPhoto(photo, { ...options, caption: combined });
+        const sent = await ctx.replyWithPhoto(photo, options);
+        await ctx.replyWithHTML(note);
+        return sent;
+    },
+
     /**
      * Tạo ảnh QR (PNG Buffer) để gửi lên Telegram.
      */

@@ -33,6 +33,22 @@ module.exports = function registerSettings(app, { bot } = {}) {
 
     const renderSettings = (req, res, status = 200, error = null, values = null) => view.render(req, res, status, { error, values });
 
+    app.post('/settings/vietqr-notes', ownerOnly, wrap(async (req, res) => {
+        const notes = {};
+        for (const key of ['order_note', 'order_note_zh', 'topup_note', 'topup_note_zh']) {
+            const value = String(req.body[key] || '').trim();
+            if (value.length > 1200) return renderSettings(req, res, 400, 'Mỗi hướng dẫn VietQR tối đa 1200 ký tự.');
+            const unknown = value.match(/\{([A-Za-z_]+)\}/g)?.find(token => !['{amount}', '{code}', '{minutes}'].includes(token));
+            if (unknown) return renderSettings(req, res, 400, 'Chỉ dùng các biến {amount}, {code}, {minutes}.');
+            notes[key] = value;
+        }
+        require('../../database').transaction(() => {
+            for (const [key, value] of Object.entries(notes)) settings.set('vietqr_' + key, value);
+            audit.log(req.user, 'doi-huong-dan-vietqr');
+        })();
+        res.redirect(302, '/settings?msg=vietqr_notes_saved#ngan-hang');
+    }));
+
     app.get('/settings', ownerOnly, wrap(async (req, res) => renderSettings(req, res)));
 
     app.post('/settings', ownerOnly, wrap(async (req, res) => {
