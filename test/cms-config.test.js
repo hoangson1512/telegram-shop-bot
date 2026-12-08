@@ -188,3 +188,69 @@ test('trang Cài đặt hiện cấu hình hiện tại (không lộ mật khẩ
   const p = (await owner.get('/settings')).text;
   for (const s of ['Ngân hàng nhận tiền', '1029384756', 'Vietcombank', 'Timo', 'Gmail tự xác nhận', 'ID Telegram admin', '555']) assert.ok(p.includes(s), s);
 });
+
+test('hướng dẫn VietQR: chủ shop lưu riêng 4 ô, nhân viên và thiếu CSRF bị chặn, kiểm tra độ dài trước khi ghi', async () => {
+  const form = { order_note: 'Chuyển {amount}, mã {code}, {minutes} phút.', order_note_zh: '付款 {amount}，备注 {code}，{minutes} 分钟。',
+    topup_note: 'Nạp {amount}, mã {code}, thời hạn {minutes}.', topup_note_zh: '充值 {amount}，备注 {code}，有效期 {minutes}。' };
+  await staff.get('/');
+  assert.strictEqual((await staff.post('/settings/vietqr-notes', form)).status, 403);
+  await owner.get('/settings');
+  assert.strictEqual((await owner.post('/settings/vietqr-notes', form, {csrf:false})).status, 403);
+  const bank = JSON.stringify(config.BANK), beforeSent = sent.length;
+  const r = await owner.post('/settings/vietqr-notes', form);
+  assert.strictEqual(r.status, 302);
+  for (const [key,value] of Object.entries(form)) assert.strictEqual(settings.get('vietqr_' + key), value);
+  const html = (await owner.get(r.location)).text;
+  assert.ok(html.includes('Đã lưu hướng dẫn VietQR') && html.includes('name="topup_note_zh"'));
+  assert.strictEqual(JSON.stringify(config.BANK), bank);
+  assert.strictEqual(sent.length, beforeSent, 'không gửi tin thật hoặc thay nơi nhận tiền khi lưu hướng dẫn');
+  assert.strictEqual((await owner.post('/settings/vietqr-notes', {...form,order_note:'x'.repeat(1201)})).status,400);
+  assert.strictEqual((await owner.post('/settings/vietqr-notes', {...form,topup_note:'{ammount}'})).status,400);
+  assert.strictEqual(settings.get('vietqr_order_note'),form.order_note,'không ghi dở khi một ô không hợp lệ');
+  assert.strictEqual((await owner.post('/settings/vietqr-notes', {...form,order_note:'x'.repeat(1200)})).status,302);
+  await owner.post('/settings/vietqr-notes',form);
+});
+
+test('VietQR: hướng dẫn dài gửi dưới QR, escape HTML và không dùng tiếng Việt cho ô Trung để trống', async () => {
+  const photo = [], text = [];
+  const ctx = {replyWithPhoto:async(p,o)=>photo.push(o),replyWithHTML:async t=>text.push(t)};
+  settings.set('vietqr_order_note','<b>{amount}</b> & {code}: {minutes}');
+  await paymentService.sendQRWithInstructions(ctx, {}, {caption:'Thông tin đơn',parse_mode:'HTML'}, 'order', {amount:'60.000đ',code:'FAKE001',minutes:60},'vi');
+  assert.ok(photo[0].caption.includes('&lt;b&gt;60.000đ&lt;/b&gt; &amp; FAKE001: 60'));
+  settings.set('vietqr_order_note','x'.repeat(1200));
+  await paymentService.sendQRWithInstructions(ctx, {}, {caption:'Thông tin đơn',parse_mode:'HTML'}, 'order', {amount:'60.000đ',code:'FAKE002',minutes:60},'vi');
+  assert.strictEqual(photo[1].caption,'Thông tin đơn');
+  assert.strictEqual(text[0],'x'.repeat(1200));
+  settings.set('vietqr_order_note_zh','');
+  assert.strictEqual(paymentService.instructions('order',{amount:'1đ',code:'FAKE003',minutes:60},'zh'),'');
+  settings.set('vietqr_order_note','');
+  assert.strictEqual(paymentService.instructions('order',{amount:'1đ',code:'FAKE003',minutes:60},'vi'),'');
+});
+
+test('CMS → bot VietQR: đơn và /nap nhận đúng số tiền, mã và thời hạn, QR vẫn khớp dữ liệu gốc', async () => {
+  const form = {order_note:'TEST ORDER {amount} | {code} | {minutes}',order_note_zh:'',topup_note:'TEST TOPUP {amount} | {code} | {minutes}',topup_note_zh:'充值 {amount} | {code} | {minutes}'};
+  await owner.get('/settings'); assert.strictEqual((await owner.post('/settings/vietqr-notes',form)).status,302);
+  db.prepare("INSERT INTO users(telegram_id,full_name,language) VALUES(920,'Khách giả','vi'),(921,'测试','zh')").run();
+  db.prepare("INSERT INTO stock(product_id,data) VALUES(1,'fake-vietqr-stock')").run();
+  const actions=[];
+  require('../src/handlers/quantitySelect')({action:(pattern,fn)=>actions.push({pattern,fn}),on:()=>{},telegram:bot.telegram});
+  const photos=[],replies=[];
+  const ctx={from:{id:920},chat:{id:920,type:'private'},session:{},match:['bank_1_1_0','1','1','0'],answerCbQuery:async()=>{},reply:async t=>replies.push(t),replyWithHTML:async t=>replies.push(t),replyWithPhoto:async(p,o)=>photos.push({p,o})};
+  await actions.find(a=>a.pattern.test('bank_1_1_0')).fn(ctx);
+  const order=db.prepare('SELECT * FROM orders WHERE user_id=920 ORDER BY id DESC LIMIT 1').get();
+  assert.ok(order);
+  const money=require('../src/utils/keyboard').formatPrice(order.total_price);
+  assert.ok(photos[0].o.caption.includes(`TEST ORDER ${money} | ${order.payment_code} | ${config.ORDER_EXPIRE_MINUTES}`)||replies.some(t=>t.includes(`TEST ORDER ${money} | ${order.payment_code} | ${config.ORDER_EXPIRE_MINUTES}`)));
+  assert.ok(JSON.stringify(photos[0].o.reply_markup).includes('cancel_order_'+order.id));
+  const {PNG}=require('pngjs'),jsQR=require('jsqr');
+  const png=PNG.sync.read(photos[0].p.source); const qr=jsQR(new Uint8ClampedArray(png.data),png.width,png.height).data;
+  assert.ok(qr.includes(order.payment_code) && qr.includes(String(order.total_price)));
+  await require('../src/commands/nap').sendTopup(ctx,50000);
+  let topup=db.prepare('SELECT * FROM topups WHERE user_id=920 ORDER BY id DESC LIMIT 1').get();
+  assert.ok(photos[1].o.caption.includes(`TEST TOPUP 50.000đ | ${topup.code} | Không giới hạn`));
+  const ctxZh={...ctx,from:{id:921},chat:{id:921,type:'private'}};
+  await require('../src/commands/nap').sendTopup(ctxZh,70000);
+  topup=db.prepare('SELECT * FROM topups WHERE user_id=921 ORDER BY id DESC LIMIT 1').get();
+  assert.ok(photos[2].o.caption.includes(`充值 70.000đ | ${topup.code} | 不限`));
+  assert.strictEqual(db.prepare('SELECT balance FROM users WHERE telegram_id=920').get().balance,0,'chỉ tạo lệnh giả, không cộng tiền hay giao hàng');
+});
