@@ -7,7 +7,7 @@
   </div>
 </div>
 
-<div class="grid">
+<div class="grid<%= isOwner ? ' grid-today' : '' %>">
   <div class="stat"><div class="stat-label">Đơn đã giao hôm nay</div><div class="stat-value"><%= today.orders %></div></div>
   <% if (isOwner) { %>
   <div class="stat"><div class="stat-label">Doanh thu hôm nay</div><div class="stat-value"><%= vnd(today.revenue) %></div></div>
@@ -88,7 +88,7 @@
   <div class="card">
     <h3>👑 Khách giá trị cao</h3>
     <% if (!topCustomers.length) { %><p class="muted">Chưa có dữ liệu.</p><% } else { %>
-    <table>
+    <div class="table-wrap"><table>
       <tbody>
       <% topCustomers.forEach(function (c, i) { %>
         <tr>
@@ -98,7 +98,7 @@
         </tr>
       <% }) %>
       </tbody>
-    </table>
+    </table></div>
     <% } %>
   </div>
 </div>
