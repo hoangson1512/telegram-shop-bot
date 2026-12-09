@@ -72,6 +72,7 @@ test('CAKE qua IMAP giả: giao đúng một lần, không cộng ví khi đọc
   const before = wallet.getBalance(222);
   await pollFake('cake-order', cake(o.payment_code));
   assert.strictEqual(orderService.getById(o.id).status, 'delivered');
+  assert.ok(sent.some(s => s.id === 222 && s.text.includes(`Mã đơn: <code>#${o.id}</code>`)));
   const stock = db.prepare('SELECT COUNT(*) AS n FROM stock').get().n;
   const messages = sent.length;
   await pollFake('cake-order', cake(o.payment_code));
@@ -98,6 +99,17 @@ test('CAKE qua IMAP giả: nạp ví một lần, giữ kiểm tra DKIM/người
   await pollFake('cake-old', p);
   assert.strictEqual(wallet.getBalance(222), before + 50000);
   assert.strictEqual(db.prepare('SELECT result FROM processed_emails WHERE message_id = ?').get('cake-old').result, 'no_code');
+});
+
+test('tin giao hàng hiện mã đơn tiếng Việt và Trung, giữ nguyên nội dung hàng', () => {
+  const messages = require('../src/utils/messages');
+  const product = { name: 'Sản phẩm thử', name_zh: '测试商品', type: 'Account' };
+  for (const [lang, label] of [['vi', 'Mã đơn:'], ['zh', '订单号：']]) {
+    const text = messages.orderSuccess(product, 1, ['fake<user>|fake&pass'], lang, 123);
+    assert.ok(text.includes(`${label}${lang === 'vi' ? ' ' : ''}<code>#123</code>`));
+    assert.ok(text.includes('fake&lt;user&gt;|fake&amp;pass'));
+    assert.strictEqual((text.match(/#123/g) || []).length, 1);
+  }
 });
 
 test('extractCode', () => {
