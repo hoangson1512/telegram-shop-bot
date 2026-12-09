@@ -370,9 +370,9 @@ async function handleEmailCore(bot, { messageId, subject, text }) {
 }
 
 /** Lấy danh sách email gần đây từ Gmail và xử lý các email chưa xử lý. */
-async function pollOnce(bot) {
-    const { ImapFlow } = require('imapflow');
-    const { simpleParser } = require('mailparser');
+async function pollOnce(bot, dependencies = {}) {
+    const ImapFlow = dependencies.ImapFlow || require('imapflow').ImapFlow;
+    const simpleParser = dependencies.simpleParser || require('mailparser').simpleParser;
     const { USER, APP_PASSWORD, HOST, FROM } = config.EMAIL;
 
     const client = new ImapFlow({
@@ -424,7 +424,7 @@ async function pollOnce(bot) {
                     continue;
                 }
 
-                const text = parsed.text || htmlToText(parsed.html);
+                const text = paymentText(parsed);
                 const result = await handleEmail(bot, { messageId, subject: parsed.subject, text });
                 markProcessed(messageId, result);
                 if (result !== 'no_code') console.log(`📧 Email ${messageId} -> ${result}`);
@@ -545,4 +545,19 @@ function start(bot, { poll = pollOnce } = {}) {
     return { tick, stop: () => { stopped = true; clearTimeout(timer); } };
 }
 
-module.exports = { start, getHealth, handleEmail, extractCode, extractAmount, htmlToText, isAuthentic, looksOutgoing, createHealthTracker, phraseToRegex, analyze };
+/** Bổ sung dữ liệu HTML khi bản chữ thiếu thông tin, giữ lại dấu hiệu tiền ra. */
+function paymentText(parsed) {
+    const plain = String(parsed.text || '');
+    const html = htmlToText(parsed.html);
+    if (!html) return plain;
+    const prefix = `${parsed.subject || ''}\n`;
+    const a = analyze(prefix + plain);
+    const b = analyze(prefix + html);
+    // Hai bản mâu thuẫn: không ghép mã của giao dịch này với tiền của giao dịch khác.
+    if ((a.code && b.code && a.code !== b.code) ||
+        (a.amount !== null && b.amount !== null && a.amount !== b.amount)) return plain;
+    if (a.code && a.amount !== null) return plain;
+    return `${plain}\n${html}`;
+}
+
+module.exports = { start, getHealth, handleEmail, extractCode, extractAmount, htmlToText, isAuthentic, looksOutgoing, createHealthTracker, phraseToRegex, analyze, paymentText, pollOnce };

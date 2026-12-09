@@ -9,10 +9,38 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shopbot-'));
 process.env.DB_PATH = path.join(tmp, 'test.db');
 process.env.ADMIN_ID = '111';
 process.env.BOT_TOKEN = 'x';
+// Chọn cấu hình giả trước khi nạp service, không đọc cấu hình shop đang chạy.
+process.env.BOT_ENV_FILE = path.join(tmp, 'fake.env');
+process.env.BACKUP_DIR = tmp;
+process.env.CMS_PORT = '43100';
+process.env.BOT_LOCK_PORT = '43101';
+fs.writeFileSync(process.env.BOT_ENV_FILE, 'GMAIL_USER=\nGMAIL_APP_PASSWORD=\n');
 
 const db = require('../src/database');
 const orderService = require('../src/services/orderService');
 const email = require('../src/services/emailPayment');
+
+const cake = (code, amount = '8.000') => ({
+  subject: '[CAKE] Thông báo giao dịch thành công',
+  text: 'Cake xin thông báo tài khoản của bạn vừa mới phát sinh giao dịch.',
+  html: `<table><tr><td>Số tiền</td><td>+${amount} đ</td></tr><tr><td>Phí giao dịch</td><td>0 đ</td></tr><tr><td>Nội dung giao dịch</td><td>${code}</td></tr></table>`,
+  from: { value: [{ address: 'no-reply@cake.vn' }] },
+  headers: new Map([['authentication-results', 'mx.google.com; dkim=pass header.d=cake.vn']]),
+});
+
+async function pollFake(messageId, parsed) {
+  const config = require('../src/config');
+  const previous = { ...config.EMAIL };
+  Object.assign(config.EMAIL, { FROM: ['cake.vn'], SKIP_AUTH_CHECK: false, MAILBOX: 'INBOX', AMOUNT_REGEX: '' });
+  class FakeImap {
+    on() {} async connect() {} async logout() {}
+    async getMailboxLock() { return { release() {} }; }
+    async search() { return [1]; }
+    async fetchOne() { return { envelope: { messageId }, source: Buffer.from('fake') }; }
+  }
+  try { await email.pollOnce(bot, { ImapFlow: FakeImap, simpleParser: async () => parsed }); }
+  finally { Object.assign(config.EMAIL, previous); }
+}
 
 const sent = [];
 const bot = { telegram: { sendMessage: async (id, text) => { sent.push({ id, text }); } } };
@@ -24,6 +52,53 @@ const newOrder = (price = 8000) => {
   const code = 'PAYTST' + String(++seq).padStart(3, '0');
   return orderService.create(222, 1, 1, price, code);
 };
+
+test('CAKE: bổ sung HTML khi thiếu mã hoặc tiền, giữ nguyên bản chữ đủ dữ liệu', () => {
+  const p = cake('PAYABC123');
+  for (const text of ['', p.text, 'Nội dung PAYABC123', 'Số tiền +8.000 đ']) {
+    assert.deepStrictEqual(email.analyze(email.paymentText({ ...p, text })), { code: 'PAYABC123', amount: 8000, outgoing: false });
+  }
+  const complete = '+8.000 đ PAYABC123';
+  assert.strictEqual(email.paymentText({ ...p, text: complete }), complete);
+  assert.strictEqual(email.paymentText({ text: 'hello', html: false }), 'hello');
+  for (const text of ['PAYZZZ123', '+9.000 đ']) assert.strictEqual(email.paymentText({ ...p, text }), text);
+  assert.ok(email.analyze(email.paymentText({ ...p, text: 'Ghi nợ 8.000 VND' })).outgoing);
+});
+
+test('CAKE qua IMAP giả: giao đúng một lần, không cộng ví khi đọc lại email', async () => {
+  addStock(2);
+  const o = newOrder();
+  const wallet = require('../src/services/walletService');
+  const before = wallet.getBalance(222);
+  await pollFake('cake-order', cake(o.payment_code));
+  assert.strictEqual(orderService.getById(o.id).status, 'delivered');
+  const stock = db.prepare('SELECT COUNT(*) AS n FROM stock').get().n;
+  const messages = sent.length;
+  await pollFake('cake-order', cake(o.payment_code));
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM stock').get().n, stock);
+  assert.strictEqual(sent.length, messages);
+  assert.strictEqual(wallet.getBalance(222), before);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM payment_transactions WHERE message_id = ?').get('cake-order').n, 1);
+});
+
+test('CAKE qua IMAP giả: nạp ví một lần, giữ kiểm tra DKIM/người gửi và bỏ qua thư cũ', async () => {
+  const wallet = require('../src/services/walletService');
+  const topup = wallet.createTopup(222, 50000);
+  const before = wallet.getBalance(222);
+  const p = cake(topup.code, '50.000');
+  await pollFake('cake-topup', p);
+  await pollFake('cake-topup', p);
+  assert.strictEqual(wallet.getBalance(222), before + 50000);
+  assert.strictEqual(db.prepare('SELECT amount_received FROM topups WHERE id = ?').get(topup.id).amount_received, 50000);
+  await pollFake('cake-bad-auth', { ...p, headers: new Map() });
+  await pollFake('cake-bad-sender', { ...p, from: { value: [{ address: 'fake@example.test' }] } });
+  assert.strictEqual(db.prepare('SELECT result FROM processed_emails WHERE message_id = ?').get('cake-bad-auth').result, 'failed_auth');
+  assert.strictEqual(db.prepare('SELECT result FROM processed_emails WHERE message_id = ?').get('cake-bad-sender').result, 'skipped_sender');
+  db.prepare('INSERT INTO processed_emails (message_id, result) VALUES (?, ?)').run('cake-old', 'no_code');
+  await pollFake('cake-old', p);
+  assert.strictEqual(wallet.getBalance(222), before + 50000);
+  assert.strictEqual(db.prepare('SELECT result FROM processed_emails WHERE message_id = ?').get('cake-old').result, 'no_code');
+});
 
 test('extractCode', () => {
   assert.strictEqual(email.extractCode('ND: chuyen tien payab12cd xin cam on'), 'PAYAB12CD');
