@@ -71,7 +71,7 @@ async function sendDelivery(bot, order, accounts) {
             bot.telegram.sendMessage(order.user_id, messages.orderSuccessNotify(order.quantity, lang), { parse_mode: 'HTML' })
         );
         await sendWithRetry(() =>
-            bot.telegram.sendMessage(order.user_id, messages.orderSuccess(product, order.quantity, accounts, lang), {
+            bot.telegram.sendMessage(order.user_id, messages.orderSuccess(product, order.quantity, accounts, lang, order.id), {
                 parse_mode: 'HTML',
                 ...postDeliveryKeyboard(order.id, !!(product && product.warranty_days > 0), lang),
             })

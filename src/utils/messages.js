@@ -45,8 +45,9 @@ const messages = {
         desc: i18n.productDescription(product, lang),
     }),
 
-    orderSuccess: (product, quantity, accounts, lang = 'vi') => {
+    orderSuccess: (product, quantity, accounts, lang = 'vi', orderId = null) => {
         let msg = i18n.t(lang, 'delivered_head', { name: i18n.productName(product, lang), qty: quantity });
+        if (orderId !== null) msg += `${i18n.t(lang, 'delivered_order_id', { id: esc(orderId) })}\n\n`;
         msg += itemsBlock(accounts, product, lang);
         // Hướng dẫn riêng của từng sản phẩm (sửa trên CMS hoặc /setguide); có bản tiếng Trung thì gửi bản đó
         const guide = i18n.productGuide(product, lang).trim();
