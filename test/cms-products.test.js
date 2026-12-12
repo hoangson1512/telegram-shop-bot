@@ -8,6 +8,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shopbot-prod-'));
 process.env.DB_PATH = path.join(tmp, 'prod.db');
 process.env.ADMIN_ID = '111';
 process.env.BOT_TOKEN = 'x';
+process.env.BOT_ENV_FILE = path.join(tmp, 'fake.env');
+process.env.BACKUP_DIR = tmp;
+process.env.CMS_PORT = '43100';
+process.env.BOT_LOCK_PORT = '43101';
+fs.writeFileSync(process.env.BOT_ENV_FILE, 'GMAIL_USER=\nGMAIL_APP_PASSWORD=\n');
 
 const db = require('../src/database');
 const productService = require('../src/services/productService');
@@ -28,6 +33,50 @@ test.before(async () => {
 test.after(async () => { await cms.close(); });
 
 const form = (over = {}) => ({ name: 'Gemini Pro', price: '60000', description: 'Link kích hoạt', type: 'Link', category_id: '1', guide: '', is_active: '1', ...over });
+
+test('lọc danh mục chỉ hiện đúng sản phẩm, gồm mục trống và chưa phân loại', async () => {
+  const createCategory = name => Number(db.prepare('INSERT INTO categories (name) VALUES (?)').run(name).lastInsertRowid);
+  const a = createCategory('Danh mục lọc A');
+  const b = createCategory('Danh mục lọc B');
+  const empty = createCategory('Danh mục lọc trống');
+  const add = (name, cat) => db.prepare('INSERT INTO products (name, price, category_id) VALUES (?, 1000, ?)').run(name, cat);
+  add('SANPHAM_LOC_A', a);
+  add('SANPHAM_LOC_B', b);
+  add('SANPHAM_LOC_NONE', null);
+  const before = db.prepare('SELECT id, category_id FROM products ORDER BY id').all();
+  for (const client of [owner, staff]) {
+    for (const [cat, expected] of [[a, 'SANPHAM_LOC_A'], [b, 'SANPHAM_LOC_B'], ['none', 'SANPHAM_LOC_NONE'], [empty, null]]) {
+      const page = await client.get('/products?cat=' + cat);
+      assert.strictEqual(page.status, 200);
+      assert.ok(page.text.includes('method="get" action="/products"'));
+      assert.ok(page.text.includes('id="product-category-filter" name="cat"'));
+      assert.ok(page.text.includes(`value="${cat}" selected`));
+      for (const name of ['SANPHAM_LOC_A', 'SANPHAM_LOC_B', 'SANPHAM_LOC_NONE']) {
+        assert.strictEqual(page.text.includes(name), name === expected, `cat=${cat}: ${name}`);
+      }
+    }
+    const all = await client.get('/products?cat=');
+    for (const name of ['SANPHAM_LOC_A', 'SANPHAM_LOC_B', 'SANPHAM_LOC_NONE']) assert.ok(all.text.includes(name));
+  }
+  assert.deepStrictEqual(db.prepare('SELECT id, category_id FROM products ORDER BY id').all(), before, 'lọc không chuyển danh mục hay sửa sản phẩm');
+});
+
+test('chọn ô lọc tự gửi form GET, ô chuyển danh mục không tự gửi', () => {
+  const listeners = [];
+  require('vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../src/cms/public/app.js'), 'utf8'), {
+    document: { addEventListener: (type, fn) => { if (type === 'change') listeners.push(fn); } },
+    window: { addEventListener() {} },
+  });
+  let filterSubmits = 0, bulkSubmits = 0;
+  const fire = (filter, submit) => listeners.forEach(fn => fn({ target: {
+    matches: selector => filter && selector === '[data-product-category-filter]',
+    form: { requestSubmit: submit },
+  } }));
+  fire(true, () => filterSubmits++);
+  fire(false, () => bulkSubmits++);
+  assert.strictEqual(filterSubmits, 1);
+  assert.strictEqual(bulkSubmits, 0);
+});
 
 test('danh sách sản phẩm: kho hiển thị "còn / tổng"', async () => {
   for (let i = 0; i < 5; i++) db.prepare('INSERT INTO stock (product_id, data, is_sold) VALUES (2, ?, ?)').run('x' + i, i < 2 ? 1 : 0);
