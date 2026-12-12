@@ -73,6 +73,13 @@ function updateQr(e) {
   }
 }
 
+// Bộ lọc chỉ gửi GET; không dùng ô chuyển danh mục trong form sửa hàng loạt.
+document.addEventListener('change', function (e) {
+  if (e.target.matches && e.target.matches('[data-product-category-filter]') && e.target.form) {
+    e.target.form.requestSubmit();
+  }
+});
+
 // Đổi giao diện sáng/tối (nhớ bằng cookie để lần sau mở trang không bị nháy)
 document.addEventListener('click', function (e) {
   var btn = e.target.closest && e.target.closest('[data-theme-toggle]');

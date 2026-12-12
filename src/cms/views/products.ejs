@@ -8,21 +8,24 @@
   <% if (isOwner) { %><a class="btn btn-primary" href="/products/new">＋ Thêm sản phẩm</a><% } %>
 </div>
 
-<div class="toolbar">
-  <div class="seg">
-    <a href="/products" class="<%= !cat ? 'on' : '' %>">Tất cả</a>
-    <a href="/products?cat=none" class="<%= cat === 'none' ? 'on' : '' %>">Chưa có danh mục<%= noCategory ? ' (' + noCategory + ')' : '' %></a>
-    <% categories.forEach(function (c) { %><a href="/products?cat=<%= c.id %>" class="<%= cat === c.id ? 'on' : '' %>"><%= c.emoji || '📁' %> <%= c.name %></a><% }) %>
-  </div>
-</div>
+<form method="get" action="/products" class="toolbar">
+  <label for="product-category-filter"><b>Lọc theo danh mục</b></label>
+  <select id="product-category-filter" name="cat" class="input-sm" data-product-category-filter>
+    <option value=""<%= !cat ? ' selected' : '' %>>Tất cả danh mục</option>
+    <option value="none"<%= cat === 'none' ? ' selected' : '' %>>Chưa có danh mục<%= noCategory ? ' (' + noCategory + ')' : '' %></option>
+    <% categories.forEach(function (c) { %><option value="<%= c.id %>"<%= cat === c.id ? ' selected' : '' %>><%= c.emoji || '📁' %> <%= c.name %></option><% }) %>
+  </select>
+  <button class="btn btn-sm" type="submit">Lọc</button>
+  <span class="muted small"><%= products.length %> sản phẩm</span>
+</form>
 
 <% if (isOwner && products.length) { %>
 <form id="bulk" method="post" action="/products/bulk" class="card toolbar">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
   <input type="hidden" name="back" value="<%= cat ? '?cat=' + cat : '' %>">
   <b>✅ Sửa các món đã tích:</b>
-  <select name="category_id" class="input-sm" aria-label="Danh mục muốn chuyển tới">
-    <option value="">— Chọn danh mục —</option>
+  <select name="category_id" class="input-sm" aria-label="Danh mục đích cho sản phẩm đã tích">
+    <option value="">— Danh mục đích cho món đã tích —</option>
     <% categories.forEach(function (c) { %><option value="<%= c.id %>"><%= c.emoji || '📁' %> <%= c.name %></option><% }) %>
     <option value="none">(Bỏ danh mục)</option>
   </select>
