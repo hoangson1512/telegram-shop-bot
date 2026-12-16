@@ -534,7 +534,7 @@ function removeBackup(productId, backupId, actor) {
 async function sync(supplierId) {
     const s = get(supplierId);
     if (!s) throw new Error('Không tìm thấy nguồn.');
-    // Số còn trước khi đồng bộ (để biết món nào vừa có hàng lại → báo "hàng về")
+    // So tồn kho trước/sau để báo đúng số tăng thêm ở mỗi lần đồng bộ.
     const before = new Map(db.prepare(`SELECT id, COALESCE(supplier_stock, 0) AS st FROM products
         WHERE supplier_id = ? OR id IN (SELECT product_id FROM product_sources WHERE supplier_id = ?)`).all(s.id, s.id).map((r) => [r.id, r.st]));
     try {
@@ -576,11 +576,12 @@ async function sync(supplierId) {
             try { balance = await getBalance(s); } catch (e) { /* số dư không bắt buộc */ }
         }
         db.prepare('UPDATE suppliers SET last_sync_at = CURRENT_TIMESTAMP, last_error = NULL, balance = ? WHERE id = ?').run(balance, s.id);
-        // Món đang bán vừa từ HẾT hàng thành CÓ hàng
+        // Món đang bán có tồn kho tăng (kể cả đang còn hàng).
         const restocked = [];
         for (const [pid, old] of before) {
             const p = db.prepare('SELECT supplier_stock, is_active FROM products WHERE id = ?').get(pid);
-            if (p && p.is_active && old <= 0 && (p.supplier_stock || 0) > 0) restocked.push({ productId: pid, added: p.supplier_stock });
+            const added = p ? (p.supplier_stock || 0) - old : 0;
+            if (p && p.is_active && added > 0) restocked.push({ productId: pid, added });
         }
         return { ok: true, items: all ? all.length : linked.length, linked: linked.length, balance, restocked };
     } catch (err) {
@@ -669,8 +670,6 @@ function remove(id, actor) {
     require('./auditService').log(actor, 'xoa-nguon-si', { id });
 }
 
-const RESTOCK_GAP_MS = 60 * 60 * 1000; // mỗi món báo "hàng về" tối đa 1 lần / giờ (nguồn lên xuống liên tục không spam kênh)
-
 /**
  * Sau khi đồng bộ: giao các đơn đặt trước (nguồn có hàng lại), rồi đăng "hàng về" lên kênh cho món vừa có hàng.
  * `results`: kết quả sync() (một hoặc nhiều nguồn).
@@ -678,17 +677,14 @@ const RESTOCK_GAP_MS = 60 * 60 * 1000; // mỗi món báo "hàng về" tối đa
 async function afterSync(bot, results) {
     if (!bot) return;
     await require('./preorderService').deliverSupplierWaiting(bot);
-    const settings = require('./settingsService');
-    const seen = new Set();
+    const increases = new Map();
     for (const r of [].concat(results || [])) {
         for (const ev of (r && r.restocked) || []) {
-            if (seen.has(ev.productId)) continue;
-            seen.add(ev.productId);
-            const key = 'restock_at_' + ev.productId;
-            if (Date.now() - (parseInt(settings.get(key, '0'), 10) || 0) < RESTOCK_GAP_MS) continue;
-            await require('./channelService').notifyRestock(bot, ev.productId, ev.added);
-            settings.set(key, String(Date.now()));
+            increases.set(ev.productId, (increases.get(ev.productId) || 0) + ev.added);
         }
+    }
+    for (const [productId, added] of increases) {
+        await require('./channelService').notifyRestock(bot, productId, added);
     }
 }
 
