@@ -28,31 +28,26 @@ function send(ctx, edit, text, keyboard) {
     return edit ? ctx.editMessageText(text, keyboard) : ctx.reply(text, keyboard);
 }
 
-function hideSoldOut(ctx) {
-    return ctx.session?.hideSoldOut ?? (require('../services/settingsService').get('hide_out_of_stock', '0') === '1');
-}
-
-function filterRow(ctx, scope) {
-    const hide = hideSoldOut(ctx);
-    return [Markup.button.callback(i18n.t(i18n.langOf(ctx), hide ? 'btn_show_sold_out' : 'btn_hide_sold_out'), `stockfilter_${hide ? 'show' : 'hide'}_${scope}`)];
+function hideSoldOut() {
+    return require('../services/settingsService').get('hide_out_of_stock', '0') === '1';
 }
 
 /** Màn đầu: danh mục (hoặc danh sách sản phẩm nếu chưa dùng danh mục). */
 function sendProductList(ctx, edit = false) {
     const lang = i18n.langOf(ctx);
-    const products = productService.getForBot({ hideOutOfStock: hideSoldOut(ctx) });
-    if (products.length === 0) return send(ctx, edit, i18n.t(lang, 'no_products'), Markup.inlineKeyboard([filterRow(ctx, 'all')]));
+    const products = productService.getForBot({ hideOutOfStock: hideSoldOut() });
+    if (products.length === 0) return send(ctx, edit, i18n.t(lang, 'no_products'), Markup.inlineKeyboard([
+        [Markup.button.callback(i18n.t(lang, 'btn_refresh'), 'refresh_products')],
+    ]));
 
     const { list, other } = categoriesFor(products);
     if (!list.length) {
         const kb = productListKeyboard(products, lang);
-        kb.reply_markup.inline_keyboard.push(filterRow(ctx, 'all'));
         return send(ctx, edit, i18n.t(lang, 'product_header'), kb);
     }
 
     const rows = list.map((c) => [Markup.button.callback(`${c.emoji || '📁'} ${catName(c, lang)} (${c.n})`, `cat_${c.id}`)]);
     if (other) rows.push([Markup.button.callback(`${i18n.t(lang, 'category_other')} (${other})`, 'cat_0')]);
-    rows.push(filterRow(ctx, 'all'));
     rows.push([Markup.button.callback(i18n.t(lang, 'btn_refresh'), 'refresh_products')]);
     return send(ctx, edit, i18n.t(lang, 'choose_category'), Markup.inlineKeyboard(rows));
 }
@@ -60,7 +55,7 @@ function sendProductList(ctx, edit = false) {
 /** Sản phẩm của một danh mục (0 = Khác) + nút quay lại danh mục. */
 function sendCategory(ctx, categoryId) {
     const lang = i18n.langOf(ctx);
-    const products = productService.getForBot({ hideOutOfStock: hideSoldOut(ctx) });
+    const products = productService.getForBot({ hideOutOfStock: hideSoldOut() });
     const known = new Set(productService.getCategories().map((c) => c.id));
     const inCat = categoryId
         ? products.filter((p) => p.category_id === categoryId)
@@ -70,7 +65,6 @@ function sendCategory(ctx, categoryId) {
 
     const kb = productListKeyboard(inCat, lang);
     const rows = kb.reply_markup.inline_keyboard.filter((r) => !r.some((b) => b.callback_data === 'refresh_products'));
-    rows.push(filterRow(ctx, `cat${categoryId}`));
     rows.push([Markup.button.callback(i18n.t(lang, 'btn_back_categories'), 'cat_back')]);
     const text = inCat.length ? i18n.t(lang, 'category_header', { name: title }) : i18n.t(lang, 'category_empty', { name: title });
     return ctx.editMessageText(text, Markup.inlineKeyboard(rows));
@@ -78,7 +72,7 @@ function sendCategory(ctx, categoryId) {
 
 module.exports = (bot) => {
     bot.command('product', (ctx) => {
-        sendProductList(ctx);
+        return sendProductList(ctx);
     });
 
     // Refresh products callback
@@ -94,8 +88,7 @@ module.exports = (bot) => {
 
     bot.action(/^stockfilter_(show|hide)_(all|cat\d+)$/, async (ctx) => {
         try { await ctx.answerCbQuery(); } catch (e) { /* bỏ qua */ }
-        ctx.session ??= {};
-        ctx.session.hideSoldOut = ctx.match[1] === 'hide';
+        // Nút trong tin cũ chỉ tải lại theo CMS, không đổi lựa chọn hiển thị.
         return ctx.match[2] === 'all' ? sendProductList(ctx, true) : sendCategory(ctx, Number(ctx.match[2].slice(3)));
     });
 

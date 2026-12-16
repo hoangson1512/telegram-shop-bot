@@ -94,6 +94,7 @@ Chọn số tiền muốn nạp (tối thiểu ${v.min}), hoặc gõ <code>/nap 
     btn_refresh: '🔄 Làm mới',
     label_contact: ' — 📬 Liên hệ',
     label_stock: (v) => ` (Còn: ${v.n})`,
+    label_sold_out: '🔴 Hết hàng | ',
     select_quantity: (v) =>
         `📦 <b>${v.name}</b>\n` +
         (v.desc ? `📝 ${v.desc}\n` : '') +
@@ -399,6 +400,7 @@ const zh = {
     btn_refresh: '🔄 刷新',
     label_contact: ' — 📬 联系购买',
     label_stock: (v) => ` (库存: ${v.n})`,
+    label_sold_out: '🔴 售罄 | ',
     select_quantity: (v) =>
         `📦 <b>${v.name}</b>\n` +
         (v.desc ? `📝 ${v.desc}\n` : '') +
