@@ -3,7 +3,7 @@
  * - Đúng ngôn ngữ khách chọn (vi / 中文), kèm ảnh sản phẩm nếu có, nút "Mua ngay" mở thẳng sản phẩm.
  * - Chạy nền theo hàng đợi (nhiều lần hàng về không gửi chồng nhau), giãn tốc độ dưới giới hạn Telegram.
  * - Khách chặn bot / lỗi lẻ: bỏ qua; Telegram báo chậm lại (429) thì đợi rồi thử lại một lần.
- * - Chủ shop / nhân viên không nhận (đã có tin báo riêng).
+ * - Chủ shop cũng nhận; nhân viên không nằm trong danh sách gửi hàng về.
  */
 const { Markup } = require('telegraf');
 const db = require('../database');
@@ -21,7 +21,11 @@ function configure(o = {}) { opts = { ...opts, ...o }; }
 
 function recipients() {
     const team = new Set(require('./notifyService').recipients().map(Number));
-    return db.prepare('SELECT telegram_id FROM users ORDER BY telegram_id').all().map((r) => r.telegram_id).filter((id) => !team.has(Number(id)));
+    const owners = [Number(require('../config').ADMIN_ID),
+        ...db.prepare("SELECT telegram_id FROM staff WHERE role = 'owner' AND active = 1 AND telegram_id IS NOT NULL").all().map(r => Number(r.telegram_id))];
+    const customers = db.prepare('SELECT telegram_id FROM users ORDER BY telegram_id').all()
+        .map(r => Number(r.telegram_id)).filter(id => !team.has(id));
+    return [...new Set([...owners, ...customers])].filter(id => Number.isSafeInteger(id) && id > 0);
 }
 
 function textFor(product, added, lang) {

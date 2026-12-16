@@ -10,6 +10,11 @@ process.env.DB_PATH = path.join(tmp, 'rimg.db');
 process.env.ADMIN_ID = '111';
 process.env.BOT_TOKEN = 'x';
 process.env.SEED_SAMPLE = '0';
+process.env.BOT_ENV_FILE = path.join(tmp, 'fake.env');
+process.env.BACKUP_DIR = tmp;
+process.env.CMS_PORT = '43100';
+process.env.BOT_LOCK_PORT = '43101';
+fs.writeFileSync(process.env.BOT_ENV_FILE, 'GMAIL_USER=\nGMAIL_APP_PASSWORD=\n');
 
 const db = require('../src/database');
 const settings = require('../src/services/settingsService');
@@ -110,7 +115,7 @@ test('thêm hàng trên trang Kho → đăng "hàng về" với số VỪA THÊM
   assert.ok(post && /Vừa thêm: <b>20<\/b>/.test(post.extra.caption || post.text));
 });
 
-test('nguồn sỉ: món từ HẾT hàng → CÓ hàng thì tự đăng "hàng về"; trong 1 giờ không đăng lại', async () => {
+test('nguồn sỉ: báo mỗi lần tồn tăng, đúng số tăng; giữ nguyên hoặc giảm không báo', async () => {
   const shop = { stock: 0 };
   sup.setFetch(async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: [{ id: 'g1', name: 'Gemini nguồn', price: 50000, stock: shop.stock }] }) }));
   const s = sup.save({ preset: 'custom', name: 'Nguồn', base_url: 'https://nguon.test', api_key: 'k', markup: '', active: '1',
@@ -126,12 +131,30 @@ test('nguồn sỉ: món từ HẾT hàng → CÓ hàng thì tự đăng "hàng 
   await sup.afterSync(bot, r);
   const post = sent.find((x) => x.id === CHANNEL);
   assert.ok(post && /Vừa thêm: <b>7<\/b>/.test(post.text), JSON.stringify(sent));
-  // hết rồi lại có trong vòng 1 giờ → không đăng lại
+  shop.stock = 10;
+  r = await sup.sync(s.id);
+  assert.deepStrictEqual(r.restocked, [{ productId: sp, added: 3 }]);
+  sent.length = 0;
+  await sup.afterSync(bot, r);
+  assert.ok(sent.some(x => x.id === CHANNEL && /Vừa thêm: <b>3<\/b>/.test(x.text)));
+  assert.deepStrictEqual((await sup.sync(s.id)).restocked, [], 'đồng bộ lại cùng tồn không báo lặp');
+  shop.stock = 5;
+  assert.deepStrictEqual((await sup.sync(s.id)).restocked, [], 'tồn giảm không báo');
+  // Hết rồi lại có ngay vẫn báo, không bị giới hạn một giờ.
   shop.stock = 0; await sup.sync(s.id);
   shop.stock = 3; r = await sup.sync(s.id);
   sent.length = 0;
   await sup.afterSync(bot, r);
-  assert.ok(!sent.some((x) => x.id === CHANNEL));
+  assert.ok(sent.some((x) => x.id === CHANNEL && /Vừa thêm: <b>3<\/b>/.test(x.text)));
+  db.prepare('UPDATE products SET is_active = 0 WHERE id = ?').run(sp);
+  shop.stock = 8;
+  assert.deepStrictEqual((await sup.sync(s.id)).restocked, [], 'món tắt bán không báo');
+  db.prepare('UPDATE products SET is_active = 1 WHERE id = ?').run(sp);
+  sent.length = 0;
+  await sup.afterSync(bot, [{ restocked: [{ productId: sp, added: 2 }] }, { restocked: [{ productId: sp, added: 4 }] }]);
+  const posts = sent.filter(x => x.id === CHANNEL);
+  assert.strictEqual(posts.length, 1);
+  assert.ok(/Vừa thêm: <b>6<\/b>/.test(posts[0].text), 'gộp đủ phần tăng từ nhiều nguồn');
 });
 
 test('tắt "hàng về" trong Cài đặt thì không đăng KÊNH (khách vẫn được nhắn riêng)', async () => {
@@ -144,11 +167,14 @@ test('tắt "hàng về" trong Cài đặt thì không đăng KÊNH (khách vẫ
   settings.set('notify_restock', '1');
 });
 
-test('hàng về: nhắn riêng MỌI khách (đúng ngôn ngữ, có ảnh, nút Mua ngay mở sản phẩm); chủ shop không nhận; khách chặn bot thì bỏ qua', async () => {
+test('hàng về: khách và chủ shop nhận đúng một tin; nhân viên không nhận; khách chặn bot không làm dừng', async () => {
   const rn = require('../src/services/restockNotify');
   rn.configure({ sleep: async () => {} });
   await rn.idle();
   db.prepare("INSERT OR IGNORE INTO users (telegram_id, full_name, language) VALUES (800, 'Lan', 'vi'), (801, 'Li', 'zh'), (802, 'Chan bot', 'vi'), (111, 'Chu shop', 'vi')").run();
+  staffService.create({ username: 'owner2', password: 'MatKhau-Rat-Dai-1', role: 'owner', telegramId: '777' });
+  staffService.create({ username: 'staff2', password: 'MatKhau-Rat-Dai-1', role: 'staff', telegramId: '888' });
+  db.prepare("INSERT INTO users (telegram_id, full_name) VALUES (888, 'Nhan vien')").run();
   const realPhoto = telegram.sendPhoto;
   telegram.sendPhoto = async (id, photo, extra) => { if (String(id) === '802') { const e = new Error('Forbidden: bot was blocked by the user'); e.code = 403; throw e; } return realPhoto(id, photo, extra); };
   sent.length = 0;
@@ -162,7 +188,8 @@ test('hàng về: nhắn riêng MỌI khách (đúng ngôn ngữ, có ảnh, nú
   const zh = sent.find((s) => s.id === '801');
   assert.ok(zh && /新货到/.test(zh.extra.caption) && /立即购买/.test(JSON.stringify(zh.extra.reply_markup)));
   assert.ok(/2\.60 USDT/.test(zh.extra.caption), 'khách 中文 thấy giá USDT làm tròn lên đúng số cần trả');
-  assert.ok(!sent.some((s) => s.id === '111' && s.kind === 'photo' && /HÀNG MỚI VỀ/.test(s.extra.caption || '')), 'chủ shop không nhận');
+  for (const id of ['111', '777']) assert.strictEqual(sent.filter(s => s.id === id && /HÀNG MỚI VỀ/.test(s.extra?.caption || s.text || '')).length, 1, 'chủ shop nhận một lần kể cả đã có trong users');
+  assert.ok(!sent.some(s => s.id === '888'), 'nhân viên không nhận');
   assert.strictEqual(r.failed, 1, 'khách chặn bot: bỏ qua, không làm dừng');
   assert.ok(r.sent >= 2);
   // ảnh chỉ tải lên 1 lần, các khách sau dùng mã ảnh
