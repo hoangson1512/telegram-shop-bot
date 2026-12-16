@@ -13,6 +13,11 @@ process.env.BANK_BIN = '963388';
 process.env.BANK_ACCOUNT = '0123456789';
 process.env.BANK_ACCOUNT_NAME = 'NGUYEN VAN A';
 process.env.SEED_SAMPLE = '0';
+process.env.BOT_ENV_FILE = path.join(tmp, 'fake.env');
+process.env.BACKUP_DIR = tmp;
+process.env.CMS_PORT = '43100';
+process.env.BOT_LOCK_PORT = '43101';
+fs.writeFileSync(process.env.BOT_ENV_FILE, 'GMAIL_USER=\nGMAIL_APP_PASSWORD=\n');
 
 const db = require('../src/database');
 const settings = require('../src/services/settingsService');
@@ -49,8 +54,8 @@ const ctxFor = (id, extra = {}) => {
     ...extra,
   };
 };
-async function press(data, id) {
-  const ctx = ctxFor(id, { callbackQuery: { data } });
+async function press(data, id, session) {
+  const ctx = ctxFor(id, { callbackQuery: { data }, ...(session ? { session } : {}) });
   for (const a of H.actions) {
     const m = typeof a.pattern === 'string' ? (a.pattern === data ? [data] : null) : data.match(a.pattern);
     if (m) { ctx.match = m; await a.fn(ctx); return ctx; }
@@ -84,6 +89,7 @@ test('sản phẩm hết hàng: danh sách ghi "đặt trước", bấm vào th�
   const ctx = await press('product_' + pid, 500);
   assert.ok(/ĐẶT TRƯỚC/.test(all(ctx)) && /50\.000đ/.test(all(ctx)));
   assert.ok(buttons(ctx).includes(`preq_${pid}_1`));
+  assert.ok(buttons(ctx).includes(`preqty_${pid}`));
 });
 
 test('ví chưa đủ: báo cần nạp thêm (ít nhất mức tối thiểu) kèm nút nạp; không tạo đơn, không trừ ví', async () => {
@@ -224,6 +230,57 @@ test('khách 中文 không đi vào đặt trước bằng số dư', async () =
   assert.ok(/USDT/.test(all(ctx)) && !/preok_/.test(all(ctx)), all(ctx));
 });
 
+
+test('nhập số lượng đặt trước: kiểm tra số, hiện tổng tiền, chỉ trừ ví khi xác nhận', async () => {
+  settings.set('preorder_enabled', '1');
+  const productId = Number(db.prepare("INSERT INTO products(name,price,is_active) VALUES('Nhập số lượng giả',60000,1)").run().lastInsertRowid);
+  wallet.credit(6100, 1000000, 'adjust', { ref: 'custom-quantity-seed', note: 'fake' });
+  const session = {};
+  const input = require('../src/handlers/preorder').quantityInput;
+  const count = () => db.prepare('SELECT COUNT(*) n FROM orders WHERE user_id=6100').get().n;
+  const startCount = count();
+  const prompt = await press(`preqty_${productId}`, 6100, session);
+  assert.ok(all(prompt).includes('1 đến 10'));
+  for (const text of ['0', '-1', '11', '1.5', 'abc', '999999999999999999999']) {
+    const ctx = ctxFor(6100, { session, message: { text } });
+    await input(ctx, () => assert.fail('số sai phải được giải thích'));
+    assert.ok(all(ctx).includes('1 đến 10'));
+    assert.ok(session.preorderQuantity);
+  }
+  const confirm = ctxFor(6100, { session, message: { text: '7' } });
+  await input(confirm, () => assert.fail('phải hiện xác nhận'));
+  assert.ok(buttons(confirm).includes(`preok_${productId}_7`));
+  assert.ok(all(confirm).includes('420.000đ'));
+  assert.strictEqual(count(), startCount);
+  assert.strictEqual(wallet.getBalance(6100), 1000000);
+  let nextCalls = 0;
+  await input(ctxFor(6100, { session, message: { text: '7' } }), () => nextCalls++);
+  assert.strictEqual(nextCalls, 1, 'tin nhắn lặp không tạo thêm xác nhận');
+  await press(`preok_${productId}_7`, 6100);
+  assert.strictEqual(count(), startCount + 1);
+  assert.strictEqual(wallet.getBalance(6100), 580000);
+  const order = db.prepare('SELECT quantity,total_price FROM orders WHERE user_id=6100 ORDER BY id DESC LIMIT 1').get();
+  assert.deepStrictEqual(order, { quantity: 7, total_price: 420000 });
+});
+
+test('bỏ nhập khi hủy/đổi màn/lệnh khác/hết hạn; kiểm tra lại sản phẩm khi nhập xong', async () => {
+  const productId = Number(db.prepare("INSERT INTO products(name,price,is_active) VALUES('Sản phẩm nhập thay đổi',10000,1)").run().lastInsertRowid);
+  const input = require('../src/handlers/preorder').quantityInput;
+  for (const extra of [{ callbackQuery: { data: 'refresh_products' } }, { message: { text: '/start' } }, { message: { text: '2' }, expired: true }]) {
+    const session = { preorderQuantity: { productId, expiresAt: extra.expired ? 1 : Date.now() + 60000 } };
+    let next = false;
+    await input(ctxFor(6100, { session, ...extra }), () => { next = true; });
+    assert.ok(next);
+    assert.strictEqual(session.preorderQuantity, undefined);
+  }
+  const session = {};
+  await press(`preqty_${productId}`, 6100, session);
+  db.prepare('UPDATE products SET is_active=0 WHERE id=?').run(productId);
+  const ctx = ctxFor(6100, { session, message: { text: '2' } });
+  await input(ctx, () => assert.fail());
+  assert.ok(!buttons(ctx).includes('preok_'));
+  assert.strictEqual(db.prepare('SELECT COUNT(*) n FROM orders WHERE product_id=?').get(productId).n, 0);
+});
 
 test('đặt trước tiếng Trung trừ ví đúng giá riêng, đổi giá sau đó hoàn đúng tiền đã trả', () => {
   settings.set('preorder_enabled','1'); settings.set('usd_rate','27000');

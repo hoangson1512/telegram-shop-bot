@@ -17,6 +17,7 @@ async function showPreorder(ctx, product) {
     const lang = i18n.langOf(ctx);
     if (lang === 'zh') return ctx.reply(i18n.t(lang, 'usdt_only'));
     const rows = [[1, 2, 3, 5].map((n) => Markup.button.callback(String(n), `preq_${product.id}_${n}`))];
+    rows.push([Markup.button.callback(i18n.t(lang, 'btn_custom_quantity'), `preqty_${product.id}`)]);
     rows.push([Markup.button.callback(i18n.t(lang, 'btn_back'), 'refresh_products')]);
     await require('./productSelect').replyWithProduct(ctx, product, i18n.t(lang, 'preorder_intro', {
         name: messages.esc(i18n.productName(product, lang)), price: productService.priceText(product, lang),
@@ -33,14 +34,15 @@ function errorText(lang, r) {
     return i18n.t(lang, 'preorder_err_' + r.code, v);
 }
 
-module.exports = (bot) => {
-    bot.action(/^preq_(\d+)_(\d+)$/, async (ctx) => {
+async function confirmQuantity(ctx, productId, qty) {
         const lang = i18n.langOf(ctx);
         if (lang === 'zh') return ctx.reply(i18n.t(lang, 'usdt_only'));
         try { await ctx.answerCbQuery(); } catch (e) { /* bỏ qua */ }
-        const product = productService.getById(parseInt(ctx.match[1], 10));
-        const qty = parseInt(ctx.match[2], 10);
+        const product = productService.getById(productId);
         if (!product || !product.is_active) return ctx.reply(i18n.t(lang, 'product_missing'));
+        if (!Number.isSafeInteger(qty) || qty < 1 || qty > preorder.MAX_QTY) {
+            return ctx.reply(i18n.t(lang, 'quantity_input_invalid', { max: preorder.MAX_QTY }));
+        }
         if (!preorder.canPreorder(product)) {
             // Có hàng lại rồi → mua bình thường
             return require('./productSelect').showProduct(ctx, product.id);
@@ -61,7 +63,41 @@ module.exports = (bot) => {
                 [Markup.button.callback(i18n.t(lang, 'btn_topup_amount', { amount: formatPrice(r.vars.topup) }), `nap_${r.vars.topup}`)],
                 [Markup.button.callback(i18n.t(lang, 'btn_cancel'), 'cancel_order')],
             ]));
+}
+
+/** Chỉ nhận số khi khách đang ở bước nhập; điều hướng khác sẽ bỏ bước nhập cũ. */
+async function quantityInput(ctx, next) {
+    const pending = ctx.session?.preorderQuantity;
+    if (!pending) return next();
+    const text = String(ctx.message?.text || '').trim();
+    if (ctx.callbackQuery || text.startsWith('/') || Date.now() > pending.expiresAt) {
+        delete ctx.session.preorderQuantity;
+        return next();
+    }
+    if (!ctx.message?.text) return next();
+    const qty = /^\d+$/.test(text) ? Number(text) : NaN;
+    if (!Number.isSafeInteger(qty) || qty < 1 || qty > preorder.MAX_QTY) {
+        return ctx.reply(i18n.t(i18n.langOf(ctx), 'quantity_input_invalid', { max: preorder.MAX_QTY }));
+    }
+    delete ctx.session.preorderQuantity;
+    return confirmQuantity(ctx, pending.productId, qty);
+}
+
+module.exports = (bot) => {
+    bot.action(/^preqty_(\d+)$/, async (ctx) => {
+        const lang = i18n.langOf(ctx);
+        try { await ctx.answerCbQuery(); } catch (e) { /* bỏ qua */ }
+        if (lang === 'zh') return ctx.reply(i18n.t(lang, 'usdt_only'));
+        const product = productService.getById(Number(ctx.match[1]));
+        if (!product || !product.is_active) return ctx.reply(i18n.t(lang, 'product_missing'));
+        if (!preorder.canPreorder(product)) return require('./productSelect').showProduct(ctx, product.id);
+        ctx.session ??= {};
+        ctx.session.preorderQuantity = { productId: product.id, expiresAt: Date.now() + 5 * 60 * 1000 };
+        return ctx.reply(i18n.t(lang, 'quantity_input_prompt', { max: preorder.MAX_QTY }),
+            Markup.inlineKeyboard([[Markup.button.callback(i18n.t(lang, 'btn_cancel'), 'refresh_products')]]));
     });
+
+    bot.action(/^preq_(\d+)_(\d+)$/, ctx => confirmQuantity(ctx, Number(ctx.match[1]), Number(ctx.match[2])));
 
     bot.action(/^preok_(\d+)_(\d+)$/, async (ctx) => {
         const lang = i18n.langOf(ctx);
@@ -112,3 +148,4 @@ module.exports = (bot) => {
 };
 
 module.exports.showPreorder = showPreorder;
+module.exports.quantityInput = quantityInput;
