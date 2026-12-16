@@ -10,7 +10,8 @@ const pName = (p, lang) => require('../i18n').productName(p, lang);
 function productListKeyboard(products, lang = 'vi') {
     const buttons = products.map((p) => {
         const stock = p.display_stock ?? p.stock_count ?? 0;
-        let label = `${p.emoji} ${pName(p, lang)} - ${require('../services/productService').priceText(p, lang)}`;
+        const soldOut = stock <= 0 && !p.contact_only;
+        let label = `${soldOut ? t(lang, 'label_sold_out') : ''}${p.emoji} ${pName(p, lang)} - ${require('../services/productService').priceText(p, lang)}`;
 
         if (p.contact_only && stock === 0) {
             label += t(lang, 'label_contact');
@@ -25,7 +26,9 @@ function productListKeyboard(products, lang = 'vi') {
             label += ` ${promo}`;
         }
 
-        return [Markup.button.callback(label, `product_${p.id}`)];
+        const button = Markup.button.callback(label, `product_${p.id}`);
+        if (soldOut) button.style = 'danger';
+        return [button];
     });
 
     buttons.push([Markup.button.callback(t(lang, 'btn_refresh'), 'refresh_products')]);
