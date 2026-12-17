@@ -241,3 +241,38 @@ test('CMS sản phẩm: kết hợp bộ lọc, phân trang sau lọc và quyề
  p=await owner.get('/products?q=not-existing-fake');
  assert.equal(p.status,200);assert.ok(p.text.includes('0 sản phẩm'));
 });
+
+test('Dashboard việc cần xử lý: số đếm đúng, bộ lọc đúng, giữ quyền nhân viên', async () => {
+ const before=Object.fromEntries(orderService.workQueue().map(x=>[x.key,x.count]));
+ const id=db.prepare("INSERT INTO products(name,price,is_active) VALUES('QUEUE-FAKE',10000,1)").run().lastInsertRowid;
+ const ids={};
+ for(const [key,state,supplier,sentFlag] of [['waiting','paid',null,0],['partial','paid','partial',0],['review','paid','unknown',0],['unsent','delivered',null,0],['done','delivered',null,1],['cancel','cancelled',null,0]]) {
+  const o=orderService.create(700,id,1,10000,'QUEUE-'+key);
+  ids[key]=o.id;
+  db.prepare('UPDATE orders SET status=?,supplier_status=?,delivery_sent=?,created_at=? WHERE id=?').run(state,supplier,sentFlag,'2020-01-01 00:00:00',o.id);
+ }
+ const counts=orderService.workQueue();
+ for(const item of counts) {
+  assert.equal(item.count,before[item.key]+1);
+  const found=orderService.search({task:item.key}).rows.map(x=>x.id);
+  assert.ok(found.includes(ids[item.key]));
+  for(const other of Object.keys(ids).filter(x=>x!==item.key)) assert.ok(!found.includes(ids[other]));
+  const page=await owner.get(item.href);
+  assert.equal(page.status,200);
+  assert.ok(page.text.includes('QUEUE-FAKE'));
+ }
+ const home=await owner.get('/');
+ assert.equal(home.status,200);
+ assert.ok(home.text.includes('Việc cần xử lý'));
+ assert.ok(home.text.includes('/warranty?status=open'));
+ const worker=staffService.create({username:'queue_staff',password:'Fake-Queue-Password-123',role:'staff'});
+ const client=cms.newClient();await client.login('queue_staff','Fake-Queue-Password-123');
+ assert.equal(orderService.workQueue(worker.id).find(x=>x.key==='unsent').count,0);
+ let page=await client.get('/orders?task=unsent');
+ assert.equal(page.status,200);assert.ok(!page.text.includes('QUEUE-FAKE'));
+ db.prepare('UPDATE orders SET handled_by=? WHERE id=?').run(worker.id,ids.unsent);
+ assert.equal(orderService.workQueue(worker.id).find(x=>x.key==='unsent').count,1);
+ page=await client.get('/');assert.equal(page.status,200);assert.ok(page.text.includes('Việc cần xử lý'));
+ db.prepare('UPDATE orders SET delivery_sent=1 WHERE id=?').run(ids.unsent);
+ assert.equal(orderService.workQueue().find(x=>x.key==='unsent').count,before.unsent);
+});

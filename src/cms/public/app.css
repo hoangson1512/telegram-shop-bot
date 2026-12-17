@@ -308,3 +308,9 @@ textarea { min-height: 130px; resize: vertical; font-family: ui-monospace, Conso
 .product-bulk select.input-sm { width:300px!important; max-width:100%!important; }
 .product-list .actions > .btn,.product-more summary { white-space:nowrap; }
 @media(max-width:700px){ .product-bulk select.input-sm { width:100%!important; } }
+
+.work-queue {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;}
+.work-item {display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:12px;color:var(--text);background:var(--panel);text-decoration:none;overflow-wrap:anywhere;}
+.work-item:hover,.work-item:focus-visible {border-color:var(--accent);background:var(--panel-2);}
+.work-number {font-size:28px;font-weight:750;line-height:1.2;}
+.work-attention {color:var(--accent-text);}

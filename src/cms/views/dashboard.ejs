@@ -7,6 +7,13 @@
   </div>
 </div>
 
+<section class="card" aria-labelledby="work-queue-title">
+  <div class="page-head"><div><h2 id="work-queue-title">Việc cần xử lý</h2><p class="muted small">Tất cả thời gian · theo quyền truy cập của bạn. Đơn đang mua cũng được giữ trong nhóm đối soát để theo dõi.</p></div></div>
+  <div class="work-queue"><% workQueue.forEach(item=>{ %>
+    <a class="work-item" href="<%= item.href %>"><span class="work-number <%= item.count?'work-attention':'' %>"><%= item.count %></span><span><%= item.label %></span><span class="small muted"><%= item.count?'Xem danh sách →':'Không có việc đang chờ' %></span></a>
+  <% }) %></div>
+</section>
+
 <div class="grid<%= isOwner ? ' grid-today' : '' %>">
   <div class="stat"><div class="stat-label">Đơn đã giao hôm nay</div><div class="stat-value"><%= today.orders %></div></div>
   <% if (isOwner) { %>

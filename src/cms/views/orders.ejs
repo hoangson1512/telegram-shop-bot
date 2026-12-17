@@ -2,7 +2,7 @@
 <%
   var tabs = [['all', 'Tất cả'], ['pending', 'Chờ thanh toán'], ['paid', 'Đã trả tiền'], ['delivered', 'Đã giao'], ['expired', 'Hết hạn'], ['cancelled', 'Đã hủy']];
   var qs = function (over) {
-    var p = { status: status, q: q, channel: channel };
+    var p = { status: status, q: q, channel: channel, task: task };
     for (var k in over) p[k] = over[k];
     return '?' + Object.keys(p).filter(function (k) { return p[k]; }).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
   };
@@ -30,6 +30,7 @@
   <% }) %>
 </div>
 <form class="toolbar" method="get" action="/orders">
+  <select name="task" aria-label="Việc cần xử lý"><option value="">Mọi công việc</option><% Object.entries(taskFilters).forEach(([key,item])=>{ %><option value="<%= key %>" <%= task===key?'selected':'' %>><%= item.label %></option><% }) %></select>
   <input type="hidden" name="status" value="<%= status %>">
   <select name="channel" aria-label="Kênh thanh toán"><option value="">Tất cả kênh thanh toán</option>
     <% Object.entries(channelLabels).forEach(([key,label]) => { %><option value="<%= key %>" <%= key === channel ? 'selected' : '' %>><%= label %></option><% }) %>

@@ -17,7 +17,17 @@ const channelSql = `CASE WHEN o.usdt_txid IS NOT NULL THEN 'usdt'
   ELSE COALESCE(o.pay_method,'bank') END`;
 const channelLabels = { bank: 'Ngân hàng VN', usdt: 'USDT (TRC20)', wallet: 'Số dư ví' };
 
+const taskFilters = {
+  waiting: { label:'Đã trả tiền, chờ giao', sql:"o.status='paid' AND COALESCE(o.supplier_status,'') NOT IN ('partial','unknown','buying')" },
+  partial: { label:'Nguồn giao thiếu', sql:"o.status='paid' AND o.supplier_status='partial'" },
+  review: { label:'Nguồn cần đối soát / đang mua', sql:"o.status='paid' AND o.supplier_status IN ('unknown','buying')" },
+  unsent: { label:'Đã giao, chưa gửi được hàng', sql:"o.status='delivered' AND COALESCE(o.delivery_sent,0)=0" },
+};
 const orderService = {
+  taskFilters,
+  workQueue(staffId=null) {
+    return Object.entries(taskFilters).map(([key,filter])=>({key,label:filter.label,count:this.search({task:key,staffId,pageSize:1}).total,href:'/orders?task='+key}));
+  },
   channelLabels,
   visibleHistorySql, historyWindow, historyDays,
   /**
@@ -175,9 +185,10 @@ const orderService = {
    * Tìm đơn cho CMS. staffId: nhân viên chỉ thấy đơn cần xử lý (chờ/hết hạn/đã trả tiền) và đơn mình đã xử lý.
    * q: mã đơn, ID khách (số), mã chuyển khoản, @username hoặc tên.
    */
-  search({ status = 'all', q = '', page = 1, pageSize = 25, staffId = null, includeHidden = false, channel = null } = {}) {
+  search({ status = 'all', q = '', page = 1, pageSize = 25, staffId = null, includeHidden = false, channel = null, task = null } = {}) {
     const where = includeHidden ? [] : [visibleHistorySql];
     const params = includeHidden ? [] : [historyWindow()];
+    if (Object.hasOwn(taskFilters,task)) where.push('('+taskFilters[task].sql+')');
     if (Object.hasOwn(channelLabels, channel)) { where.push(`(${channelSql}) = ?`); params.push(channel); }
     if (status && status !== 'all') { where.push('o.status = ?'); params.push(status); }
     if (staffId) { where.push("(o.status IN ('pending', 'expired', 'paid') OR o.handled_by = ?)"); params.push(staffId); }
