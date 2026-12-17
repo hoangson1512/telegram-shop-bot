@@ -5,7 +5,7 @@
 const settings = require('./settingsService');
 
 const MESSAGE = '🛠️ Shop đang bảo trì, bạn quay lại sau nhé. Đơn đã chuyển khoản vẫn được giao bình thường.';
-const PURCHASE_ACTIONS = [/^buyamount_\d+$/, /^product_\d+$/, /^qty_\d+_\d+$/, /^bank_\d+_\d+_\d+$/, /^buy_again$/, /^refresh_products$/, /^cat_(\d+|back)$/];
+const PURCHASE_ACTIONS = [/^preqty_\d+$/, /^preq_\d+_\d+$/, /^preok_\d+_\d+$/, /^buyamount_\d+$/, /^product_\d+$/, /^qty_\d+_\d+$/, /^bank_\d+_\d+_\d+$/, /^buy_again$/, /^refresh_products$/, /^cat_(\d+|back)$/];
 
 function isPurchaseEntry(ctx) {
     const data = ctx.callbackQuery && ctx.callbackQuery.data;

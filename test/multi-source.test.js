@@ -81,9 +81,9 @@ test('trang sửa sản phẩm: thấy nguồn chính + chọn được món c�
   assert.ok(/Dự phòng/.test(page) && /ChatGPT Plus 30 ngày/.test(page));
 });
 
-test('khách thấy 1 dòng: số còn = cộng 2 nguồn; giá bán theo nguồn chính (A còn hàng)', () => {
+test('khách thấy 1 dòng: số còn = lượng lớn nhất mua được tại một nguồn; giá bán theo nguồn chính (A còn hàng)', () => {
   const p = productService.getById(pid);
-  assert.strictEqual(p.display_stock, 5);
+  assert.strictEqual(p.display_stock, 3);
   assert.strictEqual(p.price, 55000, '45.000 + 10.000');
   assert.strictEqual(productService.getForBot().filter((x) => /ChatGPT/.test(x.name)).length, 1);
 });
@@ -96,7 +96,7 @@ test('mua: bot chọn nguồn RẺ NHẤT còn hàng (B 40.000), lãi tính theo
   const done = orderService.getById(o.id);
   assert.strictEqual(done.unit_cost, 40000);
   assert.strictEqual(done.source_supplier_id, B.id);
-  assert.strictEqual(productService.getById(pid).display_stock, 4);
+  assert.strictEqual(productService.getById(pid).display_stock, 3);
 });
 
 test('nguồn rẻ hết tiền → tự chuyển sang nguồn kia, khách vẫn nhận hàng ngay', async () => {

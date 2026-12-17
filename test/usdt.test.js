@@ -401,3 +401,21 @@ test('hướng dẫn dài tự tách khỏi ảnh, biến amount luôn lấy gi�
     assert.ok(text(result).includes(`orderhash_${order.id}`));
   } finally { usdt.saveOrderNotes(previous); }
 });
+
+test('Khách Trung dùng tiền hoàn trong ví: giữ giá đơn, giao và trừ đúng một lần', async () => {
+ const wallet=require('../src/services/walletService');
+ const id=db.prepare("INSERT INTO products(name,price,price_usdt_zh,is_active) VALUES('Wallet zh fake',30000,150,1)").run().lastInsertRowid;
+ db.prepare("INSERT INTO stock(product_id,data) VALUES(?,'fake-zh-wallet')").run(id);
+ wallet.credit(900,200000,'adjust',{ref:'fake-zh-refund'});
+ const balance=wallet.getBalance(900);
+ const screen=await press('qty_'+id+'_1',900);
+ const o=db.prepare('SELECT * FROM orders WHERE product_id=? ORDER BY id DESC').get(id);
+ assert.ok(text(screen).includes('paywallet_'+o.id));
+ assert.ok(!text(screen).includes('paybank_'));
+ settings.set('usd_rate','40000');
+ await press('paywallet_'+o.id,900);
+ assert.equal(orderService.getById(o.id).status,'delivered');
+ assert.equal(wallet.getBalance(900),balance-o.total_price);
+ await press('paywallet_'+o.id,900);
+ assert.equal(wallet.getBalance(900),balance-o.total_price);
+});

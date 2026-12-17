@@ -189,7 +189,7 @@ module.exports = (bot) => {
         });
         const rows = [[Markup.button.callback(i18n.t(lang, 'btn_order_hash'), `orderhash_${order.id}`)]];
         const balance = wallet.getBalance(order.user_id);
-        if (lang !== 'zh' && balance >= order.total_price) {
+        if (balance >= order.total_price) {
             rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_wallet', { bal: formatPrice(balance) }), `paywallet_${order.id}`)]);
         }
         if (lang !== 'zh') rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_bank'), `paybank_${order.id}`)]);
@@ -259,7 +259,6 @@ module.exports = (bot) => {
     bot.action(/^paywallet_(\d+)$/, async (ctx) => {
         const orderId = parseInt(ctx.match[1]);
         const lang = i18n.langOf(ctx);
-        if (lang === 'zh') return ctx.answerCbQuery(i18n.t(lang, 'usdt_only'), { show_alert: true });
         const r = await wallet.payOrder(bot, orderId, ctx.from.id);
         if (r.ok) {
             await ctx.answerCbQuery(i18n.t(lang, 'paid_by_wallet'));

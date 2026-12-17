@@ -83,7 +83,7 @@ test('bảo trì: chặn lối vào mua, vẫn cho /checkpay, /support và ngư�
   assert.strictEqual(r.passed, false); assert.ok(r.replies[0].includes('bảo trì'));
   r = await run({ updateType: 'callback_query', callbackQuery: { data: 'qty_1_1' } });
   assert.strictEqual(r.passed, false); assert.ok(r.answers[0].includes('bảo trì'));
-  for (const d of ['product_3', 'bank_1_1_0', 'buy_again', 'refresh_products']) {
+  for (const d of ['product_3', 'bank_1_1_0', 'buy_again', 'refresh_products', 'preqty_1', 'preq_1_2', 'preok_1_2']) {
     assert.strictEqual((await run({ updateType: 'callback_query', callbackQuery: { data: d } })).passed, false, d);
   }
   for (const text of ['/checkpay', '/support', '/start', '/myid']) {
