@@ -65,6 +65,7 @@ function registerOrders(app, { bot } = {}) {
         status: STATUSES.includes(req.query.status) ? req.query.status : 'all',
         channel: Object.hasOwn(orderService.channelLabels, req.query.channel) ? req.query.channel : '',
         q: String(req.query.q || '').slice(0, 100),
+        task: Object.hasOwn(orderService.taskFilters,req.query.task) ? req.query.task : '',
     });
 
     app.post('/orders/history-days', requireRole('owner'), wrap(async (req, res) => {
@@ -81,7 +82,7 @@ function registerOrders(app, { bot } = {}) {
             page: req.query.page,
             staffId: req.user.role === 'owner' ? null : req.user.id,
         });
-        res.render('orders', { title: 'Đơn hàng', channelLabels: orderService.channelLabels, historyDays: orderService.historyDays(), ...result, ...f, isOwner: req.user.role === 'owner', flash: MESSAGES[req.query.msg] || null });
+        res.render('orders', { title: 'Đơn hàng', taskFilters:orderService.taskFilters, channelLabels: orderService.channelLabels, historyDays: orderService.historyDays(), ...result, ...f, isOwner: req.user.role === 'owner', flash: MESSAGES[req.query.msg] || null });
     }));
 
     app.get('/orders/export.csv', requireRole('owner'), wrap(async (req, res) => {

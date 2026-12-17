@@ -40,6 +40,9 @@ module.exports = function registerDashboard(app) {
         const days = [7, 14, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
         res.render('dashboard', {
             title: 'Dashboard',
+            workQueue: orderService.workQueue(isOwner ? null : req.user.id).concat([{
+                key:'warranty',label:'Bảo hành chờ xử lý',count:require('../../services/warrantyService').countOpen(),href:'/warranty?status=open',
+            }]),
             isOwner,
             today: isOwner ? t : { ...t, revenue: undefined },
             totals: isOwner ? all : { ...all, revenue: undefined },
