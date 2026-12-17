@@ -44,13 +44,13 @@
       <div class="form-row">
         <form method="post" action="/warranty/<%= c.id %>/replace" class="toolbar" data-confirm="Đổi tài khoản mới và gửi cho khách? Bot sẽ lấy hàng trong kho.">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <input name="count" inputmode="numeric" value="1" class="input-xs" aria-label="Số tài khoản đổi">
+          <input name="count" type="number" min="1" step="1" max="<%= c.remaining %>" value="1" class="input-xs" aria-label="Số tài khoản đổi">
           <button class="btn btn-primary" type="submit">✅ Duyệt đổi tài khoản mới</button>
         </form>
         <% if (isOwner) { %>
-        <form method="post" action="/warranty/<%= c.id %>/refund" class="toolbar" data-confirm="Hoàn tiền vào ví khách thay vì đổi tài khoản? (giá 1 tài khoản × số lượng)">
+        <form method="post" action="/warranty/<%= c.id %>/refund" class="toolbar" data-confirm="Hoàn tiền vào ví khách thay vì đổi tài khoản? (theo giá đã thanh toán, không vượt tổng tiền đơn)">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <input name="count" inputmode="numeric" value="1" class="input-xs" aria-label="Số tài khoản hoàn tiền">
+          <input name="count" type="number" min="1" step="1" max="<%= c.refund_remaining %>" value="1" class="input-xs" aria-label="Số tài khoản hoàn tiền">
           <button class="btn" type="submit">💰 Hoàn tiền vào ví</button>
         </form>
         <% } %>

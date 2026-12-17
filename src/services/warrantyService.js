@@ -51,8 +51,8 @@ function get(id) {
 
 /** Số tài khoản còn được đổi của một đơn. */
 function remainingFor(order, product) {
-    const used = db.prepare('SELECT COALESCE(SUM(replaced_count), 0) AS n FROM warranty_claims WHERE order_id = ?').get(order.id).n;
-    return Math.max(0, order.quantity * Math.max(1, product.warranty_max || 1) - used);
+    const counts = db.prepare("SELECT COALESCE(SUM(CASE WHEN status='replaced' THEN replaced_count ELSE 0 END),0) AS exchanged, COALESCE(SUM(CASE WHEN status='refunded' THEN replaced_count ELSE 0 END),0) AS refunded FROM warranty_claims WHERE order_id=?").get(order.id);
+    return Math.max(0, (order.quantity - counts.refunded) * Math.max(1, product.warranty_max || 1) - counts.exchanged);
 }
 
 /** Kiểm tra khách có gửi yêu cầu bảo hành cho đơn này được không. */
@@ -128,6 +128,8 @@ function list({ status = 'open', page = 1, pageSize = 25 } = {}) {
         const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(c.order_id);
         const product = db.prepare('SELECT * FROM products WHERE id = ?').get(c.product_id) || { warranty_max: 1 };
         c.remaining = order ? remainingFor(order, product) : 0;
+        const refunded = db.prepare("SELECT COALESCE(SUM(replaced_count),0) AS n FROM warranty_claims WHERE order_id=? AND status='refunded'").get(c.order_id).n;
+        c.refund_remaining = order ? Math.min(c.remaining,Math.max(0,order.quantity-refunded)) : 0;
         c.stock_available = db.prepare('SELECT COUNT(*) AS n FROM stock WHERE product_id = ? AND is_sold = 0').get(c.product_id).n;
         return c;
     });
@@ -149,8 +151,8 @@ async function replace(bot, claimId, count, actor) {
     const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(claim.order_id);
     const product = db.prepare('SELECT * FROM products WHERE id = ?').get(claim.product_id);
     const remaining = remainingFor(order, product);
-    const n = parseInt(count, 10);
-    if (!(n >= 1 && n <= remaining)) throw new Error(`Số tài khoản đổi phải từ 1 đến tối đa ${remaining}.`);
+    const n = Number(count);
+    if (!Number.isSafeInteger(n) || !(n >= 1 && n <= remaining)) throw new Error(`Số tài khoản đổi phải từ 1 đến tối đa ${remaining}.`);
 
     let accounts;
     db.transaction(() => {
@@ -195,10 +197,12 @@ async function refund(bot, claimId, count, actor) {
     if (claim.status !== 'open') throw new Error('Yêu cầu này đã được xử lý.');
     const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(claim.order_id);
     const product = db.prepare('SELECT * FROM products WHERE id = ?').get(claim.product_id) || { warranty_max: 1 };
-    const remaining = remainingFor(order, product);
-    const n = parseInt(count, 10);
-    if (!(n >= 1 && n <= remaining)) throw new Error(`Số tài khoản hoàn tiền phải từ 1 đến tối đa ${remaining}.`);
-    const amount = Math.round(order.total_price / order.quantity) * n;
+    const refunded = db.prepare("SELECT COALESCE(SUM(replaced_count),0) AS quantity, COALESCE(SUM(refund_amount),0) AS amount FROM warranty_claims WHERE order_id=? AND status='refunded'").get(order.id);
+    const remaining = Math.min(remainingFor(order, product), Math.max(0,order.quantity-refunded.quantity));
+    const n = Number(count);
+    if (!Number.isSafeInteger(n) || !(n >= 1 && n <= remaining)) throw new Error(`Số tài khoản hoàn tiền phải từ 1 đến tối đa ${remaining}.`);
+    const amount = Math.min(order.total_price-refunded.amount, Math.round(order.total_price*(refunded.quantity+n)/order.quantity)-refunded.amount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Đơn không còn số tiền có thể hoàn.');
 
     db.transaction(() => {
         const changed = db.prepare(`UPDATE warranty_claims SET status = 'refunded', replaced_count = ?, refund_amount = ?, staff_id = ?,
