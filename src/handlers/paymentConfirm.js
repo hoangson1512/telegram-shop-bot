@@ -17,17 +17,8 @@ module.exports = (bot) => {
             return ctx.answerCbQuery(i18n.t(lang, 'order_missing'));
         }
 
-        if (order.status === 'delivered') {
-            return ctx.answerCbQuery(i18n.t(lang, 'order_delivered'));
-        }
-
-        if (order.status === 'cancelled') {
-            return ctx.answerCbQuery(i18n.t(lang, 'order_was_cancelled'));
-        }
-
-        // For now, show pending message (admin needs to confirm)
-        ctx.answerCbQuery();
-        return ctx.replyWithHTML(messages.checkPayStatus(order, lang));
+        await ctx.answerCbQuery();
+        return require('../commands/checkpay').showStatus(ctx,orderId);
     });
 
     // Data main callback

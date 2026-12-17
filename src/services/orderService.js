@@ -49,7 +49,7 @@ const orderService = {
    */
   getById(id) {
     return db.prepare(`
-      SELECT o.*, p.name as product_name
+      SELECT o.*, p.name as product_name, p.name_zh as product_name_zh
       FROM orders o
       JOIN products p ON o.product_id = p.id
       WHERE o.id = ?
@@ -61,7 +61,7 @@ const orderService = {
    */
   getByPaymentCode(code) {
     return db.prepare(`
-      SELECT o.*, p.name as product_name
+      SELECT o.*, p.name as product_name, p.name_zh as product_name_zh
       FROM orders o
       JOIN products p ON o.product_id = p.id
       WHERE o.payment_code = ?
@@ -73,7 +73,7 @@ const orderService = {
    */
   getPendingByUser(userId) {
     return db.prepare(`
-      SELECT o.*, p.name as product_name
+      SELECT o.*, p.name as product_name, p.name_zh as product_name_zh
       FROM orders o
       JOIN products p ON o.product_id = p.id
       WHERE o.user_id = ? AND o.status = 'pending'
@@ -309,7 +309,7 @@ const orderService = {
    */
   getAllPending() {
     return db.prepare(`
-      SELECT o.*, p.name as product_name, u.full_name as user_name
+      SELECT o.*, p.name as product_name, p.name_zh as product_name_zh, u.full_name as user_name
       FROM orders o
       JOIN products p ON o.product_id = p.id
       JOIN users u ON o.user_id = u.telegram_id

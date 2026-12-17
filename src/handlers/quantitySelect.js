@@ -162,6 +162,7 @@ module.exports = (bot) => {
             walletNote = i18n.t(lang, 'wallet_note', { bal: formatPrice(balance) });
         }
         if (usdt.enabled()) rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_usdt'), `payusdt_${order.id}`)]);
+        rows.push([Markup.button.callback((lang==='zh'?'订单状态 / 支持 #':'Trạng thái / hỗ trợ đơn #')+order.id,'orderstatus_'+order.id)]);
         rows.push([Markup.button.callback(i18n.t(lang, 'btn_cancel_payment'), `cancel_order_${order.id}`)]);
 
         const qrImage = await paymentService.generateQRImage(totalPrice, payment.paymentCode, payment.bank);
@@ -193,6 +194,7 @@ module.exports = (bot) => {
             rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_wallet', { bal: formatPrice(balance) }), `paywallet_${order.id}`)]);
         }
         if (lang !== 'zh') rows.push([Markup.button.callback(i18n.t(lang, 'btn_pay_bank'), `paybank_${order.id}`)]);
+        rows.push([Markup.button.callback((lang==='zh'?'订单状态 / 支持 #':'Trạng thái / hỗ trợ đơn #')+order.id,'orderstatus_'+order.id)]);
         rows.push([Markup.button.callback(i18n.t(lang, 'btn_cancel_payment'), `cancel_order_${order.id}`)]);
         if (caption.replace(/<[^>]+>/g, '').length <= 1024) {
             await ctx.replyWithPhoto({ source: await usdt.qrImage() }, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(rows) });

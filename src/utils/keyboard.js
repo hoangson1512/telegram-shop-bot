@@ -81,6 +81,7 @@ function postDeliveryKeyboard(orderId = null, hasWarranty = false, lang = 'vi') 
         [Markup.button.callback(t(lang, 'btn_back_list'), 'refresh_products')],
     ];
     // Sản phẩm có bảo hành: khách bấm để gửi yêu cầu (shop duyệt trên trang quản lý)
+    if (orderId) rows.unshift([Markup.button.callback((lang==='zh'?'订单状态 / 支持 #':'Trạng thái / hỗ trợ đơn #')+orderId,'orderstatus_'+orderId)]);
     if (orderId && hasWarranty) rows.unshift([Markup.button.callback(t(lang, 'btn_warranty'), `wr_${orderId}`)]);
     return Markup.inlineKeyboard(rows);
 }
