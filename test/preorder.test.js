@@ -295,3 +295,39 @@ test('đặt trước tiếng Trung trừ ví đúng giá riêng, đổi giá sa
   assert.strictEqual(preorder.cancel(888123,r.order.id).ok,true);
   assert.strictEqual(wallet.getBalance(888123),200000);
 });
+
+test('Mua hàng còn kho: nhập trên 10, kiểm tra lại kho và dùng lại đơn chờ', async t => {
+  const id = db.prepare("INSERT INTO products(name,price,price_usdt_zh,is_active,sheet_stock) VALUES('Test',10000,150,1,15)").run().lastInsertRowid;
+  const session = {};
+  const input = require('../src/handlers/quantitySelect').quantityInput;
+  async function type(text, user = 500) {
+    const ctx = ctxFor(user, { session, message: { text } });
+    await input(ctx, () => assert.fail('Không nhận số lượng'));
+    return ctx;
+  }
+  const orders = () => db.prepare('SELECT quantity,total_price FROM orders WHERE product_id=?').all(id);
+  assert.ok(buttons(await press('product_' + id, 500)).includes('buyamount_' + id));
+  await press('buyamount_' + id, 500, session);
+  for (const text of ['0','-1','1.5','abc','16']) assert.match(all(await type(text)), /đến 15/);
+  const preview = await type('15');
+  assert.match(all(preview), /150.000/);
+  const action = 'qty_' + id + '_15';
+  assert.ok(buttons(preview).includes(action));
+  assert.deepEqual(orders(), []);
+  db.prepare('UPDATE products SET sheet_stock=11 WHERE id=?').run(id);
+  assert.match(all(await press(action,500)), /còn 11/);
+  assert.match(all(await press('bank_' + id + '_15_0',500)), /còn 11/);
+  assert.deepEqual(orders(), []);
+  await press('buyamount_' + id,900,session);
+  assert.match(all(await type('11',900)), /16.50 USDT/);
+  await press('buyamount_' + id,500,session);
+  await type('11');
+  t.mock.method(require('../src/services/paymentService'),'generateQRImage',async () => Buffer.from('fake'));
+  for (let i=0;i<2;i++) await press('qty_' + id + '_11',500);
+  assert.deepEqual(orders(), [{quantity:11,total_price:110000}]);
+  await press('buyamount_' + id,500,session);
+  db.prepare('UPDATE products SET sheet_stock=0 WHERE id=?').run(id);
+  await type('1');
+  assert.ok(!session.buyQuantity);
+  assert.equal(orders().length,1);
+});
