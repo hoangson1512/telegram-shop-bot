@@ -331,3 +331,25 @@ test('Mua hàng còn kho: nhập trên 10, kiểm tra lại kho và dùng lại 
   assert.ok(!session.buyQuantity);
   assert.equal(orders().length,1);
 });
+
+test('Giao tay: đủ số lượng, lưu đồng bộ, chặn giao lại và đơn hoàn tiền', () => {
+  const orders=require('../src/services/orderService');
+  const id=db.prepare("INSERT INTO products(name,price,is_active,sheet_stock) VALUES('Fake manual',10000,1,10)").run().lastInsertRowid;
+  const o=orders.create(500,id,2,20000,'FAKE-MANUAL-1');
+  orders.markPaid(o.id);
+  assert.equal(orders.manualDeliver(o.id,['one']).success,false);
+  assert.equal(orders.getById(o.id).status,'paid');
+  db.exec("CREATE TEMP TRIGGER fake_manual_failure BEFORE INSERT ON stock BEGIN SELECT RAISE(ABORT,'fake storage failure'); END");
+  assert.throws(()=>orders.manualDeliver(o.id,['one','two']),/fake storage/);
+  assert.equal(orders.getById(o.id).status,'paid');
+  assert.equal(productService.getById(id).sheet_stock,10);
+  db.exec('DROP TRIGGER fake_manual_failure');
+  assert.equal(orders.manualDeliver(o.id,['one','two']).success,true);
+  assert.equal(productService.getById(id).sheet_stock,8);
+  assert.equal(orders.manualDeliver(o.id,['three','four']).success,false);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM stock WHERE order_id=?').get(o.id).n,2);
+  const refunded=orders.create(500,id,1,10000,'FAKE-MANUAL-2');
+  db.prepare("UPDATE orders SET status='refunded' WHERE id=?").run(refunded.id);
+  assert.equal(orders.manualDeliver(refunded.id,['no']).success,false);
+  assert.equal(orders.getById(refunded.id).status,'refunded');
+});

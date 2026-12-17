@@ -624,25 +624,12 @@ Khách có thể đã chặn bot, hãy liên hệ khách (Zalo/Telegram).`);
 
         // Handle manual delivery: admin provides account info
         if (state.action === 'deliver_order') {
+            const accounts = ctx.message.text.trim().split('\n').map(x=>x.trim()).filter(Boolean);
+            const result = orderService.manualDeliver(state.orderId,accounts);
+            if (!result.success) return ctx.reply('❌ ' + result.error);
             delete adminState[ctx.from.id];
-
-            const accountData = ctx.message.text.trim();
-            const accounts = accountData.split('\n').filter((l) => l.trim());
-
-            // Mark order as delivered
-            orderService.manualDeliver(state.orderId);
-            await require('../services/walletService').reclaimUnderpay(bot, state.orderId);
-
-            // Decrease sheet_stock in DB
-            const db = require('../database');
-            db.prepare('UPDATE products SET sheet_stock = MAX(sheet_stock - ?, 0) WHERE id = (SELECT product_id FROM orders WHERE id = ?)').run(state.quantity, state.orderId);
-
-            // Lưu tài khoản đã giao vào kho (đã bán) để có thể /resend sau này
-            const manualOrder = orderService.getById(state.orderId);
-            const saveAccount = db.prepare(
-                'INSERT INTO stock (product_id, data, is_sold, sold_to, sold_at, order_id) VALUES (?, ?, 1, ?, CURRENT_TIMESTAMP, ?)'
-            );
-            db.transaction(() => accounts.forEach((acc) => saveAccount.run(manualOrder.product_id, acc.trim(), state.userId, state.orderId)))();
+            await require('../services/walletService').reclaimUnderpay(bot,state.orderId);
+            const manualOrder=result.order;
 
             // Gửi cho khách bằng tin giao hàng chuẩn (có hướng dẫn riêng của sản phẩm)
             const { sendDelivery } = require('./paymentConfirm');

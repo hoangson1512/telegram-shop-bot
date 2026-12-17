@@ -150,11 +150,23 @@ const orderService = {
   /**
    * Manual deliver: admin provides account data as text
    */
-  manualDeliver(orderId) {
-    db.prepare(`
-      UPDATE orders SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(orderId);
+  manualDeliver(orderId, accounts) {
+    return db.transaction(() => {
+      const order = this.getById(orderId);
+      if (!order || order.status !== 'paid' || ['buying','unknown','partial','bought'].includes(order.supplier_status)) {
+        return {success:false,error:'Đơn đã xử lý hoặc đang chờ đối soát nguồn; không thể giao tay.'};
+      }
+      if (!Array.isArray(accounts) || accounts.length !== order.quantity || accounts.some(x => typeof x !== 'string' || !x.trim())) {
+        return {success:false,error:'Cần nhập đúng ' + order.quantity + ' tài khoản, mỗi tài khoản một dòng.'};
+      }
+      if (db.prepare('SELECT 1 FROM stock WHERE order_id=?').get(orderId)) return {success:false,error:'Đơn đã có hàng được lưu; hãy kiểm tra trước khi giao.'};
+      const changed = db.prepare("UPDATE orders SET status='delivered',delivered_at=CURRENT_TIMESTAMP WHERE id=? AND status='paid'").run(orderId).changes;
+      if (!changed) return {success:false,error:'Đơn đã được xử lý.'};
+      const insert=db.prepare('INSERT INTO stock(product_id,data,is_sold,sold_to,sold_at,order_id) VALUES(?,?,1,?,CURRENT_TIMESTAMP,?)');
+      for (const account of accounts) insert.run(order.product_id,account.trim(),order.user_id,orderId);
+      db.prepare('UPDATE products SET sheet_stock=MAX(COALESCE(sheet_stock,0)-?,0) WHERE id=?').run(order.quantity,order.product_id);
+      return {success:true,order:this.getById(orderId)};
+    })();
   },
 
   // ─────────────────────────── Dành cho CMS ───────────────────────────
