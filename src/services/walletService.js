@@ -208,7 +208,7 @@ async function reclaimUnderpay(bot, orderId) {
 async function refundOrder(bot, orderId, actor) {
     let order;
     db.transaction(() => {
-        order = db.prepare("SELECT * FROM orders WHERE id = ? AND status = 'paid' AND COALESCE(supplier_status, '') <> 'buying'").get(orderId);
+        order = db.prepare("SELECT * FROM orders WHERE id = ? AND status = 'paid' AND COALESCE(supplier_status, '') NOT IN ('buying','unknown','partial') AND NOT EXISTS (SELECT 1 FROM stock WHERE stock.order_id=orders.id)").get(orderId);
         if (!order) return;
         db.prepare("UPDATE orders SET status = 'refunded' WHERE id = ? AND status = 'paid'").run(orderId);
         credit(order.user_id, order.total_price, 'refund', { ref: 'refund:order:' + orderId, orderId, note: `Hoàn đơn #${orderId}`, actor });

@@ -36,6 +36,9 @@
 
   <div class="card">
     <h3>Thao tác</h3>
+    <% if (['unknown','buying','partial'].includes(order.supplier_status)) { %>
+      <div class="alert alert-warn"><%= order.supplier_status === 'partial' ? 'Nguồn trả thiếu. Hàng nhận được đã lưu, chưa gửi khách. Bổ sung đủ phần thiếu vào kho rồi xác nhận giao; không mua lại cả đơn hoặc hoàn toàn bộ.' : 'Chưa rõ kết quả mua. Đã khóa mua lại và hoàn tiền; cần đối soát bên nguồn.' %><br>Nguồn #<%= order.source_supplier_id %> · Sản phẩm nguồn <%= order.source_item_id %> · Mã tham chiếu <%= order.payment_code + (order.supplier_tries ? '-R'+order.supplier_tries : '') %><br><%= order.supplier_error %></div>
+    <% } %>
     <div class="actions">
       <% if (order.status === 'paid' && !order.handled_by) { %><form class="inline" method="post" action="/orders/<%= order.id %>/claim"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn" type="submit">Nhận xử lý</button></form><% } %>
       <% if (['pending', 'expired', 'paid'].includes(order.status) && (order.status !== 'paid' || !order.handled_by || order.handled_by === user.id || isOwner)) { %>
@@ -60,6 +63,11 @@
     <% if (held > 0 && ['pending', 'expired', 'paid'].indexOf(order.status) !== -1) { %>
       <div class="alert alert-warn">Khách đã chuyển thiếu, <b><%= vnd(held) %></b> đang giữ trong ví khách. Nếu bạn bấm "Xác nhận & giao", bot sẽ <b>tự trừ lại</b> khoản này khỏi ví khách.</div>
     <% } %>
+    <% if (isOwner && order.status === 'paid' && order.supplier_status === 'unknown') { %>
+      <form method="post" action="/orders/<%= order.id %>/supplier-rejected" data-confirm="Chỉ xác nhận khi đã kiểm tra bên nguồn: chưa mua thành công và không bị trừ tiền. Xác nhận sai có thể gây mua trùng hoặc hoàn nhầm. Bạn đã đối soát chắc chắn chưa?">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn" type="submit">Đã đối soát: nguồn chưa mua, không trừ tiền</button>
+      </form>
+    <% } %>
     <% if (order.supplier_status === 'failed' || order.supplier_status === 'buying') { %>
       <div class="alert alert-bad">🔗 Nguồn sỉ chưa giao được<%= order.supplier_error ? ': ' + order.supplier_error : '' %></div>
       <% if (isOwner && order.status === 'paid') { %>
@@ -69,7 +77,7 @@
       </form>
       <% } %>
     <% } %>
-    <% if (order.status === 'paid' && isOwner) { %>
+    <% if (order.status === 'paid' && isOwner && !['unknown','buying','partial'].includes(order.supplier_status)) { %>
       <form class="inline" method="post" action="/orders/<%= order.id %>/refund" data-confirm="Hủy đơn và hoàn <%= vnd(order.total_price) %> vào ví khách? Khách dùng số dư để mua món khác.">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <button class="btn btn-danger" type="submit">↩️ Hủy & hoàn tiền vào ví</button>

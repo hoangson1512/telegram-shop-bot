@@ -154,6 +154,14 @@ function registerOrders(app, { bot } = {}) {
         back(res, order.id, result.sent === false ? 'unsent' : 'delivered');
     }));
 
+    app.post('/orders/:id/supplier-rejected', requireRole('owner'), wrap(async (req,res) => {
+        const order=load(req,res,{forAction:true});
+        if (!order) return;
+        const changed=require('../../database').prepare("UPDATE orders SET supplier_status='failed',supplier_tries=COALESCE(supplier_tries,0)+1,supplier_error='Chủ shop đối soát: nguồn xác nhận chưa mua, không trừ tiền' WHERE id=? AND status='paid' AND supplier_status='unknown'").run(order.id).changes;
+        if (changed) audit.log(req.user,'doi-soat-nguon-chua-mua',{order_id:order.id,source:order.source_supplier_id});
+        back(res,order.id,changed ? 'claimed' : 'unavailable');
+    }));
+
     // Hàng nguồn sỉ: thử mua lại bên nguồn (sau khi nạp tiền / nguồn có hàng lại)
     app.post('/orders/:id/supplier-retry', requireRole('owner'), wrap(async (req, res) => {
         const order = load(req, res, { forAction: true });
