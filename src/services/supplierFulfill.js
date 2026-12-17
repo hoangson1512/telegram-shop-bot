@@ -9,7 +9,7 @@
 const db = require('../database');
 const supplierService = require('./supplierService');
 
-const STUCK_MS = 10 * 60 * 1000; // lần mua treo quá 10 phút mới cho thử lại
+const STUCK_MS = 10 * 60 * 1000; // giữ tương thích cho các nơi dùng ngưỡng thời gian này
 const vnd = (n) => new Intl.NumberFormat('vi-VN').format(n || 0) + 'đ';
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -23,14 +23,18 @@ async function deliver(bot, orderId, { manual = false } = {}) {
     if (!order) return { success: false, error: 'Đơn hàng không tồn tại' };
     if (['unknown', 'buying'].includes(order.supplier_status)) return { success: false, error: 'Chưa rõ kết quả mua nguồn. Cần đối soát trước khi mua lại hoặc hoàn tiền.' };
     if (order.supplier_status === 'partial') {
+        if (order.status !== 'paid') return {success:false,error:'Đơn hàng đã được xử lý'};
         let accounts;
         db.transaction(() => {
-            const held = db.prepare('SELECT data FROM stock WHERE order_id=? ORDER BY id').all(orderId);
+            const held = db.prepare('SELECT data,cost FROM stock WHERE order_id=? AND is_sold=1 AND claim_id IS NULL ORDER BY id').all(orderId);
             const missing = order.quantity - held.length;
+            if (missing < 0) return;
             const extra = require('./productService').getAvailableStock(order.product_id, missing);
             if (extra.length < missing) return;
             require('./productService').markSold(extra.map(x => x.id), order.user_id, orderId);
-            db.prepare("UPDATE orders SET status='delivered',supplier_status='bought',delivered_at=CURRENT_TIMESTAMP WHERE id=? AND supplier_status='partial'").run(orderId);
+            const costRows = held.map(x => ({cost:x.cost ?? order.unit_cost})).concat(extra);
+            const unitCost = require('./productService').unitCostOf(costRows,order.product_id);
+            db.prepare("UPDATE orders SET status='delivered',supplier_status='bought',delivered_at=CURRENT_TIMESTAMP,unit_cost=?,supplier_error=NULL WHERE id=? AND supplier_status='partial'").run(unitCost,orderId);
             accounts = held.map(x => x.data).concat(extra.map(x => x.data));
         })();
         if (!accounts) return { success:false,error:'Đơn giao thiếu: hãy bổ sung đủ hàng vào kho trước khi giao lại.' };
@@ -64,7 +68,7 @@ async function deliver(bot, orderId, { manual = false } = {}) {
             `❗ <b>Nguồn sỉ không giao được đơn #${orderId}</b>\n📦 ${esc(product.name)} × ${order.quantity} · ${multi ? 'đã thử các nguồn' : 'nguồn'} "${esc(names)}"\n` +
             `Lý do: ${esc(error)}\n${hint}\n` +
             `Khách ĐÃ trả tiền, đơn đang chờ. Cách xử lý: nạp tiền / kiểm tra bên nguồn rồi mở trang quản lý → Đơn hàng → đơn #${orderId} → ` +
-            `"Thử lấy lại từ nguồn", hoặc "Hủy & hoàn tiền vào ví".`);
+            (uncertain ? 'Đối soát bên nguồn trước; đơn đang khóa mua lại và hoàn tiền.' : '"Thử lấy lại từ nguồn", hoặc "Hủy & hoàn tiền vào ví".'));
         return { success: false, error, alerted: true, order };
     };
 
@@ -128,8 +132,8 @@ async function deliver(bot, orderId, { manual = false } = {}) {
     const accounts = bought.accounts;
     const partial = accounts.length < order.quantity;
     db.transaction(() => {
-        const ins = db.prepare('INSERT INTO stock (product_id, data, is_sold, sold_to, sold_at, order_id) VALUES (?, ?, 1, ?, CURRENT_TIMESTAMP, ?)');
-        for (const a of accounts) ins.run(product.id, a, order.user_id, orderId);
+        const ins = db.prepare('INSERT INTO stock (product_id, data, is_sold, sold_to, sold_at, order_id, cost) VALUES (?, ?, 1, ?, CURRENT_TIMESTAMP, ?, ?)');
+        for (const a of accounts) ins.run(product.id, a, order.user_id, orderId, unitPrice ?? null);
         db.prepare(`UPDATE orders SET status = ?, delivered_at = CASE WHEN ? THEN NULL ELSE CURRENT_TIMESTAMP END, unit_cost = ?, supplier_status = ?,
             supplier_order_id = ?, supplier_error = NULL, source_supplier_id = ?, source_item_id = ? WHERE id = ?`)
             .run(partial ? 'paid' : 'delivered', partial ? 1 : 0, unitPrice === undefined ? null : unitPrice, partial ? 'partial' : 'bought', bought.orderId, used.supplierId, used.itemId, orderId);

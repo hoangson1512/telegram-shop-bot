@@ -211,10 +211,13 @@ test('Nguồn trả thiếu: giữ hàng, chặn hoàn toàn bộ, bổ sung kho
   assert.equal((await require('../src/services/walletService').refundOrder(bot,o.id,null)).ok,false);
   await deliverOrder(bot,o.id);
   assert.equal(shops['nguon-b.test'].buys.length,before+1);
-  db.prepare("INSERT INTO stock(product_id,data) VALUES(?,'hang-bu-gia')").run(pid);
+  db.prepare("INSERT INTO stock(product_id,data,cost) VALUES(?,'hang-bu-gia',20000)").run(pid);
+  db.prepare('UPDATE products SET supplier_id=NULL,supplier_item_id=NULL WHERE id=?').run(pid);
   const done=await deliverOrder(bot,o.id);
   assert.equal(done.success,true);
   assert.equal(done.accounts.length,2);
+  assert.equal(orderService.getById(o.id).unit_cost,30000);
+  assert.equal(orderService.getById(o.id).supplier_error,null);
   assert.equal((await deliverOrder(bot,o.id)).success,false);
   assert.equal(shops['nguon-b.test'].buys.length,before+1);
   shops['nguon-b.test'].fail=null;
