@@ -223,3 +223,26 @@ test('CMS: chủ shop đặt số ngày bảo hành và số lần đổi trên 
   r = await owner.post('/products/2', { ...base, warranty_days: '7', warranty_max: '0' });
   assert.strictEqual(r.status, 400);
 });
+
+test('Hoàn bảo hành không vượt tiền đơn dù cho đổi nhiều lần; chia lẻ hoàn đủ tổng', async () => {
+  const wallet=require('../src/services/walletService');
+  const id=db.prepare("INSERT INTO products(name,price,is_active,warranty_days,warranty_max) VALUES('Fake warranty cap',10000,1,30,3)").run().lastInsertRowid;
+  db.prepare("INSERT OR IGNORE INTO users(telegram_id,full_name) VALUES(9001,'Fake warranty')").run();
+  const o=deliveredOrder(9001,id,{qty:3});
+  db.prepare('UPDATE orders SET total_price=10001 WHERE id=?').run(o.id);
+  const actor={id:null,role:'owner'};
+  const before=wallet.getBalance(9001);
+  let sum=0;
+  for (let i=0;i<3;i++) {
+    const c=await warranty.createClaim(bot,{orderId:o.id,userId:9001,reason:'login'});
+    await assert.rejects(warranty.refund(bot,c.id,'1.5',actor));
+    await assert.rejects(warranty.refund(bot,c.id,4,actor));
+    const r=await warranty.refund(bot,c.id,1,actor);
+    sum+=r.amount;
+    await assert.rejects(warranty.refund(bot,c.id,1,actor));
+  }
+  assert.equal(sum,10001);
+  assert.equal(wallet.getBalance(9001),before+10001);
+  assert.equal(warranty.eligibility(o.id,9001).ok,false);
+  await assert.rejects(warranty.createClaim(bot,{orderId:o.id,userId:9001,reason:'login'}));
+});
