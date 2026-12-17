@@ -252,9 +252,12 @@ test('Laha Store: phân trang, giá Point lẻ, số dư VNĐ, chống mua trùn
   const first=await deliverOrder(bot,o.id);
   assert.ok(!first.success);
   const retry=await deliverOrder(bot,o.id,{manual:true});
-  assert.ok(retry.success,retry.error);
+  assert.ok(!retry.success);
+  assert.equal(orderService.getById(o.id).supplier_status,'unknown');
+  const recovered=await sup.buy(source,'1',1,o.payment_code);
+  assert.ok(recovered.accounts.length);
   assert.strictEqual(charges,1,'nguồn chỉ trừ tiền một lần');
-  assert.strictEqual(orderService.getById(o.id).status,'delivered');
+  assert.strictEqual(orderService.getById(o.id).status,'paid');
   const ids=calls.filter(c=>c.body).map(c=>JSON.parse(c.body).shopOrderId);
   assert.strictEqual(ids[0],ids[1]);
   const replay=await deliverOrder(bot,o.id);

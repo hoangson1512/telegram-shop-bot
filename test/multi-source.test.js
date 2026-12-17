@@ -12,6 +12,11 @@ process.env.ADMIN_ID = '111';
 process.env.BOT_TOKEN = 'x';
 process.env.SEED_SAMPLE = '0';
 
+process.env.BOT_ENV_FILE = path.join(tmp,'fake.env');
+process.env.BACKUP_DIR = tmp;
+process.env.CMS_PORT = '43810';
+process.env.BOT_LOCK_PORT = '43811';
+fs.writeFileSync(process.env.BOT_ENV_FILE,'GMAIL_USER=\nGMAIL_APP_PASSWORD=\n');
 const db = require('../src/database');
 const sup = require('../src/services/supplierService');
 const orderService = require('../src/services/orderService');
@@ -37,7 +42,7 @@ sup.setFetch(async (url, opt) => {
     if (shop.item.stock < b.quantity) return json({ success: false, message: 'Hết hàng' });
     shop.item.stock -= b.quantity;
     shop.buys.push(b);
-    return json({ success: true, order_id: u.hostname + '-' + shop.buys.length, data: Array.from({ length: b.quantity }, (_, i) => `${u.hostname}-acc${shop.buys.length}-${i}`) });
+    return json({ success: true, order_id: u.hostname + '-' + shop.buys.length, data: Array.from({ length: shop.fail === 'partial' ? b.quantity - 1 : b.quantity }, (_, i) => `${u.hostname}-acc${shop.buys.length}-${i}`) });
   }
   return json({ message: 'nf' }, 404);
 });
@@ -122,7 +127,20 @@ test('nguồn chưa rõ đã mua chưa (quá thời gian) → DỪNG, không mua
   assert.ok(!r.success && /quá thời gian/.test(r.error), r.error);
   assert.strictEqual(shops['nguon-a.test'].buys.length, buysA, 'không mua sang nguồn A');
   assert.strictEqual(orderService.getById(o.id).status, 'paid');
+  assert.equal(orderService.getById(o.id).supplier_status,'unknown');
+  assert.equal(orderService.getById(o.id).source_supplier_id,B.id);
   shops['nguon-b.test'].fail = null;
+  assert.equal((await require('../src/services/walletService').refundOrder(bot,o.id,null)).ok,false);
+  const page=await owner.get('/orders/'+o.id);
+  assert.equal(page.status,200);
+  assert.ok(page.text.includes('Đã đối soát'));
+  const again = await deliverOrder(bot,o.id);
+  assert.equal(again.success,false);
+  assert.equal(shops['nguon-a.test'].buys.length,buysA);
+  await owner.post('/orders/'+o.id+'/supplier-rejected',{});
+  assert.equal(orderService.getById(o.id).supplier_status,'failed');
+  assert.equal((await require('../src/services/walletService').refundOrder(bot,o.id,null)).ok,true);
+  assert.equal((await require('../src/services/walletService').refundOrder(bot,o.id,null)).ok,false);
 });
 
 test('cả 2 nguồn đều không mua được → giữ đơn, báo chủ shop lý do từng nguồn', async () => {
@@ -177,4 +195,27 @@ test('sản phẩm chưa nối nguồn / chọn trùng nguồn chính → báo l
   const own = db.prepare("INSERT INTO products (name, price, is_active) VALUES ('Tự nhập', 1000, 1)").run().lastInsertRowid;
   await assert.rejects(sup.addBackup(own, B.id, 'gpt-b', null), /chưa nối nguồn/);
   await assert.rejects(sup.addBackup(pid, B.id, 'gpt-b', null), /nguồn chính/);
+});
+
+test('Nguồn trả thiếu: giữ hàng, chặn hoàn toàn bộ, bổ sung kho giao đủ một lần', async () => {
+  shops['nguon-b.test'].item.stock=10;
+  shops['nguon-b.test'].fail='partial';
+  await sup.sync(B.id);
+  const o=order(2);
+  const before=shops['nguon-b.test'].buys.length;
+  const r=await deliverOrder(bot,o.id);
+  assert.equal(r.success,false);
+  assert.equal(orderService.getById(o.id).status,'paid');
+  assert.equal(orderService.getById(o.id).supplier_status,'partial');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM stock WHERE order_id=?').get(o.id).n,1);
+  assert.equal((await require('../src/services/walletService').refundOrder(bot,o.id,null)).ok,false);
+  await deliverOrder(bot,o.id);
+  assert.equal(shops['nguon-b.test'].buys.length,before+1);
+  db.prepare("INSERT INTO stock(product_id,data) VALUES(?,'hang-bu-gia')").run(pid);
+  const done=await deliverOrder(bot,o.id);
+  assert.equal(done.success,true);
+  assert.equal(done.accounts.length,2);
+  assert.equal((await deliverOrder(bot,o.id)).success,false);
+  assert.equal(shops['nguon-b.test'].buys.length,before+1);
+  shops['nguon-b.test'].fail=null;
 });
