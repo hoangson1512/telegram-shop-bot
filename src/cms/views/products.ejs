@@ -8,22 +8,26 @@
   <% if (isOwner) { %><a class="btn btn-primary" href="/products/new">＋ Thêm sản phẩm</a><% } %>
 </div>
 
-<form method="get" action="/products" class="toolbar">
+<form method="get" action="/products" class="toolbar product-filters">
   <label for="product-category-filter"><b>Lọc theo danh mục</b></label>
   <select id="product-category-filter" name="cat" class="input-sm" data-product-category-filter>
     <option value=""<%= !cat ? ' selected' : '' %>>Tất cả danh mục</option>
     <option value="none"<%= cat === 'none' ? ' selected' : '' %>>Chưa có danh mục<%= noCategory ? ' (' + noCategory + ')' : '' %></option>
     <% categories.forEach(function (c) { %><option value="<%= c.id %>"<%= cat === c.id ? ' selected' : '' %>><%= c.emoji || '📁' %> <%= c.name %></option><% }) %>
   </select>
-  <button class="btn btn-sm" type="submit">Lọc</button>
-  <span class="muted small"><%= products.length %> sản phẩm</span>
+  <input name="q" value="<%= q %>" placeholder="Tìm tên sản phẩm…" aria-label="Tìm tên sản phẩm" maxlength="120">
+  <select name="selling" aria-label="Trạng thái mở bán"><option value="">Mọi trạng thái bán</option><option value="on" <%= selling==='on'?'selected':'' %>>Đang mở bán</option><option value="off" <%= selling==='off'?'selected':'' %>>Đã tắt bán</option></select>
+  <select name="stock" aria-label="Tình trạng tồn kho"><option value="">Mọi tình trạng kho</option><option value="in" <%= stock==='in'?'selected':'' %>>Còn hàng</option><option value="out" <%= stock==='out'?'selected':'' %>>Hết hàng</option></select>
+  <select name="source" aria-label="Nguồn hàng"><option value="">Mọi nguồn hàng</option><option value="local" <%= source==='local'?'selected':'' %>>Kho tự nhập</option><% sources.forEach(s=>{ %><option value="<%= s.id %>" <%= source===String(s.id)?'selected':'' %>><%= s.name %></option><% }) %></select>
+  <button class="btn btn-sm" type="submit">Lọc</button><a href="/products" class="btn btn-sm">Bỏ lọc</a>
+  <span class="muted small"><%= total %> sản phẩm</span>
 </form>
 
 <% if (isOwner && products.length) { %>
-<form id="bulk" method="post" action="/products/bulk" class="card toolbar">
+<form id="bulk" method="post" action="/products/bulk" class="card toolbar product-bulk" hidden>
   <input type="hidden" name="_csrf" value="<%= csrf %>">
-  <input type="hidden" name="back" value="<%= cat ? '?cat=' + cat : '' %>">
-  <b>✅ Sửa các món đã tích:</b>
+  <input type="hidden" name="back" value="<%= filterQuery ? '?' + filterQuery : '' %>">
+  <b data-selection-count aria-live="polite">Đã chọn 0 sản phẩm</b>
   <select name="category_id" class="input-sm" aria-label="Danh mục đích cho sản phẩm đã tích">
     <option value="">— Danh mục đích cho món đã tích —</option>
     <% categories.forEach(function (c) { %><option value="<%= c.id %>"><%= c.emoji || '📁' %> <%= c.name %></option><% }) %>
@@ -36,47 +40,48 @@
 </form>
 <% } %>
 
-<div class="table-wrap">
+<div class="table-wrap product-table">
   <% if (!products.length) { %>
     <div class="empty"><%= cat ? 'Không có sản phẩm nào trong mục này.' : 'Chưa có sản phẩm nào.' %></div>
   <% } else { %>
-  <table>
+  <table class="product-list">
     <thead>
-      <tr><% if (isOwner) { %><th><input type="checkbox" data-check-all="ids" aria-label="Chọn tất cả"></th><% } %><th>SP</th><th>Tên</th><th>Danh mục</th><th>Giá</th><th>Loại</th><th>Kho</th><th>Trạng thái</th><th>Hành động</th></tr>
+      <tr><% if (isOwner) { %><th><input type="checkbox" data-check-all="ids" aria-label="Chọn tất cả trên trang này"></th><% } %><th>SP</th><th>Tên</th><th>Danh mục</th><th>Giá</th><th>Loại</th><th>Kho</th><th>Trạng thái</th><th>Hành động</th></tr>
     </thead>
     <tbody>
     <% products.forEach(function (p) { %>
       <tr>
         <% if (isOwner) { %><td><input type="checkbox" name="ids" value="<%= p.id %>" form="bulk" aria-label="Chọn <%= p.name %>"></td><% } %>
         <td><% if (p.image_at) { %><img class="thumb-xs" src="/products/<%= p.id %>/image?v=<%= encodeURIComponent(p.image_at) %>" alt=""><% } else { %><span class="icon-btn"><%= p.emoji || '📦' %></span><% } %></td>
-        <td>
+        <td class="product-name">
           <div class="cell-title"><%= p.name %></div>
           <% if (p.description) { %><div class="cell-sub"><%= p.description %></div><% } %>
         </td>
         <td class="nowrap"><%= p.category_emoji || '' %> <%= p.category_name || '—' %></td>
         <td class="nowrap"><b><%= vnd(p.price) %></b><% if (isOwner) { %><div class="cell-sub"><%= p.cost_price !== null && p.cost_price !== undefined ? 'Giá vốn ' + vnd(p.cost_price) + ' · lãi ' + vnd(p.price - p.cost_price) : 'Chưa nhập giá vốn' %></div><% } %></td>
         <td><span class="chip chip-info"><%= p.type === 'Key' ? '🔑' : (p.type === 'Link' ? '🔗' : '🪪') %> <%= p.type %></span></td>
-        <td><% if (p.supplier_id) { %><span class="chip <%= p.supplier_stock > 0 ? 'chip-ok' : 'chip-bad' %>" title="Số lượng còn bên nguồn sỉ">🔗 <%= p.supplier_stock || 0 %></span><% } else { %><span class="chip <%= p.stock_available > 0 ? 'chip-ok' : 'chip-bad' %>"><%= p.stock_available %> / <%= p.stock_total %></span><% } %></td>
+        <td><% if (p.supplier_id) { %><span class="chip <%= p.supplier_stock > 0 ? 'chip-ok' : 'chip-bad' %>" title="Số lượng còn bên nguồn sỉ">🔗 <%= p.supplier_stock || 0 %></span><% } else { %><span class="chip <%= stockOf(p) > 0 ? 'chip-ok' : 'chip-bad' %>"><%= stockOf(p) %> còn<% if(p.stock_total>0){ %> / <%= p.stock_total %> đã nhập<% } %></span><% } %></td>
         <td>
-          <% if (p.is_active) { %><span class="chip chip-ok">Bán</span><% } else { %><span class="chip chip-muted">Tắt</span><% } %>
+          <% if (p.is_active) { %><span class="chip chip-ok">Đang mở bán</span><% } else { %><span class="chip chip-muted">Đã tắt bán</span><% } %>
+          <% if (!p.contact_only) { %><span class="chip <%= stockOf(p)>0?'chip-ok':'chip-bad' %>"><%= stockOf(p)>0?'Còn hàng':'Hết hàng' %></span><% } %>
           <% if (p.contact_only) { %><span class="chip chip-warn">Liên hệ</span><% } %>
           <% if (p.is_active && !p.name_zh) { %><span class="chip chip-warn" title="Khách chọn 中文 sẽ thấy tên tiếng Việt">🇨🇳 Thiếu tên TQ</span><% } %>
           <% if (p.is_active && p.guide && !p.guide_zh) { %><span class="chip chip-warn" title="Khách chọn 中文 sẽ nhận hướng dẫn tiếng Việt">🇨🇳 Thiếu HD TQ</span><% } %>
         </td>
         <td>
           <div class="actions">
-            <a class="icon-btn" title="Kho hàng" href="/products/<%= p.id %>/stock">📦</a>
-            <a class="icon-btn" title="<%= isOwner ? 'Sửa' : 'Sửa hướng dẫn' %>" href="/products/<%= p.id %>/edit">✏️</a>
+            <a class="btn btn-sm" title="Kho hàng" href="/products/<%= p.id %>/stock">Kho</a>
+            <a class="btn btn-sm" title="<%= isOwner ? 'Sửa' : 'Sửa hướng dẫn' %>" href="/products/<%= p.id %>/edit">Sửa</a>
             <% if (isOwner) { %>
-            <form class="inline" method="post" action="/products/<%= p.id %>/toggle">
+            <details class="product-more"><summary class="btn btn-sm">Thao tác</summary><div class="product-more-body"><form class="inline" method="post" action="/products/<%= p.id %>/toggle">
               <input type="hidden" name="_csrf" value="<%= csrf %>">
-              <button class="icon-btn" type="submit" title="<%= p.is_active ? 'Tắt bán' : 'Bật bán' %>"><%= p.is_active ? '🔒' : '🔓' %></button>
+              <button class="icon-btn" type="submit" title="<%= p.is_active ? 'Tắt bán' : 'Bật bán' %>"><%= p.is_active ? 'Tắt bán' : 'Bật bán' %></button>
             </form>
             <form class="inline" method="post" action="/products/<%= p.id %>/delete" data-confirm="Xóa sản phẩm này? Nếu đã có đơn hoặc còn hàng, sản phẩm sẽ chỉ bị tắt.">
               <input type="hidden" name="_csrf" value="<%= csrf %>">
-              <button class="icon-btn" type="submit" title="Xóa">🗑️</button>
+              <button class="icon-btn" type="submit" title="Xóa">Xóa sản phẩm</button>
             </form>
-            <% } %>
+            </div></details><% } %>
           </div>
         </td>
       </tr>
@@ -85,4 +90,5 @@
   </table>
   <% } %>
 </div>
+<% if (pages>1) { %><nav class="toolbar" aria-label="Phân trang sản phẩm"><% if(page>1){ %><a class="btn" href="/products?<%= filterQuery %>&page=<%= page-1 %>">← Trước</a><% } %><span>Trang <%= page %> / <%= pages %> · <%= total %> sản phẩm</span><% if(page<pages){ %><a class="btn" href="/products?<%= filterQuery %>&page=<%= page+1 %>">Tiếp →</a><% } %></nav><% } %>
 <%- include('partials/footer') %>

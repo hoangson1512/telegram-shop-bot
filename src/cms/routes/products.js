@@ -56,9 +56,23 @@ module.exports = function registerProducts(app) {
         // Lọc theo danh mục: ?cat=none (chưa có danh mục) hoặc ?cat=<id>
         const cat = req.query.cat === 'none' ? 'none' : (parseInt(req.query.cat, 10) || null);
         let products = productService.listWithStock();
+        const sources = [...new Set(products.filter(p=>p.supplier_id).map(p=>p.supplier_id))].map(id=>({id,name:require('../../services/supplierService').get(id)?.name || 'Nguồn #'+id}));
+        const q=String(req.query.q || '').trim().slice(0,120);
+        const selling=['on','off'].includes(req.query.selling) ? req.query.selling : '';
+        const stock=['in','out'].includes(req.query.stock) ? req.query.stock : '';
+        const source=req.query.source === 'local' ? 'local' : String(parseInt(req.query.source,10)||'');
         const noCategory = products.filter((p) => !p.category_id).length;
         if (cat === 'none') products = products.filter((p) => !p.category_id);
         else if (cat) products = products.filter((p) => p.category_id === cat);
+        const stockOf=p=>Number(p.supplier_id ? p.supplier_stock||0 : p.stock_available>0 ? p.stock_available : p.sheet_stock||0);
+        products=products.filter(p=>(!q || (p.name+' '+(p.description||'')).toLocaleLowerCase('vi').includes(q.toLocaleLowerCase('vi')))
+          && (!selling || Boolean(p.is_active)===(selling==='on'))
+          && (!stock || (!p.contact_only && (stockOf(p)>0)===(stock==='in')))
+          && (!source || (source==='local' ? !p.supplier_id : p.supplier_id===Number(source))));
+        const total=products.length, pageSize=25, pages=Math.max(1,Math.ceil(total/pageSize));
+        const page=Math.min(pages,Math.max(1,parseInt(req.query.page,10)||1));
+        products=products.slice((page-1)*pageSize,page*pageSize);
+        const filterQuery=new URLSearchParams({...(cat?{cat:String(cat)}:{}),...(q?{q}:{}),...(selling?{selling}:{}),...(stock?{stock}:{}),...(source?{source}:{})}).toString();
         const n = parseInt(req.query.n, 10);
         const flash = req.query.msg === 'bulk' ? { type: 'ok', text: `Đã sửa ${Number.isFinite(n) ? n : 0} sản phẩm. Bot dùng ngay.` }
             : req.query.err ? { type: 'bad', text: String(req.query.err).slice(0, 200) } : flashFrom(req);
@@ -67,7 +81,7 @@ module.exports = function registerProducts(app) {
             products,
             categories: categoryService.list(),
             cat,
-            noCategory,
+            noCategory, q, selling, stock, source, sources, total, page, pages, filterQuery, stockOf,
             isOwner: req.user.role === 'owner',
             flash,
         });
@@ -75,7 +89,10 @@ module.exports = function registerProducts(app) {
 
     // Chỉ chủ shop: sửa nhiều sản phẩm một lúc (chuyển danh mục, bật/tắt bán)
     app.post('/products/bulk', ownerOnly, wrap(async (req, res) => {
-        const back = String(req.body.back || '').match(/^\?cat=(none|\d{1,9})$/) ? req.body.back : '';
+        const backParams = new URLSearchParams(String(req.body.back || '').replace(/^\?/,''));
+        const safeBack = new URLSearchParams();
+        for(const key of ['cat','q','selling','stock','source']) if(backParams.has(key)) safeBack.set(key,backParams.get(key).slice(0,120));
+        const back = safeBack.size ? '?' + safeBack.toString() : '';
         const go = (q) => res.redirect(302, '/products' + (back ? back + '&' : '?') + q);
         const opts = {};
         if (req.body.action === 'category') {

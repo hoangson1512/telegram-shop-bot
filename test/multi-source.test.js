@@ -222,3 +222,22 @@ test('Nguồn trả thiếu: giữ hàng, chặn hoàn toàn bộ, bổ sung kho
   assert.equal(shops['nguon-b.test'].buys.length,before+1);
   shops['nguon-b.test'].fail=null;
 });
+
+test('CMS sản phẩm: kết hợp bộ lọc, phân trang sau lọc và quyền nhân viên', async () => {
+ const prefix='UI-fake-';
+ for(let i=0;i<31;i++) db.prepare('INSERT INTO products(name,price,is_active,sheet_stock) VALUES(?,10000,?,?)').run(prefix+i,i===30?0:1,i===29?0:3);
+ let p=await owner.get('/products?q=UI-fake-&selling=on&stock=in&source=local');
+ assert.equal(p.status,200);
+ assert.ok(p.text.includes('29 sản phẩm'));
+ assert.ok(p.text.includes('Trang 1 / 2'));
+ assert.ok(p.text.includes('product-bulk" hidden'));
+ assert.ok(p.text.includes('<summary class="btn btn-sm">Thao tác</summary>'));
+ p=await owner.get('/products?q=UI-fake-&selling=on&stock=in&source=local&page=2');
+ assert.equal(p.status,200);
+ assert.ok(p.text.includes('Trang 2 / 2'));
+ assert.equal((p.text.match(/class="cell-title"/g)||[]).length,4);
+ p=await owner.get('/products?q=UI-fake-&selling=off');
+ assert.equal((p.text.match(/class="cell-title"/g)||[]).length,1);
+ p=await owner.get('/products?q=not-existing-fake');
+ assert.equal(p.status,200);assert.ok(p.text.includes('0 sản phẩm'));
+});

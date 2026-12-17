@@ -143,7 +143,7 @@ const productService = {
     listWithStock() {
         return db.prepare(`
       SELECT p.id, p.name, p.description, p.emoji, p.category_id, c.name AS category_name, c.emoji AS category_emoji,
-        p.price, p.cost_price, p.supplier_id, p.supplier_stock, p.name_zh, p.guide_zh, COALESCE(p.type, 'Account') AS type, p.is_active, p.guide, p.contact_only,
+        p.price, p.cost_price, p.sheet_stock, p.supplier_id, p.supplier_stock, p.name_zh, p.guide_zh, COALESCE(p.type, 'Account') AS type, p.is_active, p.guide, p.contact_only,
         (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id AND s.is_sold = 0) AS stock_available,
         (SELECT COUNT(*) FROM stock s WHERE s.product_id = p.id) AS stock_total,
         (SELECT updated_at FROM product_images i WHERE i.product_id = p.id) AS image_at
