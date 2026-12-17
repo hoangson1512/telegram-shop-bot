@@ -275,3 +275,36 @@ textarea { min-height: 130px; resize: vertical; font-family: ui-monospace, Conso
   .toolbar input, .toolbar select { width: 100%; }
   .btn, .seg a { overflow-wrap: anywhere; max-width: 100%; }
 }
+
+/* Danh sách sản phẩm */
+.product-filters { align-items:center; gap:10px; }
+.product-filters input { flex:1 1 220px; min-width:160px; }
+.product-filters select { width:auto; max-width:100%; flex:0 1 210px; }
+.product-bulk[hidden] { display:none!important; }
+.product-bulk select { min-width:260px; max-width:100%; }
+.product-list .product-name { min-width:200px; max-width:340px; overflow-wrap:anywhere; }
+.product-table { max-height:72vh; overflow:auto; }
+.product-list thead th { position:sticky; top:0; z-index:2; background:var(--panel-2); }
+.product-more summary { cursor:pointer; list-style:none; }
+.product-more-body { display:flex; flex-direction:column; gap:8px; padding-top:8px; }
+.product-more-body button { width:100%; height:auto; min-height:36px; padding:8px; white-space:nowrap; }
+@media(max-width:700px){
+ .product-filters { display:grid; grid-template-columns:minmax(0,1fr); }
+ .product-filters input,.product-filters select { min-width:0; width:100%; max-width:100%; }
+ .product-bulk { align-items:stretch; }
+ .product-bulk select { min-width:0; width:100%; }
+ .product-table { max-height:none; overflow:visible; border:0; background:transparent; }
+ .product-list,.product-list tbody { display:block; width:100%; min-width:0; }
+ .product-list thead { display:block; }
+ .product-list thead th { display:none; }
+ .product-list thead th:first-child:has(input) { display:block; position:static; }
+ .product-list tbody tr { display:block; margin-bottom:14px; padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+ .product-list tbody td { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; border:0; padding:7px 0; white-space:normal; flex-wrap:wrap; }
+ .product-list tbody td:before { content:attr(data-label); color:var(--muted,#777); font-size:12px; }
+ .product-list .product-name { display:block; min-width:0; max-width:none; font-weight:600; }
+ .product-list .product-name:before { display:none; }
+ .product-list td .actions { flex-wrap:wrap; }
+}
+.product-bulk select.input-sm { width:300px!important; max-width:100%!important; }
+.product-list .actions > .btn,.product-more summary { white-space:nowrap; }
+@media(max-width:700px){ .product-bulk select.input-sm { width:100%!important; } }

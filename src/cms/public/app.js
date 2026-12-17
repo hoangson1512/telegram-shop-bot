@@ -167,3 +167,23 @@ document.addEventListener('input', function (event) {
   var empty = document.querySelector('[data-settings-empty]');
   if (empty) empty.hidden = !query || found > 0;
 });
+
+// Trang sản phẩm: thanh sửa hàng loạt và nhãn cột trên điện thoại.
+function updateProductSelection() {
+  var form=document.getElementById('bulk');
+  if (!form) return;
+  var boxes=Array.from(document.querySelectorAll('input[name="ids"][form="bulk"]'));
+  var count=boxes.filter(function(x){return x.checked;}).length;
+  form.hidden=count===0;
+  var label=form.querySelector('[data-selection-count]');
+  if(label) label.textContent='Đã chọn '+count+' sản phẩm';
+  var all=document.querySelector('[data-check-all="ids"]');
+  if(all){all.checked=boxes.length>0 && count===boxes.length;all.indeterminate=count>0 && count<boxes.length;}
+}
+document.addEventListener('change',function(e){if(e.target.matches('input[name="ids"],input[data-check-all="ids"]')) updateProductSelection();});
+updateProductSelection();
+var productTable=document.querySelector('.product-list');
+if(productTable){
+  var labels=Array.from(productTable.querySelectorAll('thead th')).map(function(x){return x.textContent.trim();});
+  productTable.querySelectorAll('tbody tr').forEach(function(row){Array.from(row.cells).forEach(function(cell,i){cell.setAttribute('data-label',labels[i]);});});
+}
