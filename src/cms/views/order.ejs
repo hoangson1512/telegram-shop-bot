@@ -41,7 +41,7 @@
     <% } %>
     <div class="actions">
       <% if (order.status === 'paid' && !order.handled_by) { %><form class="inline" method="post" action="/orders/<%= order.id %>/claim"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn" type="submit">Nhận xử lý</button></form><% } %>
-      <% if (['pending', 'expired', 'paid'].includes(order.status) && (order.status !== 'paid' || !order.handled_by || order.handled_by === user.id || isOwner)) { %>
+      <% if (!['unknown','buying'].includes(order.supplier_status) && ['pending', 'expired', 'paid'].includes(order.status) && (order.status !== 'paid' || !order.handled_by || order.handled_by === user.id || isOwner)) { %>
         <form class="inline" method="post" action="/orders/<%= order.id %>/confirm" data-confirm="Xác nhận đã nhận tiền và giao hàng cho khách?">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
           <button class="btn btn-primary" type="submit">✅ Xác nhận & giao hàng</button>
@@ -68,7 +68,7 @@
         <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn" type="submit">Đã đối soát: nguồn chưa mua, không trừ tiền</button>
       </form>
     <% } %>
-    <% if (order.supplier_status === 'failed' || order.supplier_status === 'buying') { %>
+    <% if (order.supplier_status === 'failed') { %>
       <div class="alert alert-bad">🔗 Nguồn sỉ chưa giao được<%= order.supplier_error ? ': ' + order.supplier_error : '' %></div>
       <% if (isOwner && order.status === 'paid') { %>
       <form class="inline" method="post" action="/orders/<%= order.id %>/supplier-retry" data-confirm="Thử mua lại bên nguồn? Nếu lần trước nguồn báo quá thời gian, hãy kiểm tra bên nguồn xem đã mua chưa để tránh mua 2 lần.">
