@@ -172,3 +172,34 @@ test('CMS: chủ shop nhập tên và hướng dẫn tiếng Trung cho sản ph�
   const p = db.prepare('SELECT name_zh, guide_zh FROM products WHERE id = 1').get();
   assert.deepStrictEqual({ ...p }, { name_zh: 'ChatGPT 会员', guide_zh: '中文说明' });
 });
+
+test('Trạng thái đơn: thanh toán, giao thiếu, gửi lỗi, hỗ trợ kèm mã và bảo vệ chủ đơn', async () => {
+ const id=db.prepare("INSERT INTO products(name,price,is_active) VALUES('<Fake status>',10000,1)").run().lastInsertRowid;
+ const o=orderService.create(900,id,1,10000,'FAKE-STATUS');
+ let c=await press('orderstatus_'+o.id,900);
+ assert.ok(/尚未确认收款/.test(all(c)));
+ assert.ok(all(c).includes('&lt;Fake status&gt;'));
+ assert.ok(kb(c).includes('ordersupport_'+o.id));
+ for(const [status,supplier,sent,expect] of [['paid','partial',0,'等待补齐'],['paid','unknown',0,'核对货源'],['delivered',null,0,'发送失败'],['delivered',null,1,'商品已发送'],['refunded',null,0,'已退款']]) {
+   db.prepare('UPDATE orders SET status=?,supplier_status=?,delivery_sent=? WHERE id=?').run(status,supplier,sent,o.id);
+   c=await press('orderstatus_'+o.id,900); assert.ok(all(c).includes(expect),all(c));
+ }
+ let other=await press('orderstatus_'+o.id,901);assert.ok(!all(other).includes('Fake status'));
+ other=await press('ordersupport_'+o.id,901);assert.ok(!kb(other).includes('?text='));
+ const group=await press('orderstatus_'+o.id,900,{chat:{type:'group'}});assert.ok(!all(group).includes('Fake status'));
+ require('../src/services/supportService').create({name:'Fake support',telegram:'@fake_support',active:'1'},null);
+ c=await press('ordersupport_'+o.id,900);
+ assert.ok(kb(c).includes('?text='));assert.ok(kb(c).includes(encodeURIComponent('#'+o.id)));
+ const vi=await press('orderstatus_'+o.id,901);assert.ok(!all(vi).includes('Fake status'));
+ const ownVi=orderService.create(901,id,1,10000,'FAKE-STATUS-VI');
+ c=await press('orderstatus_'+ownVi.id,901);assert.ok(all(c).includes('Chưa xác nhận nhận tiền'));
+ const list=ctxFor(901);
+ await require('../src/commands/donhang').showList(list);
+ assert.ok(kb(list).includes('myorder_'+ownVi.id));
+ const closed=orderService.create(901,id,1,10000,'FAKE-OLD-HIDDEN');
+ db.prepare("UPDATE orders SET status='expired',created_at='2020-01-01',closed_status_at='2020-01-01' WHERE id=?").run(closed.id);
+ db.prepare("UPDATE orders SET closed_status_at='2020-01-01' WHERE id=?").run(closed.id);
+ const visible=ctxFor(901);await require('../src/commands/donhang').showList(visible);
+ assert.ok(!kb(visible).includes('myorder_'+closed.id+'"'));
+
+});
