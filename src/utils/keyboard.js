@@ -52,6 +52,7 @@ function quantityKeyboard(productId, maxQty = 10, lang = 'vi') {
         }
     }
     if (row.length > 0) rows.push(row);
+    rows.push([Markup.button.callback(t(lang, 'btn_custom_quantity'), `buyamount_${productId}`)]);
 
     rows.push([Markup.button.callback(t(lang, 'btn_cancel'), 'cancel_order')]);
 

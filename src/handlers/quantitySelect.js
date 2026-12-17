@@ -14,6 +14,19 @@ const usdt = require('../services/usdtPayment');
 const prefersUsdt = (lang) => lang === 'zh';
 
 module.exports = (bot) => {
+    bot.action(/^buyamount_(\d+)$/, async ctx => {
+        const lang = i18n.langOf(ctx);
+        const product = productService.getById(Number(ctx.match[1]));
+        if (!product?.is_active || product.contact_only) return ctx.answerCbQuery(i18n.t(lang, 'product_missing_short'));
+        const max = product.display_stock ?? product.stock_count ?? 0;
+        if (max < 1) return ctx.answerCbQuery(i18n.t(lang, 'no_stock'));
+        await ctx.answerCbQuery();
+        ctx.session ??= {};
+        ctx.session.buyQuantity = { productId: product.id, expiresAt: Date.now() + 300000 };
+        return ctx.reply(i18n.t(lang, 'buy_amount_prompt', { max }),
+            Markup.inlineKeyboard([[Markup.button.callback(i18n.t(lang, 'btn_cancel'), 'refresh_products')]]));
+    });
+
     // Handle quantity selection: qty_{productId}_{quantity}
     bot.action(/^qty_(\d+)_(\d+)$/, async (ctx) => {
         const productId = parseInt(ctx.match[1]);
@@ -21,13 +34,13 @@ module.exports = (bot) => {
         const product = productService.getById(productId);
         const lang = i18n.langOf(ctx);
 
-        if (!product) {
+        if (!product?.is_active || product.contact_only) {
             return ctx.answerCbQuery(i18n.t(lang, 'product_missing_short'));
         }
 
         // Check stock availability (display_stock includes sheet_stock fallback)
-        const availableStock = product.display_stock || product.stock_count;
-        if (availableStock < quantity) {
+        const availableStock = product.display_stock ?? product.stock_count ?? 0;
+        if (!Number.isSafeInteger(quantity) || quantity < 1 || availableStock < quantity) {
             return ctx.answerCbQuery(i18n.t(lang, 'only_left', { n: availableStock }));
         }
 
@@ -61,12 +74,12 @@ module.exports = (bot) => {
         const product = productService.getById(productId);
         const lang = i18n.langOf(ctx);
 
-        if (!product) {
+        if (!product?.is_active || product.contact_only) {
             return ctx.answerCbQuery(i18n.t(lang, 'product_missing_short'));
         }
 
-        const availableStock = product.display_stock || product.stock_count;
-        if (availableStock < quantity) {
+        const availableStock = product.display_stock ?? product.stock_count ?? 0;
+        if (!Number.isSafeInteger(quantity) || quantity < 1 || availableStock < quantity) {
             return ctx.answerCbQuery(i18n.t(lang, 'only_left', { n: availableStock }));
         }
 
@@ -404,4 +417,32 @@ module.exports = (bot) => {
         ctx.answerCbQuery(i18n.t(lang, 'order_cancelled_answer'));
         ctx.reply(i18n.t(lang, 'order_cancelled'));
     });
+};
+
+module.exports.quantityInput = async (ctx, next) => {
+    const pending = ctx.session?.buyQuantity;
+    if (!pending) return next();
+    const text = String(ctx.message?.text || '').trim();
+    if (ctx.callbackQuery || text.startsWith('/') || Date.now() > pending.expiresAt) {
+        delete ctx.session.buyQuantity;
+        return next();
+    }
+    if (!ctx.message?.text) return next();
+    const lang = i18n.langOf(ctx);
+    const product = productService.getById(pending.productId);
+    const max = product?.display_stock ?? product?.stock_count ?? 0;
+    if (!product?.is_active || product.contact_only || max < 1) {
+        delete ctx.session.buyQuantity;
+        return ctx.reply(i18n.t(lang, !product?.is_active || product.contact_only ? 'product_missing' : 'no_stock'));
+    }
+    const qty = /^\d+$/.test(text) ? Number(text) : NaN;
+    if (!Number.isSafeInteger(qty) || qty < 1 || qty > max) {
+        return ctx.reply(i18n.t(lang, 'quantity_input_invalid', { max }));
+    }
+    delete ctx.session.buyQuantity;
+    const summary = i18n.productName(product, lang) + ' × ' + qty + ' = ' + productService.priceText(product, lang, qty);
+    return ctx.reply(summary, Markup.inlineKeyboard([
+        [Markup.button.callback(i18n.t(lang, 'buy_amount_next'), 'qty_' + product.id + '_' + qty)],
+        [Markup.button.callback(i18n.t(lang, 'btn_cancel'), 'refresh_products')],
+    ]));
 };

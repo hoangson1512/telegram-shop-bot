@@ -56,6 +56,7 @@ bot.catch((err, ctx) => {
 
 // Register commands
 bot.use(require('./handlers/preorder').quantityInput);
+bot.use(require('./handlers/quantitySelect').quantityInput);
 require('./commands/start')(bot);
 require('./commands/menu')(bot);
 require('./commands/home')(bot); // menu nút bấm + menu nhanh ở thanh dưới cùng
