@@ -471,14 +471,14 @@ function buyOrder(sources, qty) {
 }
 
 /**
- * Sản phẩm nhiều nguồn: số còn = cộng mọi nguồn đang bật; giá bán theo nguồn chính khi nguồn chính còn hàng
+ * Sản phẩm nhiều nguồn: số còn = lượng lớn nhất mua được từ một nguồn đang bật; giá bán theo nguồn chính khi nguồn chính còn hàng
  * (giá ổn định), nguồn chính hết thì theo nguồn rẻ nhất đang còn hàng (không bán lỗ).
  */
 function refreshProduct(productId) {
     const p = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
     if (!p || !p.supplier_id || !backupsOf(p.id).length) return;
     const src = sourcesFor(p);
-    const total = src.reduce((t, x) => t + x.stock, 0);
+    const total = Math.max(0, ...src.map(x => x.stock));
     const primary = src[0];
     const cheapest = src.filter((x) => x.stock > 0 && x.price !== null).sort((a, b) => a.price - b.price)[0];
     const chosen = primary.stock > 0 && primary.price !== null ? primary : (cheapest || primary);
