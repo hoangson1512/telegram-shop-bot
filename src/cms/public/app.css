@@ -281,6 +281,8 @@ textarea { min-height: 130px; resize: vertical; font-family: ui-monospace, Conso
 .product-filters input { flex:1 1 220px; min-width:160px; }
 .product-filters select { width:auto; max-width:100%; flex:0 1 210px; }
 .product-bulk[hidden] { display:none!important; }
+.bulk-price-check { display:flex; align-items:flex-start; gap:10px; }
+.bulk-price-check input[type="checkbox"] { width:auto; flex:0 0 auto; margin:3px 0 0; }
 .product-bulk select { min-width:260px; max-width:100%; }
 .product-list .product-name { min-width:200px; max-width:340px; overflow-wrap:anywhere; }
 .product-table { max-height:72vh; overflow:auto; }
