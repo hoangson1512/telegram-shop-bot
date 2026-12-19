@@ -51,6 +51,7 @@ function renderForm(res, status, data) {
 
 module.exports = function registerProducts(app) {
     const ownerOnly = requireRole('owner');
+    require('./bulkPrices')(app);
 
     app.get('/products', wrap(async (req, res) => {
         // Lọc theo danh mục: ?cat=none (chưa có danh mục) hoặc ?cat=<id>
@@ -74,7 +75,8 @@ module.exports = function registerProducts(app) {
         products=products.slice((page-1)*pageSize,page*pageSize);
         const filterQuery=new URLSearchParams({...(cat?{cat:String(cat)}:{}),...(q?{q}:{}),...(selling?{selling}:{}),...(stock?{stock}:{}),...(source?{source}:{})}).toString();
         const n = parseInt(req.query.n, 10);
-        const flash = req.query.msg === 'bulk' ? { type: 'ok', text: `Đã sửa ${Number.isFinite(n) ? n : 0} sản phẩm. Bot dùng ngay.` }
+        const flash = req.query.msg === 'bulk_price' ? { type: 'ok', text: `Đã lưu giá ${Number.isFinite(n) ? n : 0} sản phẩm. Giá đơn đã tạo giữ nguyên.` }
+            : req.query.msg === 'bulk' ? { type: 'ok', text: `Đã sửa ${Number.isFinite(n) ? n : 0} sản phẩm. Bot dùng ngay.` }
             : req.query.err ? { type: 'bad', text: String(req.query.err).slice(0, 200) } : flashFrom(req);
         res.render('products', {
             title: 'Sản phẩm',

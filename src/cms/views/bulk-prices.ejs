@@ -1,0 +1,54 @@
+<%- include('partials/header', { title: title }) %>
+<% var vnd = n => new Intl.NumberFormat('vi-VN').format(n) + 'đ'; var modeText = m => m === 'auto' ? 'Tự động theo nguồn' : 'Giá tự đặt'; %>
+<div class="page-head">
+  <div><h1 class="page-title">💰 Sửa giá hàng loạt</h1><p class="page-sub">Đã chọn <%= ids.length %> sản phẩm · chỉ lưu sau khi xác nhận</p></div>
+  <a class="btn" href="/products">Hủy, về sản phẩm</a>
+</div>
+<div class="card">
+  <p>Áp dụng cho giá bán <b>VNĐ</b>. Giá USDT riêng cho khách tiếng Trung, liên kết nguồn và giá đơn đã tạo được giữ nguyên.</p>
+  <form class="form" method="post" action="/products/bulk-price/preview" data-bulk-price-form>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% ids.forEach(id => { %><input type="hidden" name="ids" value="<%= id %>"><% }) %>
+    <div class="form-row">
+      <label>Cách tính giá bán
+        <select name="mode" data-bulk-price-mode>
+          <option value="manual" <%= !draft || draft.options.mode === 'manual' ? 'selected' : '' %>>Giá bán tự đặt</option>
+          <option value="auto" <%= draft && draft.options.mode === 'auto' ? 'selected' : '' %>>Tự động theo nguồn</option>
+        </select>
+      </label>
+      <label>Thao tác (khi tự đặt)
+        <select name="operation" data-bulk-price-operation><% Object.entries(operations).forEach(([key,label]) => { %><option value="<%= key %>" <%= (draft ? draft.options.operation : 'set') === key ? 'selected' : '' %>><%= label %></option><% }) %></select>
+      </label>
+      <label>Số tiền VNĐ hoặc %
+        <input name="value" inputmode="decimal" maxlength="20" data-bulk-price-value placeholder="Ví dụ 60000 hoặc 5 (%)" value="<%= draft ? (draft.options.operation.endsWith('_percent') ? draft.options.value / 100 : draft.options.value) : '' %>">
+      </label>
+    </div>
+    <p class="muted small">Tự đặt sẽ giữ giá khi nguồn đồng bộ. Tự động chỉ áp dụng cho sản phẩm nối nguồn và dùng mức tăng giá đã cấu hình. Tăng/giảm % tính trên giá hiện tại, làm tròn đến đồng. Chọn “Giữ giá hiện tại” để chuyển sang tự đặt mà không đổi giá.</p>
+    <button class="btn btn-primary" type="submit">Xem trước giá cũ → mới</button>
+  </form>
+</div>
+<% if (draft) { %>
+<div class="card">
+  <h2>Kiểm tra trước khi lưu</h2>
+  <p><b><%= modeText(draft.options.mode) %></b> · <%= draft.options.mode === 'auto' ? 'Tính lại theo nguồn' : operations[draft.options.operation] %>. Bản xem trước có hiệu lực 10 phút. Nếu sửa lựa chọn bên trên, cần bấm Xem trước lại.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Sản phẩm</th><th>Giá cũ</th><th>Giá mới</th><th>Chế độ cũ → mới</th></tr></thead>
+      <tbody><% draft.rows.forEach(row => { %><tr>
+        <td>#<%= row.id %> · <%= row.name %><% if(row.priceUsdtZh != null) { %><div class="cell-sub">Giữ giá TQ: <%= (row.priceUsdtZh/100).toFixed(2) %> USDT</div><% } %></td>
+        <td class="nowrap"><%= vnd(row.oldPrice) %></td>
+        <td class="nowrap"><b><%= vnd(row.newPrice) %></b><% if(row.cost != null && row.newPrice < row.cost) { %><div class="chip chip-warn">Thấp hơn giá vốn</div><% } %></td>
+        <td><%= modeText(row.oldMode) %> → <%= modeText(row.newMode) %></td>
+      </tr><% }) %></tbody>
+    </table>
+  </div>
+  <p class="alert alert-warn" data-price-preview-status hidden>Lựa chọn đã thay đổi. Bấm Xem trước lại trước khi lưu.</p>
+  <form class="form" method="post" action="/products/bulk-price/confirm" data-bulk-price-confirm data-confirm="Lưu đúng các giá trong bảng xem trước?">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="ticket" value="<%= ticket %>">
+    <label class="bulk-price-check"><input type="checkbox" name="confirm" value="1" required><span>Tôi đã kiểm tra giá cũ, giá mới và chế độ giá của các sản phẩm trên.</span></label>
+    <button class="btn btn-primary" type="submit">Xác nhận lưu <%= draft.rows.length %> sản phẩm</button>
+  </form>
+</div>
+<% } %>
+<%- include('partials/footer') %>

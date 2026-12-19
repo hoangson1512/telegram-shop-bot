@@ -1,4 +1,25 @@
 // Script nhỏ của CMS (file riêng vì CSP không cho script nội tuyến)
+
+var bulkPriceForm = document.querySelector('[data-bulk-price-form]');
+if (bulkPriceForm) {
+  var updateBulkPriceFields = function () {
+    var auto = bulkPriceForm.querySelector('[data-bulk-price-mode]').value === 'auto';
+    var operation = bulkPriceForm.querySelector('[data-bulk-price-operation]');
+    operation.disabled = auto;
+    bulkPriceForm.querySelector('[data-bulk-price-value]').disabled = auto || operation.value === 'keep';
+  };
+  var invalidatePricePreview = function () {
+    updateBulkPriceFields();
+    var confirm = document.querySelector('[data-bulk-price-confirm]');
+    if (confirm) {
+      confirm.querySelector('button[type="submit"]').disabled = true;
+      document.querySelector('[data-price-preview-status]').hidden = false;
+    }
+  };
+  bulkPriceForm.addEventListener('input', invalidatePricePreview);
+  bulkPriceForm.addEventListener('change', invalidatePricePreview);
+  updateBulkPriceFields();
+}
 document.addEventListener('submit', function (e) {
   var msg = e.target.getAttribute('data-confirm') || (e.submitter && e.submitter.getAttribute('data-confirm'));
   if (msg && !window.confirm(msg)) e.preventDefault();
