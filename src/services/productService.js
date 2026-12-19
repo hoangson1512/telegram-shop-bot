@@ -239,9 +239,10 @@ const productService = {
 
     updateFromCms(id, input, actor) {
         const v = this.normalizeCmsInput(input);
-        // Sản phẩm nguồn sỉ: giá bán do bot tự tính (giá nguồn + lãi), không lấy từ ô Giá
         const existing = this.getById(id);
-        if (existing && existing.supplier_id) v.price = existing.price;
+        const mode = input.source_price_mode === undefined ? (existing?.source_price_mode || 'auto') : String(input.source_price_mode);
+        if (!['auto', 'manual'].includes(mode)) throw new Error('Chế độ giá không hợp lệ.');
+        if (existing && existing.supplier_id && mode === 'auto') v.price = existing.price;
         db.prepare(`
       UPDATE products SET name = ?, price = ?, description = ?, type = ?, guide = ?, is_active = ?, category_id = ?,
         warranty_days = ?, warranty_max = ?, name_zh = ?, guide_zh = ?
@@ -250,6 +251,10 @@ const productService = {
         for (const [key, value] of Object.entries(v.displayNames)) db.prepare(`UPDATE products SET ${key} = ? WHERE id = ?`).run(value, id);
         if (v.priceUsdtZh !== undefined) db.prepare('UPDATE products SET price_usdt_zh = ? WHERE id = ?').run(v.priceUsdtZh, id);
         if (v.costPrice !== undefined) db.prepare('UPDATE products SET cost_price = ? WHERE id = ?').run(v.costPrice, id);
+        if (existing && existing.supplier_id) {
+            db.prepare('UPDATE products SET source_price_mode = ? WHERE id = ?').run(mode, id);
+            require('./supplierService').refreshPricing(id);
+        }
         // Chủ shop sửa ô tiếng Trung (khác bản bot tự dịch) → giữ bản của chủ shop, bot không dịch đè
         if (existing && (v.nameZh || null) !== (existing.name_zh || null)) db.prepare('UPDATE products SET name_zh_src = NULL WHERE id = ?').run(id);
         if (existing && (v.guideZh || null) !== (existing.guide_zh || null)) db.prepare('UPDATE products SET guide_zh_src = NULL WHERE id = ?').run(id);

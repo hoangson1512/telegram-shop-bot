@@ -10,7 +10,7 @@
 
 <% if (error) { %><div class="alert alert-bad"><%= error %></div><% } %>
 <% if (product && product.supplier_id) { %>
-  <div class="alert alert-warn">🔗 Sản phẩm lấy từ <b>nguồn hàng sỉ</b> (mã bên nguồn <code><%= product.supplier_item_id %></code>). Giá bán và số lượng tự cập nhật theo nguồn, ô Giá bên dưới không có tác dụng. Thêm nguồn dự phòng ở <a href="#nguon">cuối trang</a>. Đổi % tăng giá ở <a href="/suppliers/<%= product.supplier_id %>">trang nguồn</a>.</div>
+  <div class="alert alert-warn">🔗 Sản phẩm lấy từ <b>nguồn hàng sỉ</b> (mã bên nguồn <code><%= product.supplier_item_id %></code>). Tồn kho và giá vốn tự cập nhật theo nguồn. Chọn giá tự động hoặc tự đặt giá bán bên dưới. Thêm nguồn dự phòng ở <a href="#nguon">cuối trang</a>. Đổi % tăng giá ở <a href="/suppliers/<%= product.supplier_id %>">trang nguồn</a>.</div>
 <% } %>
 
 <% if (owner) { %>
@@ -21,6 +21,15 @@
       <label>Tên sản phẩm
         <input name="name" required maxlength="120" value="<%= v.name || '' %>">
       </label>
+      <% if (product && product.supplier_id) { %>
+      <label>Cách tính giá bán
+        <select name="source_price_mode">
+          <option value="auto" <%= (v.source_price_mode || 'auto') === 'auto' ? 'selected' : '' %>>Tự động theo nguồn</option>
+          <option value="manual" <%= v.source_price_mode === 'manual' ? 'selected' : '' %>>Giá bán tự đặt</option>
+        </select>
+        <span class="muted small">Tự động: theo giá nguồn và mức tăng giá. Tự đặt: dùng ô Giá (đồng), giữ giá khi đồng bộ nguồn. Đơn đã tạo giữ giá cũ. Giá USDT tiếng Trung riêng vẫn được ưu tiên.</span>
+      </label>
+      <% } %>
       <label>Giá (đồng)
         <input name="price" required inputmode="numeric" value="<%= v.price !== undefined ? v.price : '' %>" placeholder="60000">
       </label>
@@ -110,7 +119,7 @@
 <% if (typeof sources !== 'undefined' && sources) { %>
 <div class="card" id="nguon">
   <h3>🔗 Nguồn hàng của sản phẩm này</h3>
-  <p class="muted small">Cùng một món mà nhiều nguồn có bán (tên bên nguồn khác nhau cũng được)? Thêm làm <b>nguồn dự phòng</b>: khách chỉ thấy 1 dòng, số còn = cộng các nguồn. Khách trả tiền là bot mua ở <b>nguồn rẻ nhất đang còn hàng</b>; nguồn đó hết hàng / hết tiền / từ chối thì tự chuyển nguồn kế tiếp. Giá bán tính theo nguồn chính (nguồn chính hết hàng thì theo nguồn rẻ nhất còn hàng).</p>
+  <p class="muted small">Cùng một món mà nhiều nguồn có bán (tên bên nguồn khác nhau cũng được)? Thêm làm <b>nguồn dự phòng</b>: khách chỉ thấy 1 dòng, số còn = cộng các nguồn. Khách trả tiền là bot mua ở <b>nguồn rẻ nhất đang còn hàng</b>; nguồn đó hết hàng / hết tiền / từ chối thì tự chuyển nguồn kế tiếp. Khi chọn giá tự động, giá bán tính theo nguồn chính (nguồn chính hết hàng thì theo nguồn rẻ nhất còn hàng). Giá tự đặt được giữ nguyên.</p>
   <% if (typeof sourceError !== 'undefined' && sourceError) { %><div class="alert alert-bad"><%= sourceError %></div><% } %>
   <div class="table-wrap">
     <table>
