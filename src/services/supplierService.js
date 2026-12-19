@@ -429,7 +429,7 @@ function applyItem(product, supplier, item) {
     const stock = item ? Math.max(0, item.stock || 0) : 0;
     const price = item && item.price !== null ? item.price : product.supplier_price;
     const m = markupFor(product, supplier);
-    const sell = price !== null && price !== undefined ? sellPrice(price, m.type, m.value) : product.price;
+    const sell = product.source_price_mode === 'manual' ? product.price : price !== null && price !== undefined ? sellPrice(price, m.type, m.value) : product.price;
     db.prepare(`UPDATE products SET supplier_price = ?, supplier_stock = ?, supplier_synced_at = CURRENT_TIMESTAMP,
         price = ?, cost_price = ? WHERE id = ?`).run(price, stock, sell, price, product.id);
 }
@@ -474,6 +474,14 @@ function buyOrder(sources, qty) {
  * Sản phẩm nhiều nguồn: số còn = lượng lớn nhất mua được từ một nguồn đang bật; giá bán theo nguồn chính khi nguồn chính còn hàng
  * (giá ổn định), nguồn chính hết thì theo nguồn rẻ nhất đang còn hàng (không bán lỗ).
  */
+function refreshPricing(productId) {
+    const p = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
+    if (!p || !p.supplier_id) return;
+    if (backupsOf(p.id).length) return refreshProduct(p.id);
+    const s = get(p.supplier_id);
+    if (s) applyItem(p, s, { price: p.supplier_price, stock: p.supplier_stock });
+}
+
 function refreshProduct(productId) {
     const p = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
     if (!p || !p.supplier_id || !backupsOf(p.id).length) return;
@@ -483,7 +491,7 @@ function refreshProduct(productId) {
     const cheapest = src.filter((x) => x.stock > 0 && x.price !== null).sort((a, b) => a.price - b.price)[0];
     const chosen = primary.stock > 0 && primary.price !== null ? primary : (cheapest || primary);
     const m = markupFor(p, chosen.supplier || get(p.supplier_id) || { markup_type: 'fixed', markup_value: DEFAULT_FIXED_MARKUP });
-    const sell = chosen.price !== null ? sellPrice(chosen.price, m.type, m.value) : p.price;
+    const sell = p.source_price_mode === 'manual' ? p.price : chosen.price !== null ? sellPrice(chosen.price, m.type, m.value) : p.price;
     db.prepare(`UPDATE products SET supplier_price = ?, supplier_stock = ?, supplier_synced_at = CURRENT_TIMESTAMP, price = ?, cost_price = ? WHERE id = ?`)
         .run(chosen.price, total, sell, chosen.price, p.id);
 }
@@ -704,6 +712,6 @@ function start(bot) {
 module.exports = {
     PRESETS, setFetch, pick, checkBaseUrl, validateConfig, listItems, getItem, buy, getBalance, connect,
     get, list, items, save, remove, sync, syncAll, linkProduct, unlinkProduct, sellPrice, parseMarkup, markupText, markupFor, start,
-    backupsOf, sourcesFor, buyOrder, refreshProduct, addBackup, removeBackup, afterSync,
+    backupsOf, sourcesFor, buyOrder, refreshPricing, refreshProduct, addBackup, removeBackup, afterSync,
     DEFAULT_FIXED_MARKUP,
 };

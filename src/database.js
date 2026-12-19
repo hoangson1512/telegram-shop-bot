@@ -245,6 +245,7 @@ for (const sql of [
 
 // Giá vốn & lợi nhuận: giá vốn mỗi sản phẩm; "chụp" giá vốn vào đơn / phiếu bảo hành lúc lấy hàng khỏi kho
 try { db.exec('ALTER TABLE products ADD COLUMN cost_price INTEGER'); } catch (e) { /* already exists */ }
+try { db.exec("ALTER TABLE products ADD COLUMN source_price_mode TEXT NOT NULL DEFAULT 'auto'"); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE products ADD COLUMN price_usdt_zh INTEGER'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE products ADD COLUMN display_name TEXT'); } catch (e) { /* already exists */ }
 try { db.exec('ALTER TABLE products ADD COLUMN display_name_zh TEXT'); } catch (e) { /* already exists */ }
